@@ -7,6 +7,7 @@ from uuid import UUID
 
 from taqamind.core.interfaces.dataset_registry import (
     RegistryConflictError,
+    RegistryConsistencyError,
     RegistryNotFoundError,
     RegistryScopeError,
 )
@@ -25,7 +26,6 @@ from taqamind.core.registry._concurrency import locked_path
 from taqamind.core.registry._json_store import (
     atomic_write_text,
     dump_json_model,
-    iter_json_models,
     load_json_model,
     safe_resolve,
 )
@@ -134,12 +134,33 @@ class LocalRecordUsageRegistry(RecordUsageRegistry):
         scope_dir = self._scope_dir(scope)
         with locked_path(self._scope_lock(scope)):
             pending: list[tuple[Path, RecordUsage]] = []
+            seen_in_batch: dict[UUID, RecordUsage] = {}
             for usage in usages:
                 if usage.scope != scope:
                     raise RegistryScopeError("RecordUsage scope mismatch.")
+
+                prior_in_batch = seen_in_batch.get(usage.usage_id)
+                if prior_in_batch is not None:
+                    if prior_in_batch != usage:
+                        raise RegistryConflictError(
+                            "Conflicting RecordUsage entries with duplicate usage_id inside batch."
+                        )
+                    continue
+                seen_in_batch[usage.usage_id] = usage
+
                 path = safe_resolve(scope_dir, f"{usage.usage_id}.json")
                 if path.is_file():
-                    existing = load_json_model(path, RecordUsage)
+                    try:
+                        existing = load_json_model(path, RecordUsage)
+                    except (OSError, ValueError) as exc:
+                        raise RegistryConsistencyError(
+                            f"Corrupt persisted RecordUsage file '{path.name}': {exc}",
+                            diagnostics=(str(exc),),
+                        ) from exc
+                    if existing.scope != scope or existing.usage_id != usage.usage_id:
+                        raise RegistryConsistencyError(
+                            f"Persisted RecordUsage '{path.name}' failed scope/id integrity check."
+                        )
                     if existing != usage:
                         raise RegistryConflictError(
                             "Conflicting RecordUsage for existing usage_id."
@@ -154,14 +175,39 @@ class LocalRecordUsageRegistry(RecordUsageRegistry):
                     created_paths.append(path)
             except BaseException:
                 for created in reversed(created_paths):
-                    created.unlink(missing_ok=True)
+                    try:
+                        created.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 raise
 
     def get_history(
         self, *, scope: RecordScope, record_ids: tuple[UUID, ...]
     ) -> tuple[RecordUsage, ...]:
+        scope_dir = self._scope_dir(scope)
         wanted = set(record_ids)
-        all_usages = iter_json_models(self._scope_dir(scope), RecordUsage)
-        matched = [u for u in all_usages if u.record_id in wanted]
-        matched.sort(key=lambda u: (u.exposed_at, str(u.usage_id)))
-        return tuple(matched)
+        with locked_path(self._scope_lock(scope)):
+            if not scope_dir.is_dir():
+                return ()
+            paths = sorted(
+                path
+                for path in scope_dir.iterdir()
+                if path.is_file() and path.suffix == ".json" and not path.name.startswith(".tmp-")
+            )
+            matched: list[RecordUsage] = []
+            for path in paths:
+                try:
+                    usage = load_json_model(path, RecordUsage)
+                except (OSError, ValueError) as exc:
+                    raise RegistryConsistencyError(
+                        f"Corrupt or unreadable RecordUsage file '{path.name}': {exc}",
+                        diagnostics=(str(exc),),
+                    ) from exc
+                if usage.scope != scope or path.stem != str(usage.usage_id):
+                    raise RegistryConsistencyError(
+                        f"Stored RecordUsage file '{path.name}' failed scope or filename check."
+                    )
+                if usage.record_id in wanted:
+                    matched.append(usage)
+            matched.sort(key=lambda u: (u.exposed_at, str(u.usage_id)))
+            return tuple(matched)

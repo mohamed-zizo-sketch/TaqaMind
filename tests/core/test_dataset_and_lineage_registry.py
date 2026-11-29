@@ -255,7 +255,7 @@ def test_record_lineage_matching_versioning_and_membership(tmp_path: Path):
     v2 = RecordVersion(
         identity=id1,
         content_sha256=content1_v2,
-        source_dataset_revision_id=uuid4(),
+        source_dataset_revision_id=ingested.metadata.revision_id,
         version_number=2,
         previous_version_id=v1.record_version_id,
         revision_reason="Corrected scale reading.",
@@ -497,9 +497,11 @@ def test_record_membership_builder_distinguishes_new_exact_corrected_and_distinc
             reference=ref,
         )
         ds_reg.register(factory_id=factory_id, artifact=raw)
-        ing = CsvDataIngestion(storage).ingest(
-            context=ctx, artifact=raw, contract=contract
-        ).output_artifact
+        ing = (
+            CsvDataIngestion(storage)
+            .ingest(context=ctx, artifact=raw, contract=contract)
+            .output_artifact
+        )
         assert ing is not None
         ds_reg.register(factory_id=factory_id, artifact=ing)
         mapper = DeterministicColumnMapper(storage)
@@ -548,7 +550,5 @@ def test_record_membership_builder_distinguishes_new_exact_corrected_and_distinc
         update_reason="Scale recalibration",
     )
     assert s3.content_changed == 1
-    versions = lin_reg.get_versions(
-        scope=scope, record_id=s1.manifest.memberships[0].record_id
-    )
+    versions = lin_reg.get_versions(scope=scope, record_id=s1.manifest.memberships[0].record_id)
     assert len(versions) == 2

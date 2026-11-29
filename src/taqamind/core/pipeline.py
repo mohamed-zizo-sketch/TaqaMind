@@ -91,7 +91,10 @@ class CorePlatformServices:
         )
         split_registry = LocalSplitRegistry(root / "split_registry")
         usage_registry = LocalRecordUsageRegistry(root / "usage_registry")
-        training_registry = LocalTrainingRegistry(root / "training_registry")
+        training_registry = LocalTrainingRegistry(
+            root / "training_registry",
+            model_storage=model_storage,
+        )
         evaluation_registry = LocalEvaluationRegistry(
             root_dir=root / "evaluation_registry",
             split_registry=split_registry,

@@ -420,6 +420,33 @@ class RecordMembershipBuilder:
                     )
         return inventory
 
+    def _require_authoritative_batch_lineage_registry(self) -> None:
+        if not (
+            hasattr(self._lineage, "register_batch")
+            and hasattr(self._lineage, "scope_registration_lock")
+        ):
+            raise ValueError(
+                "UNSUPPORTED_LINEAGE_REGISTRY: Historical registration requires an authoritative "
+                "batch-capable RecordLineageRegistry with scope_registration_lock and "
+                "register_batch."
+            )
+
+    def _require_verified_observation_registry(self) -> None:
+        register_fn = getattr(self._lineage, "register_prediction_observations", None)
+        get_fn = getattr(self._lineage, "get_prediction_observations", None)
+        if register_fn is None or get_fn is None:
+            raise ValueError(
+                "UNSUPPORTED_OBSERVATION_REGISTRY: Persisted prediction observation resolution "
+                "requires a registry implementing register_prediction_observations and "
+                "get_prediction_observations."
+            )
+        params = inspect.signature(register_fn).parameters
+        if "verified_registration" not in params:
+            raise ValueError(
+                "UNSUPPORTED_OBSERVATION_REGISTRY: Registry register_prediction_observations "
+                "must require verified_registration (VerifiedObservationRegistration)."
+            )
+
     def build_and_register(
         self,
         *,
@@ -433,7 +460,7 @@ class RecordMembershipBuilder:
         update_reason: str | None = None,
         content_fingerprint_version: str = FINGERPRINT_VERSION_V3,
     ) -> MembershipBuildSummary:
-        """Preflight-validate, fingerprint, and register historical record lineage."""
+        """Preflight-validate, fingerprint, and register historical record lineage atomically."""
         self._validate_scope_and_contract(
             scope=scope,
             artifact=artifact,
@@ -452,12 +479,18 @@ class RecordMembershipBuilder:
         col_map = contract.column_map
         key_has_float = any(col_map[k].data_type == DataType.FLOAT for k in contract.business_keys)
 
-        self._validate_scope_migration_policy(
-            scope=scope,
-            content_fingerprint_version=content_fingerprint_version,
-            key_has_float=key_has_float,
-        )
+        if (
+            not hasattr(self._lineage, "inspect_scope_inventory")
+            or not self._match_supports_bk_meta
+        ):
+            raise ValueError(
+                "LEGACY_MIGRATION_REQUIRED: Historical registration requires a lineage registry "
+                "supporting scope inventory inspection and version/format-aware business key "
+                "matching."
+            )
+        self._require_authoritative_batch_lineage_registry()
 
+        # Pure read + canonicalization + row hashing before acquiring scope locks.
         df = self._read_and_validate_frame(
             scope=scope,
             artifact=artifact,
@@ -496,8 +529,7 @@ class RecordMembershipBuilder:
             else FingerprintFormat.LEGACY_V1
         )
 
-        # Preflight all rows and perform read-only matching BEFORE any registry writes.
-        prepared: list[_PreparedHistoricalRow] = []
+        computed_rows: list[tuple[int, str | None, str]] = []
         seen_batch_keys: set[str] = set()
 
         for row_idx in range(len(df)):
@@ -562,175 +594,189 @@ class RecordMembershipBuilder:
                     namespace="record_content",
                     version=FINGERPRINT_VERSION_V1,
                 )
+            computed_rows.append((row_idx, biz_sha, content_sha))
 
-            match = self._match_record(
+        # Acquire outer scope-family lock and inner scope lock for the entire state-dependent
+        # inspection -> matching -> planning -> batch commit critical section (zero TOCTOU).
+        with self._lineage.scope_registration_lock(scope):  # type: ignore[attr-defined]
+            self._validate_scope_migration_policy(
                 scope=scope,
-                business_key_sha256=biz_sha,
-                content_sha256=content_sha,
                 content_fingerprint_version=content_fingerprint_version,
-                business_key_fingerprint_version=bk_version if biz_sha is not None else None,
-                business_key_fingerprint_format=bk_format if biz_sha is not None else None,
+                key_has_float=key_has_float,
             )
-
-            if match.matched_version is not None:
-                matched_id = match.matched_version.identity
-                if (
-                    matched_id.business_key_fingerprint_version != bk_version
-                    or matched_id.resolved_business_key_fingerprint_format != bk_format
-                    or match.matched_version.content_fingerprint_version
-                    != content_fingerprint_version
-                ):
-                    raise ValueError(
-                        f"LEGACY_MIGRATION_REQUIRED: Row {row_idx} matched historical version "
-                        "with incompatible fingerprint version or format metadata."
-                    )
-
-            if match.status == RecordMatchStatus.MIGRATION_REQUIRED:
-                raise ValueError(
-                    f"LEGACY_MIGRATION_REQUIRED: Row {row_idx} requires explicit "
-                    "fingerprint migration."
-                )
-            if match.status == RecordMatchStatus.AMBIGUOUS:
-                raise ValueError(
-                    f"AMBIGUOUS_IDENTITY: Row {row_idx} matched ambiguous business key: "
-                    f"{match.reason}"
-                )
-            if match.status == RecordMatchStatus.UNVERIFIED and biz_sha is not None:
-                raise ValueError(
-                    "UNVERIFIED_IDENTITY_REVIEW_REQUIRED: "
-                    f"Row {row_idx} matched an existing unverified identity "
-                    f"({match.reason}); review is required instead of creating duplicate "
-                    "unverified identities."
-                )
-            if match.status == RecordMatchStatus.CONTENT_CHANGED:
-                if match.reason and "older historical version" in match.reason:
-                    raise ValueError(
-                        f"HISTORICAL_REPLAY_REVIEW_REQUIRED: Row {row_idx} matches an older "
-                        "historical version rather than the latest version."
-                    )
-                if confirm_updates_by is None:
-                    assert match.matched_version is not None
-                    raise ValueError(
-                        f"Row {row_idx} modified existing record "
-                        f"'{match.matched_version.identity.record_id}' "
-                        "without explicit confirmation."
-                    )
-
-            prepared.append(
-                _PreparedHistoricalRow(
-                    row_position=row_idx,
-                    biz_sha=biz_sha,
-                    content_sha=content_sha,
-                    match=match,
-                )
-            )
-
-        # Registration pass: all rows validated and preflight-checked.
-        memberships: list[DatasetRecordMembership] = []
-        new_identities: list[RecordIdentity] = []
-        new_versions: list[RecordVersion] = []
-        counts = {
-            "new": 0,
-            "exact": 0,
-            "changed": 0,
-            "ambiguous": 0,
-            "unverified": 0,
-        }
-
-        for item in prepared:
-            match = item.match
-            if match.status == RecordMatchStatus.NEW_RECORD:
-                counts["new"] += 1
-                identity = RecordIdentity(
-                    scope=scope,
-                    business_key_sha256=item.biz_sha,
-                    business_key_fingerprint_version=bk_version,
-                    business_key_fingerprint_format=bk_format,
-                    status=RecordIdentityStatus.CONFIRMED,
-                )
-                version = RecordVersion(
-                    identity=identity,
-                    content_sha256=item.content_sha,
-                    content_fingerprint_version=content_fingerprint_version,
-                    source_dataset_revision_id=artifact.metadata.revision_id,
-                )
-                new_identities.append(identity)
-                new_versions.append(version)
-            elif match.status == RecordMatchStatus.EXACT_MATCH:
-                counts["exact"] += 1
-                assert match.matched_version is not None
-                version = match.matched_version
-                identity = version.identity
-            elif match.status == RecordMatchStatus.CONTENT_CHANGED:
-                counts["changed"] += 1
-                assert match.matched_version is not None
-                prev = match.matched_version
-                identity = prev.identity
-                version = RecordVersion(
-                    identity=identity,
-                    content_sha256=item.content_sha,
-                    content_fingerprint_version=content_fingerprint_version,
-                    source_dataset_revision_id=artifact.metadata.revision_id,
-                    version_number=prev.version_number + 1,
-                    previous_version_id=prev.record_version_id,
-                    revision_reason=update_reason or "Confirmed industrial record correction.",
-                    confirmed_by=confirm_updates_by,
-                )
-                new_versions.append(version)
-            else:
-                counts["unverified"] += 1
-                identity = RecordIdentity(
-                    scope=scope,
-                    business_key_sha256=None,
-                    business_key_fingerprint_version=None,
-                    business_key_fingerprint_format=None,
-                    status=RecordIdentityStatus.UNVERIFIED,
-                )
-                version = RecordVersion(
-                    identity=identity,
-                    content_sha256=item.content_sha,
-                    content_fingerprint_version=content_fingerprint_version,
-                    source_dataset_revision_id=artifact.metadata.revision_id,
-                )
-                new_identities.append(identity)
-                new_versions.append(version)
-
-            memberships.append(
-                DatasetRecordMembership(
+            if self._dataset_registry is not None:
+                registered = self._dataset_registry.get(
+                    factory_id=scope.factory_id,
                     dataset_revision_id=artifact.metadata.revision_id,
-                    scope=scope,
-                    row_position=item.row_position,
-                    record_id=identity.record_id,
-                    record_version_id=version.record_version_id,
                 )
-            )
+                if registered != artifact:
+                    raise ValueError(
+                        "ARTIFACT_PROVENANCE_MISMATCH: Provided historical dataset artifact "
+                        "does not match registered dataset revision."
+                    )
 
-        manifest = DatasetMembershipManifest(
-            dataset_revision_id=artifact.metadata.revision_id,
-            scope=scope,
-            memberships=tuple(memberships),
-        )
-        if hasattr(self._lineage, "register_batch"):
-            self._lineage.register_batch(
+            prepared: list[_PreparedHistoricalRow] = []
+            for row_idx, biz_sha, content_sha in computed_rows:
+                match = self._match_record(
+                    scope=scope,
+                    business_key_sha256=biz_sha,
+                    content_sha256=content_sha,
+                    content_fingerprint_version=content_fingerprint_version,
+                    business_key_fingerprint_version=bk_version if biz_sha is not None else None,
+                    business_key_fingerprint_format=bk_format if biz_sha is not None else None,
+                )
+
+                if match.matched_version is not None:
+                    matched_id = match.matched_version.identity
+                    if (
+                        matched_id.business_key_fingerprint_version != bk_version
+                        or matched_id.resolved_business_key_fingerprint_format != bk_format
+                        or match.matched_version.content_fingerprint_version
+                        != content_fingerprint_version
+                    ):
+                        raise ValueError(
+                            f"LEGACY_MIGRATION_REQUIRED: Row {row_idx} matched historical version "
+                            "with incompatible fingerprint version or format metadata."
+                        )
+
+                if match.status == RecordMatchStatus.MIGRATION_REQUIRED:
+                    raise ValueError(
+                        f"LEGACY_MIGRATION_REQUIRED: Row {row_idx} requires explicit "
+                        "fingerprint migration."
+                    )
+                if match.status == RecordMatchStatus.AMBIGUOUS:
+                    raise ValueError(
+                        f"AMBIGUOUS_IDENTITY: Row {row_idx} matched ambiguous business key: "
+                        f"{match.reason}"
+                    )
+                if match.status == RecordMatchStatus.UNVERIFIED and biz_sha is not None:
+                    raise ValueError(
+                        "UNVERIFIED_IDENTITY_REVIEW_REQUIRED: "
+                        f"Row {row_idx} matched an existing unverified identity "
+                        f"({match.reason}); review is required instead of creating duplicate "
+                        "unverified identities."
+                    )
+                if match.status == RecordMatchStatus.CONTENT_CHANGED:
+                    if match.reason and "older historical version" in match.reason:
+                        raise ValueError(
+                            f"HISTORICAL_REPLAY_REVIEW_REQUIRED: Row {row_idx} matches an older "
+                            "historical version rather than the latest version."
+                        )
+                    if confirm_updates_by is None:
+                        assert match.matched_version is not None
+                        raise ValueError(
+                            f"Row {row_idx} modified existing record "
+                            f"'{match.matched_version.identity.record_id}' "
+                            "without explicit confirmation."
+                        )
+
+                prepared.append(
+                    _PreparedHistoricalRow(
+                        row_position=row_idx,
+                        biz_sha=biz_sha,
+                        content_sha=content_sha,
+                        match=match,
+                    )
+                )
+
+            memberships: list[DatasetRecordMembership] = []
+            new_identities: list[RecordIdentity] = []
+            new_versions: list[RecordVersion] = []
+            counts = {
+                "new": 0,
+                "exact": 0,
+                "changed": 0,
+                "ambiguous": 0,
+                "unverified": 0,
+            }
+
+            for item in prepared:
+                match = item.match
+                if match.status == RecordMatchStatus.NEW_RECORD:
+                    counts["new"] += 1
+                    identity = RecordIdentity(
+                        scope=scope,
+                        business_key_sha256=item.biz_sha,
+                        business_key_fingerprint_version=bk_version,
+                        business_key_fingerprint_format=bk_format,
+                        status=RecordIdentityStatus.CONFIRMED,
+                    )
+                    version = RecordVersion(
+                        identity=identity,
+                        content_sha256=item.content_sha,
+                        content_fingerprint_version=content_fingerprint_version,
+                        source_dataset_revision_id=artifact.metadata.revision_id,
+                    )
+                    new_identities.append(identity)
+                    new_versions.append(version)
+                elif match.status == RecordMatchStatus.EXACT_MATCH:
+                    counts["exact"] += 1
+                    assert match.matched_version is not None
+                    version = match.matched_version
+                    identity = version.identity
+                elif match.status == RecordMatchStatus.CONTENT_CHANGED:
+                    counts["changed"] += 1
+                    assert match.matched_version is not None
+                    prev = match.matched_version
+                    identity = prev.identity
+                    version = RecordVersion(
+                        identity=identity,
+                        content_sha256=item.content_sha,
+                        content_fingerprint_version=content_fingerprint_version,
+                        source_dataset_revision_id=artifact.metadata.revision_id,
+                        version_number=prev.version_number + 1,
+                        previous_version_id=prev.record_version_id,
+                        revision_reason=update_reason or "Confirmed industrial record correction.",
+                        confirmed_by=confirm_updates_by,
+                    )
+                    new_versions.append(version)
+                else:
+                    counts["unverified"] += 1
+                    identity = RecordIdentity(
+                        scope=scope,
+                        business_key_sha256=None,
+                        business_key_fingerprint_version=None,
+                        business_key_fingerprint_format=None,
+                        status=RecordIdentityStatus.UNVERIFIED,
+                    )
+                    version = RecordVersion(
+                        identity=identity,
+                        content_sha256=item.content_sha,
+                        content_fingerprint_version=content_fingerprint_version,
+                        source_dataset_revision_id=artifact.metadata.revision_id,
+                    )
+                    new_identities.append(identity)
+                    new_versions.append(version)
+
+                memberships.append(
+                    DatasetRecordMembership(
+                        dataset_revision_id=artifact.metadata.revision_id,
+                        scope=scope,
+                        row_position=item.row_position,
+                        record_id=identity.record_id,
+                        record_version_id=version.record_version_id,
+                    )
+                )
+
+            manifest = DatasetMembershipManifest(
+                dataset_revision_id=artifact.metadata.revision_id,
+                scope=scope,
+                memberships=tuple(memberships),
+            )
+            canonical_manifest = self._lineage.register_batch(  # type: ignore[attr-defined]
                 scope=scope,
                 identities=tuple(new_identities),
                 versions=tuple(new_versions),
                 manifest=manifest,
             )
-        else:
-            for identity in new_identities:
-                self._lineage.register_identity(scope=scope, identity=identity)
-            for version in new_versions:
-                self._lineage.register_version(scope=scope, version=version)
-            self._lineage.register_membership(scope=scope, manifest=manifest)
-        return MembershipBuildSummary(
-            manifest=manifest,
-            new_records=counts["new"],
-            exact_matches=counts["exact"],
-            content_changed=counts["changed"],
-            ambiguous=counts["ambiguous"],
-            unverified=counts["unverified"],
-        )
+            return MembershipBuildSummary(
+                manifest=canonical_manifest or manifest,
+                new_records=counts["new"],
+                exact_matches=counts["exact"],
+                content_changed=counts["changed"],
+                ambiguous=counts["ambiguous"],
+                unverified=counts["unverified"],
+            )
 
     def _compute_prediction_row_fingerprints(
         self,
@@ -1269,28 +1315,23 @@ class RecordMembershipBuilder:
         )
         assert registered is not None
 
+        self._require_verified_observation_registry()
         batch = self._build_prediction_observations_from_df(
             scope=scope,
             artifact=registered,
             contract=contract,
             df=verified_frame.to_dataframe(),
         )
-        register_fn = getattr(self._lineage, "register_prediction_observations", None)
-        if register_fn is not None:
-            verified_reg = create_verified_observation_registration(
-                scope=scope,
-                artifact=registered,
-                batch=batch,
-            )
-            params = inspect.signature(register_fn).parameters
-            if "verified_registration" in params:
-                return register_fn(
-                    scope=scope,
-                    batch=batch,
-                    verified_registration=verified_reg,
-                )
-            return register_fn(scope=scope, batch=batch)
-        return batch
+        verified_reg = create_verified_observation_registration(
+            scope=scope,
+            artifact=registered,
+            batch=batch,
+        )
+        return self._lineage.register_prediction_observations(  # type: ignore[attr-defined]
+            scope=scope,
+            batch=batch,
+            verified_registration=verified_reg,
+        )
 
     def resolve_prediction_observations(
         self,

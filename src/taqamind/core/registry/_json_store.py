@@ -1,5 +1,6 @@
 """Internal atomic JSON persistence helpers for local registries."""
 
+import errno
 import json
 import os
 import tempfile
@@ -8,6 +9,17 @@ from typing import Any
 
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
+
+_DIR_FSYNC_UNSUPPORTED_ERRNOS = frozenset(
+    {
+        errno.EINVAL,
+        errno.EBADF,
+        errno.EACCES,
+        errno.EPERM,
+        getattr(errno, "ENOTSUP", errno.EINVAL),
+        getattr(errno, "EOPNOTSUPP", errno.EINVAL),
+    }
+)
 
 
 def _strip_long_prefix(path: Path) -> Path:
@@ -28,18 +40,48 @@ def safe_resolve(root: Path, *parts: str) -> Path:
     return target
 
 
-def atomic_write_text(path: Path, content: str) -> None:
-    """Write text atomically via temporary file and os.replace."""
+def fsync_directory(directory: Path) -> None:
+    """Flush directory entry metadata where supported by the host OS and filesystem."""
+    o_directory = getattr(os, "O_DIRECTORY", None)
+    if o_directory is None:
+        return
+    try:  # pragma: no cover - exercised on POSIX/Linux platforms
+        dir_fd = os.open(str(directory), os.O_RDONLY | o_directory)
+    except OSError as exc:
+        if exc.errno in _DIR_FSYNC_UNSUPPORTED_ERRNOS:
+            return
+        raise
+    try:  # pragma: no cover
+        os.fsync(dir_fd)
+    except OSError as exc:
+        if exc.errno not in _DIR_FSYNC_UNSUPPORTED_ERRNOS:
+            raise
+    finally:  # pragma: no cover
+        os.close(dir_fd)
+
+
+def atomic_write_text(path: Path, content: str, *, fsync: bool = True) -> None:
+    """Write text atomically via same-directory temp file, flush/fsync, and os.replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, raw_tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=path.parent)
     tmp_path = Path(raw_tmp)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
         os.replace(tmp_path, path)
+        if fsync:
+            fsync_directory(path.parent)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def write_marker_text(path: Path, content: str) -> None:
+    """Durably write an internal recovery/journal marker without using atomic_write_text."""
+    atomic_write_text(path, content, fsync=True)
 
 
 def _strip_computed_fields(value: Any) -> Any:
@@ -66,15 +108,16 @@ def load_json_model[TModel: BaseModel](path: Path, model_type: type[TModel]) -> 
     return model_type.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def iter_json_models[TModel: BaseModel](
-    directory: Path, model_type: type[TModel]
-) -> list[TModel]:
+def iter_json_models[TModel: BaseModel](directory: Path, model_type: type[TModel]) -> list[TModel]:
     """Load all JSON model files directly under directory in sorted filename order."""
     if not directory.is_dir():
         return []
     paths = sorted(
         path
         for path in directory.iterdir()
-        if path.is_file() and path.suffix == ".json" and not path.name.startswith(".tmp-")
+        if path.is_file()
+        and path.suffix == ".json"
+        and not path.name.startswith(".tmp-")
+        and not path.name.startswith(".pending_")
     )
     return [load_json_model(path, model_type) for path in paths]

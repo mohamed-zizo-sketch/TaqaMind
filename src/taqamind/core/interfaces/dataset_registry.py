@@ -1,7 +1,8 @@
 """Dataset and record registry protocols."""
 
+from contextlib import AbstractContextManager
 from enum import StrEnum
-from typing import Protocol, Self, runtime_checkable
+from typing import Any, Protocol, Self, runtime_checkable
 from uuid import UUID
 
 from pydantic import (
@@ -20,6 +21,7 @@ from taqamind.core.interfaces.dataset import (
 )
 from taqamind.core.interfaces.lineage import (
     DatasetRecordMembership,
+    PredictionObservationBatch,
     RecordIdentity,
     RecordMatchResult,
     RecordScope,
@@ -37,6 +39,14 @@ class RegistryNotFoundError(RegistryError):
 
 class RegistryConflictError(RegistryError):
     """Conflicting registry entry."""
+
+
+class RegistryConsistencyError(RegistryConflictError):
+    """Persisted registry state failed authoritative consistency or recovery checks."""
+
+    def __init__(self, message: str, *, diagnostics: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.diagnostics = diagnostics
 
 
 class RegistryScopeError(RegistryError):
@@ -74,14 +84,10 @@ class DatasetRegistrationResult(BaseModel):
         matches = self.matching_source_revision_ids
 
         if len(matches) != len(set(matches)):
-            raise ValueError(
-                "Matching source revisions must be unique."
-            )
+            raise ValueError("Matching source revisions must be unique.")
 
         if self.artifact.metadata.revision_id in matches:
-            raise ValueError(
-                "A revision cannot be its own source match."
-            )
+            raise ValueError("A revision cannot be its own source match.")
 
         return self
 
@@ -109,52 +115,31 @@ def validate_dataset_parent(
 
     for field in scope_fields:
         if getattr(parent_meta, field) != getattr(child_meta, field):
-            raise RegistryScopeError(
-                f"Dataset parent scope mismatch for '{field}'."
-            )
+            raise RegistryScopeError(f"Dataset parent scope mismatch for '{field}'.")
 
     if child_meta.state == DatasetState.RAW:
-        raise RegistryConflictError(
-            "Raw dataset cannot have a parent."
-        )
+        raise RegistryConflictError("Raw dataset cannot have a parent.")
 
     if child_meta.parent_revision_id != parent_meta.revision_id:
-        raise RegistryConflictError(
-            "Dataset parent revision mismatch."
-        )
+        raise RegistryConflictError("Dataset parent revision mismatch.")
 
     if child_meta.revision_id == parent_meta.revision_id:
-        raise RegistryConflictError(
-            "Child revision must have a unique identity."
-        )
+        raise RegistryConflictError("Child revision must have a unique identity.")
 
     if child_meta.root_revision_id != parent_meta.root_revision_id:
-        raise RegistryConflictError(
-            "Dataset root revision mismatch."
-        )
+        raise RegistryConflictError("Dataset root revision mismatch.")
 
     if child_meta.source_file_sha256 != parent_meta.source_file_sha256:
-        raise RegistryConflictError(
-            "Dataset source hash mismatch."
-        )
+        raise RegistryConflictError("Dataset source hash mismatch.")
 
-    if (
-        STATE_ORDER[child_meta.state]
-        != STATE_ORDER[parent_meta.state] + 1
-    ):
-        raise RegistryConflictError(
-            "Dataset child must advance one processing state."
-        )
+    if STATE_ORDER[child_meta.state] != STATE_ORDER[parent_meta.state] + 1:
+        raise RegistryConflictError("Dataset child must advance one processing state.")
 
     if child_meta.created_at < parent_meta.created_at:
-        raise RegistryConflictError(
-            "Child dataset cannot precede its parent."
-        )
+        raise RegistryConflictError("Child dataset cannot precede its parent.")
 
     if child.reference.artifact_id == parent.reference.artifact_id:
-        raise RegistryConflictError(
-            "Child dataset requires a separate artifact identifier."
-        )
+        raise RegistryConflictError("Child dataset requires a separate artifact identifier.")
 
 
 class DatasetMembershipManifest(BaseModel):
@@ -177,10 +162,7 @@ class DatasetMembershipManifest(BaseModel):
 
     @property
     def unique_record_count(self) -> int:
-        return len({
-            membership.record_id
-            for membership in self.memberships
-        })
+        return len({membership.record_id for membership in self.memberships})
 
     @property
     def has_repeated_record_ids(self) -> bool:
@@ -193,14 +175,10 @@ class DatasetMembershipManifest(BaseModel):
         metadata = artifact.metadata
 
         if metadata.state == DatasetState.RAW:
-            raise ValueError(
-                "Raw dataset does not have registered row membership."
-            )
+            raise ValueError("Raw dataset does not have registered row membership.")
 
         if self.dataset_revision_id != metadata.revision_id:
-            raise ValueError(
-                "Membership dataset revision mismatch."
-            )
+            raise ValueError("Membership dataset revision mismatch.")
 
         fields = (
             "factory_id",
@@ -211,44 +189,29 @@ class DatasetMembershipManifest(BaseModel):
 
         for field in fields:
             if getattr(self.scope, field) != getattr(metadata, field):
-                raise ValueError(
-                    f"Membership scope mismatch for '{field}'."
-                )
+                raise ValueError(f"Membership scope mismatch for '{field}'.")
 
         if self.row_count != metadata.row_count:
-            raise ValueError(
-                "Membership count does not match dataset row count."
-            )
+            raise ValueError("Membership count does not match dataset row count.")
 
     @model_validator(mode="after")
     def validate_memberships(self) -> Self:
         positions = []
 
         for membership in self.memberships:
-            if (
-                membership.dataset_revision_id
-                != self.dataset_revision_id
-            ):
-                raise ValueError(
-                    "Membership references another dataset revision."
-                )
+            if membership.dataset_revision_id != self.dataset_revision_id:
+                raise ValueError("Membership references another dataset revision.")
 
             if membership.scope != self.scope:
-                raise ValueError(
-                    "Membership record scope mismatch."
-                )
+                raise ValueError("Membership record scope mismatch.")
 
             positions.append(membership.row_position)
 
         if len(positions) != len(set(positions)):
-            raise ValueError(
-                "Membership row positions must be unique."
-            )
+            raise ValueError("Membership row positions must be unique.")
 
         if set(positions) != set(range(self.row_count)):
-            raise ValueError(
-                "Membership must cover every physical row position."
-            )
+            raise ValueError("Membership must cover every physical row position.")
 
         return self
 
@@ -351,24 +314,21 @@ class RecordLineageRegistry(Protocol):
         *,
         scope: RecordScope,
         record_id: UUID,
-    ) -> RecordIdentity:
-        ...
+    ) -> RecordIdentity: ...
 
     def get_version(
         self,
         *,
         scope: RecordScope,
         record_version_id: UUID,
-    ) -> RecordVersion:
-        ...
+    ) -> RecordVersion: ...
 
     def get_versions(
         self,
         *,
         scope: RecordScope,
         record_id: UUID,
-    ) -> tuple[RecordVersion, ...]:
-        ...
+    ) -> tuple[RecordVersion, ...]: ...
 
     def register_membership(
         self,
@@ -384,5 +344,52 @@ class RecordLineageRegistry(Protocol):
         *,
         scope: RecordScope,
         dataset_revision_id: UUID,
-    ) -> DatasetMembershipManifest:
+    ) -> DatasetMembershipManifest: ...
+
+
+@runtime_checkable
+class AuthoritativeBatchLineageRegistry(RecordLineageRegistry, Protocol):
+    """Lineage registry supporting atomic batch registration, inventory audit, and scope locking."""
+
+    def inspect_scope_inventory(self, *, scope: RecordScope) -> Any:
+        """Inspect persisted scope consistency read-only without mutating files or indexes."""
+        ...
+
+    def scope_registration_lock(self, scope: RecordScope) -> AbstractContextManager[Any]:
+        """Acquire the authoritative scope-family and scope locks for one historical commit."""
+        ...
+
+    def register_batch(
+        self,
+        *,
+        scope: RecordScope,
+        identities: tuple[RecordIdentity, ...] = (),
+        versions: tuple[RecordVersion, ...] = (),
+        manifest: DatasetMembershipManifest | None = None,
+    ) -> DatasetMembershipManifest | None:
+        """Validate and persist identities, versions, and membership manifest atomically."""
+        ...
+
+
+@runtime_checkable
+class PredictionObservationRegistry(Protocol):
+    """Registry supporting verified prediction observation persistence and retrieval."""
+
+    def register_prediction_observations(
+        self,
+        *,
+        scope: RecordScope,
+        batch: PredictionObservationBatch,
+        verified_registration: Any = None,
+    ) -> PredictionObservationBatch:
+        """Persist immutable prediction observations requiring verified artifact provenance."""
+        ...
+
+    def get_prediction_observations(
+        self,
+        *,
+        scope: RecordScope,
+        dataset_revision_id: UUID,
+    ) -> PredictionObservationBatch:
+        """Retrieve a persisted prediction observation batch without mutating legacy IDs."""
         ...

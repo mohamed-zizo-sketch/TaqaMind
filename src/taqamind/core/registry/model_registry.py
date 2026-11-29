@@ -1,4 +1,4 @@
-"""Core P1.8 local ModelRegistry implementation with single-active-model & audit log."""
+"""Core P1.8 local ModelRegistry implementation with single-active-model & atomic rollback."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from uuid import UUID
 
 from taqamind.core.interfaces.dataset_registry import (
     RegistryConflictError,
+    RegistryConsistencyError,
     RegistryNotFoundError,
 )
 from taqamind.core.interfaces.evaluation import FinalEvaluationResult
@@ -26,14 +27,16 @@ from taqamind.core.registry._concurrency import locked_path
 from taqamind.core.registry._json_store import (
     atomic_write_text,
     dump_json_model,
+    fsync_directory,
     iter_json_models,
     load_json_model,
     safe_resolve,
+    write_marker_text,
 )
 
 
 class LocalModelRegistry(ModelRegistry):
-    """JSON-backed factory-scoped model registry with atomic transitions."""
+    """JSON-backed factory-scoped model registry with locked reads and resilient rollback."""
 
     def __init__(
         self,
@@ -63,6 +66,32 @@ class LocalModelRegistry(ModelRegistry):
     def _lock_path(self, scope: ModelScope) -> Path:
         return safe_resolve(self._scope_dir(scope), "registry.lock")
 
+    def _pending_transition_path(self, scope: ModelScope) -> Path:
+        return safe_resolve(self._scope_dir(scope), ".pending_transition.json")
+
+    def _require_consistent_scope_unlocked(self, scope: ModelScope) -> None:
+        pending = self._pending_transition_path(scope)
+        if pending.is_file():
+            raise RegistryConsistencyError(
+                "MODEL_REGISTRY_RECOVERY_REQUIRED: Incomplete model lifecycle transition "
+                "detected in scope; authoritative model access is blocked until explicit recovery.",
+                diagnostics=(f"Pending transition marker exists: {pending.name}",),
+            )
+
+    def _get_active_unlocked(self, *, scope: ModelScope) -> ModelRegistryEntry | None:
+        self._require_consistent_scope_unlocked(scope)
+        active = [
+            entry
+            for entry in iter_json_models(self._versions_dir(scope), ModelRegistryEntry)
+            if entry.status == ModelStatus.ACTIVE
+        ]
+        if len(active) > 1:
+            raise RegistryConsistencyError(
+                "Multiple active models detected in scope.",
+                diagnostics=tuple(str(entry.version.model_version_id) for entry in active),
+            )
+        return active[0] if active else None
+
     def register_candidate(
         self,
         *,
@@ -70,7 +99,6 @@ class LocalModelRegistry(ModelRegistry):
         version: ModelVersion,
     ) -> ModelRegistryEntry:
         scope.validate_identity(version.identity)
-        # Verify model bundle exists and matches declared SHA-256 / size
         with self._model_storage.open_verified(
             factory_id=scope.factory_id,
             reference=version.artifact,
@@ -79,6 +107,7 @@ class LocalModelRegistry(ModelRegistry):
 
         path = self._version_path(scope, version.model_version_id)
         with locked_path(self._lock_path(scope)):
+            self._require_consistent_scope_unlocked(scope)
             if path.exists():
                 existing = load_json_model(path, ModelRegistryEntry)
                 if existing.version != version:
@@ -103,6 +132,7 @@ class LocalModelRegistry(ModelRegistry):
     ) -> ModelRegistryEntry:
         path = self._version_path(scope, model_version_id)
         with locked_path(self._lock_path(scope)):
+            self._require_consistent_scope_unlocked(scope)
             if not path.exists():
                 raise RegistryNotFoundError(f"Model version '{model_version_id}' not found.")
             entry = load_json_model(path, ModelRegistryEntry)
@@ -116,33 +146,31 @@ class LocalModelRegistry(ModelRegistry):
         scope: ModelScope,
         model_version_id: UUID,
     ) -> ModelRegistryEntry:
-        path = self._version_path(scope, model_version_id)
-        if not path.exists():
-            raise RegistryNotFoundError(f"Model version '{model_version_id}' not found.")
-        return load_json_model(path, ModelRegistryEntry)
+        with locked_path(self._lock_path(scope)):
+            self._require_consistent_scope_unlocked(scope)
+            path = self._version_path(scope, model_version_id)
+            if not path.exists():
+                raise RegistryNotFoundError(f"Model version '{model_version_id}' not found.")
+            return load_json_model(path, ModelRegistryEntry)
 
     def get_active(
         self,
         *,
         scope: ModelScope,
     ) -> ModelRegistryEntry | None:
-        active = [
-            entry
-            for entry in iter_json_models(self._versions_dir(scope), ModelRegistryEntry)
-            if entry.status == ModelStatus.ACTIVE
-        ]
-        if len(active) > 1:
-            raise RegistryConflictError("Multiple active models detected in scope.")
-        return active[0] if active else None
+        with locked_path(self._lock_path(scope)):
+            return self._get_active_unlocked(scope=scope)
 
     def list_versions(
         self,
         *,
         scope: ModelScope,
     ) -> tuple[ModelRegistryEntry, ...]:
-        entries = list(iter_json_models(self._versions_dir(scope), ModelRegistryEntry))
-        entries.sort(key=lambda e: (e.version.created_at, str(e.version.model_version_id)))
-        return tuple(entries)
+        with locked_path(self._lock_path(scope)):
+            self._require_consistent_scope_unlocked(scope)
+            entries = list(iter_json_models(self._versions_dir(scope), ModelRegistryEntry))
+            entries.sort(key=lambda e: (e.version.created_at, str(e.version.model_version_id)))
+            return tuple(entries)
 
     def transition(
         self,
@@ -151,17 +179,18 @@ class LocalModelRegistry(ModelRegistry):
     ) -> ModelRegistryEntry:
         scope = request.scope
         with locked_path(self._lock_path(scope)):
+            self._require_consistent_scope_unlocked(scope)
             target_path = self._version_path(scope, request.target_model_version_id)
             if not target_path.exists():
                 raise RegistryNotFoundError(
                     f"Target model '{request.target_model_version_id}' not found."
                 )
             target = load_json_model(target_path, ModelRegistryEntry)
-            active = self.get_active(scope=scope)
+            active = self._get_active_unlocked(scope=scope)
 
             validate_model_transition(request=request, target=target, active=active)
 
-            # Verify target bundle integrity before activating
+            # Verify target bundle integrity before mutating any persisted model status.
             with self._model_storage.open_verified(
                 factory_id=scope.factory_id,
                 reference=target.version.artifact,
@@ -171,6 +200,7 @@ class LocalModelRegistry(ModelRegistry):
             now = datetime.now(UTC)
             active_path: Path | None = None
             active_backup: str | None = None
+            archived: ModelRegistryEntry | None = None
             target_backup = target_path.read_text(encoding="utf-8")
             if active is not None:
                 active_path = self._version_path(scope, active.version.model_version_id)
@@ -181,7 +211,6 @@ class LocalModelRegistry(ModelRegistry):
                     evaluation_id=active.evaluation_id,
                     updated_at=max(now, active.updated_at),
                 )
-                atomic_write_text(active_path, dump_json_model(archived))
 
             activated = ModelRegistryEntry(
                 version=target.version,
@@ -189,29 +218,99 @@ class LocalModelRegistry(ModelRegistry):
                 evaluation_id=target.evaluation_id,
                 updated_at=max(now, target.updated_at),
             )
-            try:
-                atomic_write_text(target_path, dump_json_model(activated))
 
-                audit_path = self._audit_log_path(scope)
-                audit_path.parent.mkdir(parents=True, exist_ok=True)
-                audit_record = {
-                    "action": request.action.value,
-                    "target_model_version_id": str(request.target_model_version_id),
-                    "previous_active_model_version_id": (
-                        str(active.version.model_version_id) if active is not None else None
-                    ),
-                    "requested_by": request.requested_by,
-                    "reason": request.reason,
-                    "timestamp": now.isoformat(),
-                }
-                with audit_path.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(audit_record) + "\n")
+            audit_path = self._audit_log_path(scope)
+            audit_backup: str | None = (
+                audit_path.read_text(encoding="utf-8") if audit_path.is_file() else None
+            )
+            audit_record = {
+                "action": request.action.value,
+                "target_model_version_id": str(request.target_model_version_id),
+                "previous_active_model_version_id": (
+                    str(active.version.model_version_id) if active is not None else None
+                ),
+                "requested_by": request.requested_by,
+                "reason": request.reason,
+                "timestamp": now.isoformat(),
+            }
+            new_audit_content = (audit_backup or "") + json.dumps(audit_record) + "\n"
+
+            marker_path = self._pending_transition_path(scope)
+            write_marker_text(
+                marker_path,
+                json.dumps(
+                    {
+                        "action": request.action.value,
+                        "target_model_version_id": str(request.target_model_version_id),
+                        "previous_active_model_version_id": (
+                            str(active.version.model_version_id) if active is not None else None
+                        ),
+                        "started_at": now.isoformat(),
+                    },
+                    indent=2,
+                ),
+            )
+
+            active_written = False
+            target_written = False
+            audit_written = False
+            try:
+                if active_path is not None and archived is not None:
+                    atomic_write_text(active_path, dump_json_model(archived))
+                    active_written = True
+
+                atomic_write_text(target_path, dump_json_model(activated))
+                target_written = True
+
+                atomic_write_text(audit_path, new_audit_content)
+                audit_written = True
             except BaseException:
-                atomic_write_text(target_path, target_backup)
-                if active_path is not None and active_backup is not None:
-                    atomic_write_text(active_path, active_backup)
+                rollback_errors: list[str] = []
+                # Restore previous active model FIRST so a persistent target-path failure
+                # never leaves the scope with zero active models.
+                if active_written and active_path is not None and active_backup is not None:
+                    try:
+                        atomic_write_text(active_path, active_backup)
+                    except BaseException as rb_exc:
+                        rollback_errors.append(f"active_restore: {rb_exc}")
+
+                if target_written:
+                    try:
+                        atomic_write_text(target_path, target_backup)
+                    except BaseException as rb_exc:
+                        rollback_errors.append(f"target_restore: {rb_exc}")
+
+                if audit_written:
+                    try:
+                        if audit_backup is None:
+                            audit_path.unlink(missing_ok=True)
+                        else:
+                            atomic_write_text(audit_path, audit_backup)
+                    except BaseException as rb_exc:
+                        rollback_errors.append(f"audit_restore: {rb_exc}")
+
+                if not rollback_errors:
+                    marker_path.unlink(missing_ok=True)
+                    fsync_directory(self._scope_dir(scope))
+                else:
+                    try:
+                        write_marker_text(
+                            marker_path,
+                            json.dumps(
+                                {
+                                    "action": request.action.value,
+                                    "status": "rollback_incomplete",
+                                    "rollback_errors": rollback_errors,
+                                },
+                                indent=2,
+                            ),
+                        )
+                    except OSError:
+                        pass
                 raise
 
+            marker_path.unlink(missing_ok=True)
+            fsync_directory(self._scope_dir(scope))
             return activated
 
 

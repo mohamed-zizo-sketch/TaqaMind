@@ -1682,7 +1682,12 @@ class TestPreflightAndScopeHardening:
                 builder.build_and_register(scope=scope, artifact=art, contract=contract)
             assert stub_reg.writes == 0
 
-            pred_batch = builder.resolve_prediction_observations(
+            with pytest.raises(ValueError, match="UNSUPPORTED_OBSERVATION_REGISTRY"):
+                builder.resolve_prediction_observations(
+                    scope=scope, artifact=pred_art, contract=contract, context=pred_ctx
+                )
+
+            pred_batch = builder.resolve_prediction_observations_standalone(
                 scope=scope, artifact=pred_art, contract=contract, context=pred_ctx
             )
             assert len(pred_batch.observations) == 1

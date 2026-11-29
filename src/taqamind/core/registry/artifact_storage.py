@@ -25,7 +25,7 @@ from taqamind.core.interfaces.storage import (
     verify_artifact_integrity,
 )
 from taqamind.core.registry._concurrency import locked_path
-from taqamind.core.registry._json_store import _strip_long_prefix
+from taqamind.core.registry._json_store import _strip_long_prefix, fsync_directory
 
 
 class _LocalArtifactStore:
@@ -95,6 +95,8 @@ class _LocalArtifactStore:
                         raise ArtifactSizeLimitError("Artifact exceeds the configured size limit.")
                     digest.update(chunk)
                     tmp_file.write(chunk)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
         except BaseException:
             tmp_path.unlink(missing_ok=True)
             raise
@@ -122,7 +124,7 @@ class _LocalArtifactStore:
         try:
             verify_artifact_integrity(reference=reference, integrity=integrity)
 
-            lock_file = target.with_name(f".{target.name}.lock")
+            lock_file = target.parent / ".store.lock"
             with locked_path(lock_file):
                 if target.exists():
                     with target.open("rb") as existing_file:
@@ -139,6 +141,7 @@ class _LocalArtifactStore:
                     return
 
                 os.replace(tmp_path, target)
+                fsync_directory(target.parent)
         except BaseException:
             tmp_path.unlink(missing_ok=True)
             raise

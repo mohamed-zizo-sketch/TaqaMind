@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import pickle
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -140,6 +141,18 @@ class CorePredictionEngine(PredictionEngine):
                     "lineage_registry with CorePredictionEngine."
                 )
 
+        register_obs_fn = getattr(lineage_registry, "register_prediction_observations", None)
+        get_obs_fn = getattr(lineage_registry, "get_prediction_observations", None)
+        if (
+            register_obs_fn is None
+            or get_obs_fn is None
+            or "verified_registration" not in inspect.signature(register_obs_fn).parameters
+        ):
+            raise ValueError(
+                "UNSUPPORTED_OBSERVATION_REGISTRY: CorePredictionEngine requires a lineage "
+                "registry supporting verified prediction observation persistence and retrieval."
+            )
+
         self._dataset_registry: DatasetRegistry = effective_dataset_registry
         self._resource_policy = resolve_internal_csv_policy(resource_policy)
         self._csv_reader = (csv_reader or SafeCsvReader()).bounded_by(self._resource_policy)
@@ -266,40 +279,29 @@ class CorePredictionEngine(PredictionEngine):
         except (ValueError, RegistryError) as exc:
             raise DataAccessDeniedError(str(exc)) from exc
 
-        if hasattr(self._lineage_registry, "get_prediction_observations"):
-            try:
-                cached_batch = self._lineage_registry.get_prediction_observations(
-                    scope=rec_scope,
-                    dataset_revision_id=artifact.metadata.revision_id,
-                )
-            except RegistryNotFoundError:
-                try:
-                    obs_batch = (
-                        self._membership_builder._resolve_prediction_observations_from_frame(
-                            verified_frame=verified_frame,
-                            context=context,
-                            expected_artifact=artifact,
-                        )
-                    )
-                except (ValueError, RegistryError) as exc:
-                    raise DataAccessDeniedError(str(exc)) from exc
-            except RegistryError as exc:
-                raise DataAccessDeniedError(str(exc)) from exc
-            else:
-                try:
-                    obs_batch = self._membership_builder._verify_prediction_observations_from_frame(
-                        verified_frame=verified_frame,
-                        context=context,
-                        batch=cached_batch,
-                        expected_artifact=artifact,
-                    )
-                except (ValueError, RegistryError) as exc:
-                    raise DataAccessDeniedError(str(exc)) from exc
-        else:
+        get_obs = self._lineage_registry.get_prediction_observations  # type: ignore[attr-defined]
+        try:
+            cached_batch = get_obs(
+                scope=rec_scope,
+                dataset_revision_id=artifact.metadata.revision_id,
+            )
+        except RegistryNotFoundError:
             try:
                 obs_batch = self._membership_builder._resolve_prediction_observations_from_frame(
                     verified_frame=verified_frame,
                     context=context,
+                    expected_artifact=artifact,
+                )
+            except (ValueError, RegistryError) as exc:
+                raise DataAccessDeniedError(str(exc)) from exc
+        except RegistryError as exc:
+            raise DataAccessDeniedError(str(exc)) from exc
+        else:
+            try:
+                obs_batch = self._membership_builder._verify_prediction_observations_from_frame(
+                    verified_frame=verified_frame,
+                    context=context,
+                    batch=cached_batch,
                     expected_artifact=artifact,
                 )
             except (ValueError, RegistryError) as exc:
