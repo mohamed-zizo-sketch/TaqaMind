@@ -124,6 +124,12 @@ class CorePlatformServices:
             model_registry=model_registry,
             model_storage=model_storage,
         )
+        membership_builder = RecordMembershipBuilder(
+            dataset_storage,
+            lineage_registry,
+            dataset_registry=dataset_registry,
+            resource_policy=internal_csv_policy,
+        )
         return cls(
             root_dir=root,
             dataset_storage=dataset_storage,
@@ -145,9 +151,7 @@ class CorePlatformServices:
             feature_engineer=DeterministicFeatureEngineer(
                 dataset_storage, resource_policy=internal_csv_policy
             ),
-            membership_builder=RecordMembershipBuilder(
-                dataset_storage, lineage_registry, resource_policy=internal_csv_policy
-            ),
+            membership_builder=membership_builder,
             readiness_checker=CoreTrainingReadinessChecker(
                 dataset_storage, lineage_registry, resource_policy=internal_csv_policy
             ),
@@ -173,6 +177,8 @@ class CorePlatformServices:
                 active_model_provider=active_model_provider,
                 dataset_storage=dataset_storage,
                 lineage_registry=lineage_registry,
+                dataset_registry=dataset_registry,
+                membership_builder=membership_builder,
                 resource_policy=internal_csv_policy,
             ),
         )

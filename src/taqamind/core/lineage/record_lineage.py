@@ -29,6 +29,10 @@ from taqamind.core.interfaces.lineage import (
     RecordScope,
     RecordVersion,
 )
+from taqamind.core.lineage._observation_trust import (
+    VerifiedObservationRegistration,
+    validate_authoritative_v3_observation_batch,
+)
 from taqamind.core.registry._concurrency import locked_path
 from taqamind.core.registry._json_store import (
     atomic_write_text,
@@ -981,22 +985,113 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                         created.unlink(missing_ok=True)
                     raise
 
+    @staticmethod
+    def _prediction_batches_equivalent(
+        existing: PredictionObservationBatch,
+        incoming: PredictionObservationBatch,
+    ) -> bool:
+        """Compare authoritative prediction observation provenance independent of tuple order.
+
+        Preserves existing immutable historical resolution snapshots when exact retries occur
+        after historical lineage has evolved, while rejecting any input, business key,
+        observation identity, or fingerprint version discrepancy.
+        """
+        if (
+            existing.scope != incoming.scope
+            or existing.prediction_dataset_revision_id != incoming.prediction_dataset_revision_id
+            or existing.row_count != incoming.row_count
+        ):
+            return False
+        existing_by_pos = existing.observations_by_row_position
+        incoming_by_pos = incoming.observations_by_row_position
+        if set(existing_by_pos) != set(incoming_by_pos):
+            return False
+        for pos, ex in existing_by_pos.items():
+            inc = incoming_by_pos[pos]
+            if (
+                ex.scope != inc.scope
+                or ex.prediction_dataset_revision_id != inc.prediction_dataset_revision_id
+                or ex.row_position != inc.row_position
+                or ex.observation_id != inc.observation_id
+                or ex.business_key_sha256 != inc.business_key_sha256
+                or ex.prediction_input_sha256 != inc.prediction_input_sha256
+                or ex.prediction_fingerprint_version != inc.prediction_fingerprint_version
+            ):
+                return False
+        return True
+
     def register_prediction_observations(
         self,
         *,
         scope: RecordScope,
         batch: PredictionObservationBatch,
+        verified_registration: VerifiedObservationRegistration | None = None,
     ) -> PredictionObservationBatch:
-        """Persist immutable PredictionObservationBatch isolated from historical lineage."""
+        """Persist immutable PredictionObservationBatch idempotently, isolated from history.
+
+        Requires an authoritative DatasetRegistry, valid V3 deterministic observation metadata,
+        verified historical references, and a sealed VerifiedObservationRegistration proving
+        artifact provenance. Legacy batches remain readable via get_prediction_observations()
+        but cannot be silently reused as trusted V3 retry results.
+        """
         if batch.scope != scope:
             raise RegistryScopeError(
                 "PredictionObservationBatch scope does not match requested scope."
             )
+        if batch.row_count == 0:
+            raise RegistryConflictError("Cannot register an empty prediction observation batch.")
+        if self._dataset_registry is None:
+            raise RegistryConflictError(
+                "DATASET_REGISTRY_REQUIRED: Persisting prediction observations requires an "
+                "authoritative dataset_registry."
+            )
+
+        registered_artifact = self._dataset_registry.get(
+            factory_id=scope.factory_id,
+            dataset_revision_id=batch.prediction_dataset_revision_id,
+        )
+        try:
+            batch.validate_artifact(registered_artifact)
+            validate_authoritative_v3_observation_batch(
+                lineage_registry=self,
+                scope=scope,
+                batch=batch,
+            )
+        except ValueError as exc:
+            raise RegistryConflictError(str(exc)) from exc
+
+        if (
+            verified_registration is None
+            or not isinstance(verified_registration, VerifiedObservationRegistration)
+            or not verified_registration.matches(
+                scope=scope,
+                artifact=registered_artifact,
+                batch=batch,
+            )
+        ):
+            raise RegistryConflictError(
+                "UNVERIFIED_OBSERVATION_REGISTRATION: Direct registration of unverified "
+                "prediction observation batches is prohibited; resolve observations through "
+                "RecordMembershipBuilder against a registered dataset artifact."
+            )
+
         with locked_path(self._scope_lock(scope)):
             path = self._prediction_observation_path(scope, batch.prediction_dataset_revision_id)
             if path.is_file():
                 existing = load_json_model(path, PredictionObservationBatch)
-                if existing == batch:
+                try:
+                    existing.validate_artifact(registered_artifact)
+                    validate_authoritative_v3_observation_batch(
+                        lineage_registry=self,
+                        scope=scope,
+                        batch=existing,
+                    )
+                except ValueError as exc:
+                    raise RegistryConflictError(
+                        "EXISTING_OBSERVATION_BATCH_INVALID: Existing persisted observation "
+                        f"batch failed authoritative V3 or historical reference verification: {exc}"
+                    ) from exc
+                if self._prediction_batches_equivalent(existing, batch):
                     return existing
                 raise RegistryConflictError(
                     "Conflicting prediction observation batch for existing dataset revision."
@@ -1019,4 +1114,8 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         batch = load_json_model(path, PredictionObservationBatch)
         if batch.scope != scope:
             raise RegistryScopeError("Stored prediction observation batch scope mismatch.")
+        if batch.prediction_dataset_revision_id != dataset_revision_id:
+            raise RegistryConflictError(
+                "Stored prediction observation batch dataset revision mismatch."
+            )
         return batch

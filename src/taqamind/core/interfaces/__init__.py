@@ -71,6 +71,8 @@ from taqamind.core.interfaces.leakage import (
     TrainingAuthorization,
 )
 from taqamind.core.interfaces.lineage import (
+    PREDICTION_OBSERVATION_ID_VERSION,
+    PREDICTION_OBSERVATION_NAMESPACE_UUID,
     DatasetRecordMembership,
     FingerprintField,
     FingerprintValue,
@@ -83,6 +85,7 @@ from taqamind.core.interfaces.lineage import (
     RecordMatchStatus,
     RecordScope,
     RecordVersion,
+    calculate_prediction_observation_id,
     calculate_record_fingerprint,
 )
 from taqamind.core.interfaces.ml import (
@@ -256,6 +259,8 @@ __all__ = [
     "ModelFamily",
     "ModelParameter",
     "ModelTrainer",
+    "PREDICTION_OBSERVATION_ID_VERSION",
+    "PREDICTION_OBSERVATION_NAMESPACE_UUID",
     "PipelineContext",
     "PredictionBatchResult",
     "PredictionBatchStatus",
@@ -302,6 +307,7 @@ __all__ = [
     "ValidationMetric",
     "calculate_bytes_sha256",
     "calculate_file_sha256",
+    "calculate_prediction_observation_id",
     "calculate_record_fingerprint",
     "calculate_stream_integrity",
     "encode_canonical_v3_value",

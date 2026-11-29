@@ -1,5 +1,9 @@
 """Core P1.4 / WP02 / REM-01 local record lineage and canonicalization."""
 
+from taqamind.core.lineage._observation_trust import (
+    VerifiedObservationRegistration,
+    VerifiedPredictionFrame,
+)
 from taqamind.core.lineage.canonicalization import (
     FINGERPRINT_VERSION_V1,
     FINGERPRINT_VERSION_V2,
@@ -38,6 +42,8 @@ __all__ = [
     "RecordMembershipBuilder",
     "SUPPORTED_FINGERPRINT_VERSIONS",
     "ScopeLineageInventory",
+    "VerifiedObservationRegistration",
+    "VerifiedPredictionFrame",
     "canonicalize_column",
     "encode_canonical_v3_value",
     "find_duplicate_canonical_business_keys",

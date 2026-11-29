@@ -83,6 +83,7 @@ from taqamind.core.interfaces.lineage import (
 from taqamind.core.lineage import LocalRecordLineageRegistry, RecordMembershipBuilder
 from taqamind.core.registry import (
     LocalDatasetArtifactStorage,
+    LocalDatasetRegistry,
     LocalModelArtifactStorage,
     LocalModelRegistry,
 )
@@ -168,12 +169,11 @@ class TestLineageBatchAtomicityAndObservations:
         assert not (scope_dir / "memberships" / f"{rev_id}.json").exists()
         assert lin._find_identities_by_business_key(scope, _sha("bk-1")) == []
 
-    def test_prediction_observations_persist_isolated_from_historical_lineage(
-        self, tmp_path: Path
-    ):
+    def test_prediction_observations_persist_isolated_from_historical_lineage(self, tmp_path: Path):
         storage = LocalDatasetArtifactStorage(tmp_path / "blobs")
-        lin = LocalRecordLineageRegistry(tmp_path / "reg")
-        builder = RecordMembershipBuilder(storage, lin)
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
+        lin = LocalRecordLineageRegistry(tmp_path / "reg", dataset_registry=ds_reg)
+        builder = RecordMembershipBuilder(storage, lin, dataset_registry=ds_reg)
         factory_id = uuid4()
         scope = RecordScope(
             factory_id=factory_id,
@@ -239,14 +239,83 @@ class TestLineageBatchAtomicityAndObservations:
             business_keys=("batch_id",),
         )
         csv_bytes = b"batch_id,qty\nB1,10.0\n"
-        ref = ArtifactReference(
+        cols = (
+            DatasetColumnSchema(name="batch_id", physical_dtype="object"),
+            DatasetColumnSchema(name="qty", physical_dtype="float64"),
+        )
+        raw_ref = ArtifactReference(
             factory_id=factory_id,
             format=ArtifactFormat.CSV,
             content_sha256=calculate_bytes_sha256(csv_bytes),
             size_bytes=len(csv_bytes),
         )
-        storage.put(factory_id=factory_id, reference=ref, stream=BytesIO(csv_bytes))
+        storage.put(factory_id=factory_id, reference=raw_ref, stream=BytesIO(csv_bytes))
         root_id = uuid4()
+        ds_reg.register(
+            factory_id=factory_id,
+            artifact=DatasetArtifact(
+                metadata=DatasetMetadata(
+                    revision_id=root_id,
+                    root_revision_id=root_id,
+                    factory_id=factory_id,
+                    domain="textile",
+                    process="weaving",
+                    dataset_id="wp03_ds",
+                    contract_version="1.0.0",
+                    task_id="waste_target",
+                    task_version="1.0.0",
+                    target_version="1.0.0",
+                    source_file_sha256=raw_ref.content_sha256,
+                    state=DatasetState.RAW,
+                ),
+                reference=raw_ref,
+            ),
+        )
+        ing_ref = ArtifactReference(
+            factory_id=factory_id,
+            format=ArtifactFormat.CSV,
+            content_sha256=raw_ref.content_sha256,
+            size_bytes=len(csv_bytes),
+        )
+        storage.put(factory_id=factory_id, reference=ing_ref, stream=BytesIO(csv_bytes))
+        ing_id = uuid4()
+        ds_reg.register(
+            factory_id=factory_id,
+            artifact=DatasetArtifact(
+                metadata=DatasetMetadata(
+                    revision_id=ing_id,
+                    root_revision_id=root_id,
+                    factory_id=factory_id,
+                    domain="textile",
+                    process="weaving",
+                    dataset_id="wp03_ds",
+                    contract_version="1.0.0",
+                    task_id="waste_target",
+                    task_version="1.0.0",
+                    target_version="1.0.0",
+                    source_file_sha256=raw_ref.content_sha256,
+                    state=DatasetState.INGESTED,
+                    row_count=1,
+                    columns=cols,
+                    transformation=TransformationRecord(
+                        execution_id=uuid4(),
+                        parent_revision_id=root_id,
+                        stage=PipelineStage.INGESTION,
+                        operation="ingestion",
+                        implementation_version="1.0.0",
+                        description="Ingested",
+                    ),
+                ),
+                reference=ing_ref,
+            ),
+        )
+        ref = ArtifactReference(
+            factory_id=factory_id,
+            format=ArtifactFormat.CSV,
+            content_sha256=raw_ref.content_sha256,
+            size_bytes=len(csv_bytes),
+        )
+        storage.put(factory_id=factory_id, reference=ref, stream=BytesIO(csv_bytes))
         rev_id = uuid4()
         artifact = DatasetArtifact(
             metadata=DatasetMetadata(
@@ -260,16 +329,13 @@ class TestLineageBatchAtomicityAndObservations:
                 task_id="waste_target",
                 task_version="1.0.0",
                 target_version="1.0.0",
-                source_file_sha256=ref.content_sha256,
+                source_file_sha256=raw_ref.content_sha256,
                 state=DatasetState.MAPPED,
                 row_count=1,
-                columns=(
-                    DatasetColumnSchema(name="batch_id", physical_dtype="object"),
-                    DatasetColumnSchema(name="qty", physical_dtype="float64"),
-                ),
+                columns=cols,
                 transformation=TransformationRecord(
                     execution_id=uuid4(),
-                    parent_revision_id=root_id,
+                    parent_revision_id=ing_id,
                     stage=PipelineStage.COLUMN_MAPPING,
                     operation="column_mapping",
                     implementation_version="1.0.0",
@@ -278,6 +344,7 @@ class TestLineageBatchAtomicityAndObservations:
             ),
             reference=ref,
         )
+        ds_reg.register(factory_id=factory_id, artifact=artifact)
         ctx = PipelineContext(
             factory_id=factory_id,
             dataset_revision_id=rev_id,

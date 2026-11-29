@@ -227,11 +227,12 @@ Before performing any registry write during `RecordMembershipBuilder.build_and_r
     (`REGISTRY_INVENTORY_INCONSISTENT`). Full SQLite/JSON reconciliation, OS-managed locking
     hardening, transaction redesign, and PostgreSQL schema migration remain explicitly scoped to
     REM-03.
-- **REM-02 Dependency (Prediction Observation Idempotency):**
-  - REM-01 updates prediction observation hashing to V3 (`prediction_fingerprint_version="3.0.0"`)
-    and enforces undeclared-column and legacy-scope checks read-only, while prediction observation
-    retry idempotency (`WP02-F04`), cached observation provenance validation, and row-position
-    alignment remain scoped to REM-02.
+- **REM-02 Dependency (Prediction Observation Idempotency & Provenance):**
+  - REM-01 updated prediction observation hashing to V3 (`prediction_fingerprint_version="3.0.0"`)
+    and enforced undeclared-column and legacy-scope checks read-only. Deterministic UUIDv5
+    observation identity, idempotent retry, cached provenance verification, and physical row
+    alignment are specified in
+    [ADR008 — Prediction Observation Identity, Idempotency & Provenance](ADR008-prediction-observation-identity-and-provenance.md).
 - **Domain Implications (`textile`, `iron_manufacturing`, `food_beverage`):**
   - Domain modules are untouched in REM-01. Migration of domain pipelines to V3 historical lineage
     and prediction observation separation remains deferred to WP10.

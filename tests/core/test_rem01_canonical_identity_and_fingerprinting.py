@@ -89,7 +89,7 @@ from taqamind.core.lineage import (
     hash_canonical_v2_row,
 )
 from taqamind.core.preprocessing import ContractDataCleaner
-from taqamind.core.registry import LocalDatasetArtifactStorage
+from taqamind.core.registry import LocalDatasetArtifactStorage, LocalDatasetRegistry
 from taqamind.core.validation import ContractSemanticValidator
 
 # Runtime-verified historical v2 digests recorded in D:\TaqaMind_Audit\WP02_WP04_Independent_Review
@@ -265,6 +265,7 @@ def _make_artifact(
     target_version: str = "1.0.0",
     task_id: str = "waste_regression",
     task_version: str = "1.0.0",
+    dataset_registry: LocalDatasetRegistry | None = None,
 ) -> DatasetArtifact:
     ref = ArtifactReference(
         factory_id=factory_id,
@@ -279,6 +280,75 @@ def _make_artifact(
         DatasetState.CLEANED: PipelineStage.CLEANING,
         DatasetState.ENGINEERED: PipelineStage.FEATURE_ENGINEERING,
     }
+    row_count = len(csv_bytes.decode("utf-8").strip().splitlines()) - 1
+    if dataset_registry is not None:
+        raw_art = DatasetArtifact(
+            metadata=DatasetMetadata(
+                revision_id=root_id,
+                root_revision_id=root_id,
+                factory_id=factory_id,
+                domain="textile",
+                process="weaving",
+                dataset_id=dataset_id,
+                contract_version="1.0.0",
+                task_id=task_id,
+                task_version=task_version,
+                target_version=target_version,
+                source_file_sha256=ref.content_sha256,
+                state=DatasetState.RAW,
+            ),
+            reference=ref,
+        )
+        dataset_registry.register(factory_id=factory_id, artifact=raw_art)
+        parent_id = root_id
+        last_art = raw_art
+        for step_state, step_stage in (
+            (DatasetState.INGESTED, PipelineStage.INGESTION),
+            (DatasetState.MAPPED, PipelineStage.COLUMN_MAPPING),
+            (DatasetState.CLEANED, PipelineStage.CLEANING),
+            (DatasetState.ENGINEERED, PipelineStage.FEATURE_ENGINEERING),
+        ):
+            step_ref = ArtifactReference(
+                factory_id=factory_id,
+                format=ArtifactFormat.CSV,
+                content_sha256=ref.content_sha256,
+                size_bytes=ref.size_bytes,
+            )
+            storage.put(factory_id=factory_id, reference=step_ref, stream=BytesIO(csv_bytes))
+            step_rev = uuid4()
+            last_art = DatasetArtifact(
+                metadata=DatasetMetadata(
+                    revision_id=step_rev,
+                    root_revision_id=root_id,
+                    factory_id=factory_id,
+                    domain="textile",
+                    process="weaving",
+                    dataset_id=dataset_id,
+                    contract_version="1.0.0",
+                    task_id=task_id,
+                    task_version=task_version,
+                    target_version=target_version,
+                    source_file_sha256=ref.content_sha256,
+                    state=step_state,
+                    row_count=row_count,
+                    columns=columns,
+                    transformation=TransformationRecord(
+                        execution_id=uuid4(),
+                        parent_revision_id=parent_id,
+                        stage=step_stage,
+                        operation="rem01_test_stage",
+                        implementation_version="1.0.0",
+                        description="REM-01 test artifact",
+                    ),
+                ),
+                reference=step_ref,
+            )
+            dataset_registry.register(factory_id=factory_id, artifact=last_art)
+            parent_id = step_rev
+            if step_state == state:
+                return last_art
+        return last_art
+
     metadata = DatasetMetadata(
         revision_id=uuid4(),
         root_revision_id=root_id,
@@ -292,7 +362,7 @@ def _make_artifact(
         target_version=target_version,
         source_file_sha256=ref.content_sha256,
         state=state,
-        row_count=len(csv_bytes.decode("utf-8").strip().splitlines()) - 1,
+        row_count=row_count,
         columns=columns,
         transformation=TransformationRecord(
             execution_id=uuid4(),
@@ -1074,8 +1144,9 @@ class TestLegacyMigrationAndInventorySafety:
     ) -> None:
         factory_id = uuid4()
         storage = LocalDatasetArtifactStorage(tmp_path / "art")
-        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg")
-        builder = RecordMembershipBuilder(storage, lin_reg)
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
+        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg", dataset_registry=ds_reg)
+        builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1084,6 +1155,7 @@ class TestLegacyMigrationAndInventorySafety:
             factory_id=factory_id,
             csv_bytes=b"batch_id,qty,waste\n001,100.0,2.0\n",
             columns=BASIC_COLS,
+            dataset_registry=ds_reg,
         )
         builder.build_and_register(
             scope=scope,
@@ -1101,6 +1173,7 @@ class TestLegacyMigrationAndInventorySafety:
                 DatasetColumnSchema(name="batch_id", physical_dtype="object"),
                 DatasetColumnSchema(name="qty", physical_dtype="float64"),
             ),
+            dataset_registry=ds_reg,
         )
         batch = builder.resolve_prediction_observations(
             scope=scope,
@@ -1239,8 +1312,9 @@ class TestPreflightAndScopeHardening:
     def test_undeclared_columns_rejected_in_historical_and_prediction(self, tmp_path: Path) -> None:
         factory_id = uuid4()
         storage = LocalDatasetArtifactStorage(tmp_path / "art")
-        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg")
-        builder = RecordMembershipBuilder(storage, lin_reg)
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
+        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg", dataset_registry=ds_reg)
+        builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1250,6 +1324,7 @@ class TestPreflightAndScopeHardening:
             factory_id=factory_id,
             csv_bytes=b"batch_id,qty,waste,rogue_col\n001,100.0,2.0,secret\n",
             columns=extra_cols,
+            dataset_registry=ds_reg,
         )
         with pytest.raises(ValueError, match="UNDECLARED_COLUMNS"):
             builder.build_and_register(scope=scope, artifact=art, contract=contract)
@@ -1264,6 +1339,7 @@ class TestPreflightAndScopeHardening:
                 DatasetColumnSchema(name="qty", physical_dtype="float64"),
                 DatasetColumnSchema(name="rogue_col", physical_dtype="object"),
             ),
+            dataset_registry=ds_reg,
         )
         with pytest.raises(ValueError, match="UNDECLARED_COLUMNS"):
             builder.resolve_prediction_observations(
@@ -1583,6 +1659,7 @@ class TestPreflightAndScopeHardening:
             csv_bytes=b"batch_id,qty,waste\n001,100.0,2.0\n",
             columns=BASIC_COLS,
         )
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         pred_ctx = _make_context(factory_id=factory_id, purpose=DatasetPurpose.PREDICTION)
         pred_art = _make_artifact(
             storage,
@@ -1592,10 +1669,15 @@ class TestPreflightAndScopeHardening:
                 DatasetColumnSchema(name="batch_id", physical_dtype="object"),
                 DatasetColumnSchema(name="qty", physical_dtype="float64"),
             ),
+            dataset_registry=ds_reg,
         )
 
         for stub_reg in (_NoInventoryRegistry(), _NoVersionAwareMatchRegistry()):
-            builder = RecordMembershipBuilder(storage, stub_reg)  # type: ignore[arg-type]
+            builder = RecordMembershipBuilder(
+                storage,
+                stub_reg,  # type: ignore[arg-type]
+                dataset_registry=ds_reg,
+            )
             with pytest.raises(ValueError, match="LEGACY_MIGRATION_REQUIRED"):
                 builder.build_and_register(scope=scope, artifact=art, contract=contract)
             assert stub_reg.writes == 0

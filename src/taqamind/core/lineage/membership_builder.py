@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass
+from uuid import UUID
+
+import pandas as pd
 
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.contracts.domain import IndustrialTaskContract
@@ -24,7 +27,10 @@ from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetState
 from taqamind.core.interfaces.dataset_registry import (
     DatasetMembershipManifest,
     DatasetRecordMembership,
+    DatasetRegistry,
     RecordLineageRegistry,
+    RegistryNotFoundError,
+    RegistryScopeError,
 )
 from taqamind.core.interfaces.fingerprint import (
     FINGERPRINT_VERSION_V1,
@@ -45,9 +51,16 @@ from taqamind.core.interfaces.lineage import (
     RecordMatchStatus,
     RecordScope,
     RecordVersion,
+    calculate_prediction_observation_id,
     calculate_record_fingerprint,
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.core.lineage._observation_trust import (
+    VerifiedPredictionFrame,
+    create_verified_observation_registration,
+    create_verified_prediction_frame,
+    validate_known_historical_reference,
+)
 from taqamind.core.lineage.canonicalization import (
     CanonicalizedColumn,
     canonicalize_column,
@@ -84,6 +97,7 @@ class RecordMembershipBuilder:
         storage: DatasetArtifactStorage,
         lineage_registry: RecordLineageRegistry,
         *,
+        dataset_registry: DatasetRegistry | None = None,
         delimiter: str = ",",
         identity_namespace: str = "production_record",
         identity_version: str = "1.0.0",
@@ -91,6 +105,11 @@ class RecordMembershipBuilder:
     ) -> None:
         self._storage = storage
         self._lineage = lineage_registry
+        self._dataset_registry = (
+            dataset_registry
+            if dataset_registry is not None
+            else getattr(lineage_registry, "_dataset_registry", None)
+        )
         self._resource_policy = resolve_internal_csv_policy(resource_policy)
         self._reader = SafeCsvReader(delimiter=delimiter, resource_policy=self._resource_policy)
         self._converter = ContractTypeConverter()
@@ -101,6 +120,83 @@ class RecordMembershipBuilder:
             "business_key_fingerprint_version" in match_params
             and "business_key_fingerprint_format" in match_params
         )
+
+    def _validate_registered_dataset_artifact(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        context: PipelineContext | None = None,
+        contract: DatasetContract | None = None,
+        task_contract: IndustrialTaskContract | None = None,
+        require_registry: bool = True,
+    ) -> DatasetArtifact | None:
+        if self._dataset_registry is None:
+            if require_registry:
+                raise ValueError(
+                    "DATASET_REGISTRY_REQUIRED: Authoritative dataset_registry is required "
+                    "for persisted prediction observation resolution and verification."
+                )
+            return None
+
+        registered = self._dataset_registry.get(
+            factory_id=scope.factory_id,
+            dataset_revision_id=artifact.metadata.revision_id,
+        )
+        if registered.reference != artifact.reference:
+            raise ValueError(
+                "ARTIFACT_REFERENCE_MISMATCH: Provided dataset artifact reference does not "
+                "match registered dataset revision."
+            )
+        if registered != artifact:
+            raise ValueError(
+                "ARTIFACT_PROVENANCE_MISMATCH: Provided dataset artifact metadata does not "
+                "match registered dataset revision."
+            )
+        if context is not None:
+            registered.metadata.validate_scope(context)
+        if contract is not None:
+            if registered.metadata.contract_version != contract.version:
+                raise ValueError(
+                    "ARTIFACT_PROVENANCE_MISMATCH: Registered artifact contract_version does "
+                    "not match DatasetContract."
+                )
+            if registered.metadata.target_version != contract.target.version:
+                raise ValueError(
+                    "ARTIFACT_PROVENANCE_MISMATCH: Registered artifact target_version does "
+                    "not match DatasetContract target."
+                )
+        if task_contract is not None:
+            if registered.metadata.task_id != task_contract.task_id:
+                raise ValueError(
+                    "ARTIFACT_PROVENANCE_MISMATCH: Registered artifact task_id does not match "
+                    "IndustrialTaskContract."
+                )
+            if registered.metadata.task_version != task_contract.version:
+                raise ValueError(
+                    "ARTIFACT_PROVENANCE_MISMATCH: Registered artifact task_version does not "
+                    "match IndustrialTaskContract."
+                )
+
+        # DatasetMetadata does not persist DatasetPurpose; fail closed if this revision
+        # already belongs to historical record membership in the authoritative lineage registry.
+        get_membership = getattr(self._lineage, "get_membership", None)
+        if get_membership is not None:
+            try:
+                get_membership(
+                    scope=scope,
+                    dataset_revision_id=registered.metadata.revision_id,
+                )
+            except (RegistryNotFoundError, RegistryScopeError):
+                pass
+            else:
+                raise ValueError(
+                    "HISTORICAL_REVISION_CANNOT_BE_PREDICTION: Registered dataset revision "
+                    f"'{registered.metadata.revision_id}' already has historical record "
+                    "membership and cannot be used for prediction observations."
+                )
+
+        return registered
 
     def _match_record(
         self,
@@ -200,21 +296,14 @@ class RecordMembershipBuilder:
             if task_contract is not None:
                 context.validate_task_contract(task_contract)
 
-    def _read_and_validate_frame(
+    def _validate_frame_against_contract(
         self,
         *,
-        scope: RecordScope,
+        df: pd.DataFrame,
         artifact: DatasetArtifact,
         contract: DatasetContract,
         purpose: DatasetPurpose,
-    ):
-        df = read_verified_csv(
-            storage=self._storage,
-            factory_id=scope.factory_id,
-            reference=artifact.reference,
-            reader=self._reader,
-            policy=self._resource_policy,
-        )
+    ) -> pd.DataFrame:
         if len(df) != artifact.metadata.row_count:
             raise ValueError("Actual CSV row count does not match artifact metadata row_count.")
         declared_cols = {c.name for c in artifact.metadata.columns}
@@ -242,6 +331,28 @@ class RecordMembershipBuilder:
             if req_col not in df.columns:
                 raise ValueError(f"Dataset is missing required contract column '{req_col}'.")
         return df
+
+    def _read_and_validate_frame(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        purpose: DatasetPurpose,
+    ) -> pd.DataFrame:
+        df = read_verified_csv(
+            storage=self._storage,
+            factory_id=scope.factory_id,
+            reference=artifact.reference,
+            reader=self._reader,
+            policy=self._resource_policy,
+        )
+        return self._validate_frame_against_contract(
+            df=df,
+            artifact=artifact,
+            contract=contract,
+            purpose=purpose,
+        )
 
     def _validate_scope_migration_policy(
         self,
@@ -621,41 +732,17 @@ class RecordMembershipBuilder:
             unverified=counts["unverified"],
         )
 
-    def resolve_prediction_observations(
+    def _compute_prediction_row_fingerprints(
         self,
         *,
         scope: RecordScope,
         artifact: DatasetArtifact,
         contract: DatasetContract,
-        context: PipelineContext,
-        task_contract: IndustrialTaskContract | None = None,
-    ) -> PredictionObservationBatch:
-        """Read-only prediction observation resolution without mutating historical lineage."""
-        if context.purpose != DatasetPurpose.PREDICTION:
-            raise ValueError(
-                "Prediction observation resolution requires DatasetPurpose.PREDICTION."
-            )
-        self._validate_scope_and_contract(
-            scope=scope,
-            artifact=artifact,
-            contract=contract,
-            context=context,
-            task_contract=task_contract,
-        )
-        inventory = self._inspect_inventory(scope=scope)
-        if inventory is not None and not inventory.is_consistent:
-            detail = "; ".join(inventory.inventory_errors) or "JSON/SQLite index count mismatch."
-            raise ValueError(
-                f"REGISTRY_INVENTORY_INCONSISTENT: Scope lineage inventory failed verification: "
-                f"{detail}"
-            )
-
-        df = self._read_and_validate_frame(
-            scope=scope,
-            artifact=artifact,
-            contract=contract,
-            purpose=DatasetPurpose.PREDICTION,
-        )
+        df: pd.DataFrame,
+    ) -> list[tuple[str | None, str, UUID]]:
+        """Validate prediction columns and compute (biz_sha_v3, pred_input_sha_v3, obs_id)."""
+        if df.empty:
+            raise ValueError("EMPTY_PREDICTION_DATASET: Prediction dataset cannot be empty.")
 
         target_name = contract.target.feature.name
         if target_name in df.columns:
@@ -687,15 +774,8 @@ class RecordMembershipBuilder:
         }
 
         sorted_keys = tuple(sorted(contract.business_keys))
-        scope_requires_migration = (
-            inventory is None
-            or not self._match_supports_bk_meta
-            or inventory.has_sibling_identity_versions
-            or inventory.has_non_v3_state
-        )
         seen_keys: set[str] = set()
-        observations: list[PredictionObservation] = []
-        dummy_sha = "0" * 64
+        rows: list[tuple[str | None, str, UUID]] = []
 
         for row_idx in range(len(df)):
             pred_input_sha = hash_canonical_v3_row(
@@ -704,11 +784,273 @@ class RecordMembershipBuilder:
                 schema_provenance=schema_prov,
                 version=FINGERPRINT_VERSION_V3,
             )
-
+            obs_id = calculate_prediction_observation_id(
+                scope=scope,
+                prediction_dataset_revision_id=artifact.metadata.revision_id,
+                row_position=row_idx,
+                prediction_input_sha256=pred_input_sha,
+                prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
+            )
             has_missing_key = any(canon[k].values[row_idx] is None for k in contract.business_keys)
             if has_missing_key:
+                rows.append((None, pred_input_sha, obs_id))
+                continue
+
+            biz_sha_v3 = hash_canonical_v3_row(
+                namespace="business_key",
+                fields=[(k, canon[k].v3_encoded[row_idx]) for k in sorted_keys],
+                version=FINGERPRINT_VERSION_V3,
+            )
+            if biz_sha_v3 in seen_keys:
+                raise ValueError(
+                    f"DUPLICATE_BUSINESS_KEY: Duplicate canonical business key at row {row_idx}."
+                )
+            seen_keys.add(biz_sha_v3)
+            rows.append((biz_sha_v3, pred_input_sha, obs_id))
+        return rows
+
+    def load_verified_prediction_frame(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        context: PipelineContext,
+        task_contract: IndustrialTaskContract | None = None,
+        reader: SafeCsvReader | None = None,
+    ) -> VerifiedPredictionFrame:
+        """Read and verify one registered prediction artifact into a sealed immutable snapshot."""
+        if context.purpose != DatasetPurpose.PREDICTION:
+            raise ValueError("Prediction frame loading requires DatasetPurpose.PREDICTION.")
+        self._validate_scope_and_contract(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        registered = self._validate_registered_dataset_artifact(
+            scope=scope,
+            artifact=artifact,
+            context=context,
+            contract=contract,
+            task_contract=task_contract,
+            require_registry=True,
+        )
+        assert registered is not None
+
+        bounded_reader = (
+            reader.bounded_by(self._resource_policy) if reader is not None else self._reader
+        )
+        raw_df = read_verified_csv(
+            storage=self._storage,
+            factory_id=scope.factory_id,
+            reference=registered.reference,
+            reader=bounded_reader,
+            policy=self._resource_policy,
+        )
+        validated_df = self._validate_frame_against_contract(
+            df=raw_df,
+            artifact=registered,
+            contract=contract,
+            purpose=DatasetPurpose.PREDICTION,
+        )
+        return create_verified_prediction_frame(
+            scope=scope,
+            artifact=registered,
+            contract=contract,
+            storage=self._storage,
+            df=validated_df,
+        )
+
+    def _verify_prediction_observations_from_frame(
+        self,
+        *,
+        verified_frame: VerifiedPredictionFrame,
+        context: PipelineContext,
+        batch: PredictionObservationBatch,
+        expected_artifact: DatasetArtifact | None = None,
+        task_contract: IndustrialTaskContract | None = None,
+    ) -> PredictionObservationBatch:
+        """Verify cached/persisted observations against a sealed verified prediction frame."""
+        if not isinstance(verified_frame, VerifiedPredictionFrame) or (
+            not verified_frame.is_bound_to(storage=self._storage)
+        ):
+            raise ValueError(
+                "UNVERIFIED_PREDICTION_FRAME: Expected a sealed VerifiedPredictionFrame bound "
+                "to this builder's artifact storage."
+            )
+        if expected_artifact is not None and verified_frame.artifact != expected_artifact:
+            raise ValueError(
+                "ARTIFACT_FRAME_MISMATCH: Verified prediction frame was loaded from a different "
+                "dataset artifact."
+            )
+
+        scope = verified_frame.scope
+        artifact = verified_frame.artifact
+        contract = verified_frame.contract
+
+        if context.purpose != DatasetPurpose.PREDICTION:
+            raise ValueError(
+                "Prediction observation verification requires DatasetPurpose.PREDICTION."
+            )
+        self._validate_scope_and_contract(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        self._validate_registered_dataset_artifact(
+            scope=scope,
+            artifact=artifact,
+            context=context,
+            contract=contract,
+            task_contract=task_contract,
+            require_registry=True,
+        )
+
+        if batch.scope != scope:
+            raise ValueError(
+                "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached observation batch scope mismatch."
+            )
+        try:
+            batch.validate_artifact(artifact)
+        except ValueError as exc:
+            raise ValueError(f"CACHED_OBSERVATION_PROVENANCE_MISMATCH: {exc}") from exc
+
+        expected_rows = self._compute_prediction_row_fingerprints(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            df=verified_frame.to_dataframe(),
+        )
+        obs_by_pos = batch.observations_by_row_position
+        if len(obs_by_pos) != len(expected_rows):
+            raise ValueError(
+                "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached observation count does not "
+                "match verified artifact row count."
+            )
+
+        for row_idx, (expected_biz_sha, expected_pred_input_sha, expected_obs_id) in enumerate(
+            expected_rows
+        ):
+            obs = obs_by_pos.get(row_idx)
+            if obs is None:
+                raise ValueError(
+                    "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Missing cached observation for "
+                    f"row_position {row_idx}."
+                )
+            if obs.prediction_fingerprint_version != FINGERPRINT_VERSION_V3:
+                raise ValueError(
+                    "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached observation at row "
+                    f"{row_idx} has unsupported or legacy fingerprint version "
+                    f"'{obs.prediction_fingerprint_version}' (expected '{FINGERPRINT_VERSION_V3}')."
+                )
+            if obs.prediction_input_sha256 != expected_pred_input_sha:
+                raise ValueError(
+                    "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached prediction_input_sha256 "
+                    f"does not match verified artifact at row {row_idx}."
+                )
+            if obs.business_key_sha256 != expected_biz_sha:
+                raise ValueError(
+                    "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached business_key_sha256 "
+                    f"does not match verified artifact at row {row_idx}."
+                )
+            if obs.observation_id != expected_obs_id:
+                raise ValueError(
+                    "CACHED_OBSERVATION_PROVENANCE_MISMATCH: Cached observation_id at row "
+                    f"{row_idx} does not match deterministic UUIDv5 identity."
+                )
+
+            # Verify referential integrity of KNOWN_HISTORICAL observations without
+            # re-resolving non-historical snapshots (preserves immutable resolution history).
+            if obs.resolution_status == PredictionIdentityStatus.KNOWN_HISTORICAL:
+                try:
+                    validate_known_historical_reference(
+                        lineage_registry=self._lineage,
+                        scope=scope,
+                        observation=obs,
+                    )
+                except ValueError as exc:
+                    raise ValueError(
+                        f"CACHED_OBSERVATION_HISTORICAL_REFERENCE_INVALID: Row {row_idx}: {exc}"
+                    ) from exc
+            elif obs.known_record_id is not None:
+                raise ValueError(
+                    "CACHED_OBSERVATION_HISTORICAL_REFERENCE_INVALID: Row "
+                    f"{row_idx} exposes known_record_id without KNOWN_HISTORICAL status."
+                )
+
+        return batch
+
+    def verify_prediction_observations(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        context: PipelineContext,
+        batch: PredictionObservationBatch,
+        task_contract: IndustrialTaskContract | None = None,
+    ) -> PredictionObservationBatch:
+        """Verify cached/persisted observations against the authoritative registered artifact."""
+        verified_frame = self.load_verified_prediction_frame(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        return self._verify_prediction_observations_from_frame(
+            verified_frame=verified_frame,
+            context=context,
+            batch=batch,
+            expected_artifact=artifact,
+            task_contract=task_contract,
+        )
+
+    def _build_prediction_observations_from_df(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        df: pd.DataFrame,
+    ) -> PredictionObservationBatch:
+        """Compute V3 prediction observations read-only against historical lineage."""
+        inventory = self._inspect_inventory(scope=scope)
+        if inventory is not None and not inventory.is_consistent:
+            detail = "; ".join(inventory.inventory_errors) or "JSON/SQLite index count mismatch."
+            raise ValueError(
+                f"REGISTRY_INVENTORY_INCONSISTENT: Scope lineage inventory failed verification: "
+                f"{detail}"
+            )
+
+        computed_rows = self._compute_prediction_row_fingerprints(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            df=df,
+        )
+
+        scope_requires_migration = (
+            inventory is None
+            or not self._match_supports_bk_meta
+            or inventory.has_sibling_identity_versions
+            or inventory.has_non_v3_state
+        )
+        has_ref_lookups = hasattr(self._lineage, "get_identity") and hasattr(
+            self._lineage, "get_versions"
+        )
+        observations: list[PredictionObservation] = []
+        dummy_sha = "0" * 64
+
+        for row_idx, (biz_sha_v3, pred_input_sha, obs_id) in enumerate(computed_rows):
+            if biz_sha_v3 is None:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -722,20 +1064,10 @@ class RecordMembershipBuilder:
                 )
                 continue
 
-            biz_sha_v3 = hash_canonical_v3_row(
-                namespace="business_key",
-                fields=[(k, canon[k].v3_encoded[row_idx]) for k in sorted_keys],
-                version=FINGERPRINT_VERSION_V3,
-            )
-            if biz_sha_v3 in seen_keys:
-                raise ValueError(
-                    f"DUPLICATE_BUSINESS_KEY: Duplicate canonical business key at row {row_idx}."
-                )
-            seen_keys.add(biz_sha_v3)
-
             if scope_requires_migration:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -745,9 +1077,9 @@ class RecordMembershipBuilder:
                         resolution_status=PredictionIdentityStatus.MIGRATION_REQUIRED,
                         known_record_id=None,
                         reason=(
-                            "Historical lineage scope contains legacy, unversioned, or sibling "
-                            "identity_version records requiring explicit migration before v3 "
-                            "prediction identity matching."
+                            "Historical lineage scope contains legacy, unversioned, sibling "
+                            "identity_version records, or an unverified registry requiring "
+                            "explicit migration before v3 prediction identity matching."
                         ),
                     )
                 )
@@ -766,9 +1098,28 @@ class RecordMembershipBuilder:
                 RecordMatchStatus.EXACT_MATCH,
                 RecordMatchStatus.CONTENT_CHANGED,
             }:
-                assert match.matched_version is not None
-                observations.append(
-                    PredictionObservation(
+                matched_ver = match.matched_version
+                if (
+                    matched_ver is None
+                    or matched_ver.identity.scope != scope
+                    or matched_ver.identity.scope.factory_id != scope.factory_id
+                    or matched_ver.identity.status != RecordIdentityStatus.CONFIRMED
+                    or not matched_ver.identity.eligible_for_automatic_matching
+                    or matched_ver.identity.business_key_sha256 != biz_sha_v3
+                ):
+                    raise ValueError(
+                        "MALFORMED_REGISTRY_MATCH: Lineage registry returned an inconsistent "
+                        f"or mismatched historical identity at row {row_idx}."
+                    )
+
+                if (
+                    matched_ver.identity.business_key_fingerprint_version == FINGERPRINT_VERSION_V3
+                    and matched_ver.identity.resolved_business_key_fingerprint_format
+                    == FingerprintFormat.CANONICAL_V3
+                    and matched_ver.content_fingerprint_version == FINGERPRINT_VERSION_V3
+                ):
+                    known_obs = PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -776,12 +1127,37 @@ class RecordMembershipBuilder:
                         prediction_input_sha256=pred_input_sha,
                         prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.KNOWN_HISTORICAL,
-                        known_record_id=match.matched_version.identity.record_id,
+                        known_record_id=matched_ver.identity.record_id,
                     )
-                )
+                    if has_ref_lookups:
+                        validate_known_historical_reference(
+                            lineage_registry=self._lineage,
+                            scope=scope,
+                            observation=known_obs,
+                        )
+                    observations.append(known_obs)
+                else:
+                    observations.append(
+                        PredictionObservation(
+                            observation_id=obs_id,
+                            scope=scope,
+                            prediction_dataset_revision_id=artifact.metadata.revision_id,
+                            row_position=row_idx,
+                            business_key_sha256=biz_sha_v3,
+                            prediction_input_sha256=pred_input_sha,
+                            prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
+                            resolution_status=PredictionIdentityStatus.MIGRATION_REQUIRED,
+                            known_record_id=None,
+                            reason=(
+                                "Matched historical identity lacks verified v3 scope or "
+                                "fingerprint metadata; explicit migration required."
+                            ),
+                        )
+                    )
             elif match.status == RecordMatchStatus.MIGRATION_REQUIRED:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -796,6 +1172,7 @@ class RecordMembershipBuilder:
             elif match.status == RecordMatchStatus.AMBIGUOUS:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -810,6 +1187,7 @@ class RecordMembershipBuilder:
             elif match.status == RecordMatchStatus.UNVERIFIED:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -824,6 +1202,7 @@ class RecordMembershipBuilder:
             else:
                 observations.append(
                     PredictionObservation(
+                        observation_id=obs_id,
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
@@ -840,6 +1219,138 @@ class RecordMembershipBuilder:
             prediction_dataset_revision_id=artifact.metadata.revision_id,
             observations=tuple(observations),
         )
-        if hasattr(self._lineage, "register_prediction_observations"):
-            return self._lineage.register_prediction_observations(scope=scope, batch=batch)
+        batch.validate_artifact(artifact)
         return batch
+
+    def _resolve_prediction_observations_from_frame(
+        self,
+        *,
+        verified_frame: VerifiedPredictionFrame,
+        context: PipelineContext,
+        expected_artifact: DatasetArtifact | None = None,
+        task_contract: IndustrialTaskContract | None = None,
+    ) -> PredictionObservationBatch:
+        """Resolve and idempotently persist prediction observations from a sealed frame."""
+        if not isinstance(verified_frame, VerifiedPredictionFrame) or (
+            not verified_frame.is_bound_to(storage=self._storage)
+        ):
+            raise ValueError(
+                "UNVERIFIED_PREDICTION_FRAME: Expected a sealed VerifiedPredictionFrame bound "
+                "to this builder's artifact storage."
+            )
+        if expected_artifact is not None and verified_frame.artifact != expected_artifact:
+            raise ValueError(
+                "ARTIFACT_FRAME_MISMATCH: Verified prediction frame was loaded from a different "
+                "dataset artifact."
+            )
+
+        scope = verified_frame.scope
+        artifact = verified_frame.artifact
+        contract = verified_frame.contract
+
+        if context.purpose != DatasetPurpose.PREDICTION:
+            raise ValueError(
+                "Prediction observation resolution requires DatasetPurpose.PREDICTION."
+            )
+        self._validate_scope_and_contract(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        registered = self._validate_registered_dataset_artifact(
+            scope=scope,
+            artifact=artifact,
+            context=context,
+            contract=contract,
+            task_contract=task_contract,
+            require_registry=True,
+        )
+        assert registered is not None
+
+        batch = self._build_prediction_observations_from_df(
+            scope=scope,
+            artifact=registered,
+            contract=contract,
+            df=verified_frame.to_dataframe(),
+        )
+        register_fn = getattr(self._lineage, "register_prediction_observations", None)
+        if register_fn is not None:
+            verified_reg = create_verified_observation_registration(
+                scope=scope,
+                artifact=registered,
+                batch=batch,
+            )
+            params = inspect.signature(register_fn).parameters
+            if "verified_registration" in params:
+                return register_fn(
+                    scope=scope,
+                    batch=batch,
+                    verified_registration=verified_reg,
+                )
+            return register_fn(scope=scope, batch=batch)
+        return batch
+
+    def resolve_prediction_observations(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        context: PipelineContext,
+        task_contract: IndustrialTaskContract | None = None,
+    ) -> PredictionObservationBatch:
+        """Resolve and idempotently persist prediction observations without mutating history."""
+        verified_frame = self.load_verified_prediction_frame(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        return self._resolve_prediction_observations_from_frame(
+            verified_frame=verified_frame,
+            context=context,
+            expected_artifact=artifact,
+            task_contract=task_contract,
+        )
+
+    def resolve_prediction_observations_standalone(
+        self,
+        *,
+        scope: RecordScope,
+        artifact: DatasetArtifact,
+        contract: DatasetContract,
+        context: PipelineContext,
+        task_contract: IndustrialTaskContract | None = None,
+    ) -> PredictionObservationBatch:
+        """Explicit non-persistent standalone observation computation without DatasetRegistry.
+
+        Reads verified artifact bytes from storage and computes read-only V3 observations
+        without persisting to the lineage registry, without reusing cached observations, and
+        without establishing trusted persisted prediction provenance.
+        """
+        if context.purpose != DatasetPurpose.PREDICTION:
+            raise ValueError(
+                "Prediction observation resolution requires DatasetPurpose.PREDICTION."
+            )
+        self._validate_scope_and_contract(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            task_contract=task_contract,
+        )
+        validated_df = self._read_and_validate_frame(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            purpose=DatasetPurpose.PREDICTION,
+        )
+        return self._build_prediction_observations_from_df(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            df=validated_df,
+        )

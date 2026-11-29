@@ -75,7 +75,7 @@ from taqamind.core.lineage import (
     find_duplicate_canonical_business_keys,
     hash_canonical_v2_row,
 )
-from taqamind.core.registry import LocalDatasetArtifactStorage
+from taqamind.core.registry import LocalDatasetArtifactStorage, LocalDatasetRegistry
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -1123,14 +1123,16 @@ class TestPredictionIdentitySeparation:
     ) -> tuple:
         factory_id = uuid4()
         storage = LocalDatasetArtifactStorage(tmp_path / "art")
-        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg")
-        builder = RecordMembershipBuilder(storage, lin_reg)
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
+        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg", dataset_registry=ds_reg)
+        builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _minimal_contract(factory_id=factory_id)
         scope = _make_scope(factory_id=factory_id)
+        self._ds_reg = ds_reg
 
         training_record_ids: list[UUID] = []
         if with_training_data:
-            art_train = _make_mapped_artifact(
+            art_train = self._make_prediction_artifact(
                 storage,
                 factory_id=factory_id,
                 csv_bytes=BASIC_CSV,
@@ -1149,8 +1151,60 @@ class TestPredictionIdentitySeparation:
         csv_bytes: bytes,
         columns: tuple,
     ) -> DatasetArtifact:
-        ref = _store_csv(storage, factory_id=factory_id, csv_bytes=csv_bytes)
+        raw_ref = _store_csv(storage, factory_id=factory_id, csv_bytes=csv_bytes)
         root_id = uuid4()
+        raw_art = DatasetArtifact(
+            metadata=DatasetMetadata(
+                revision_id=root_id,
+                root_revision_id=root_id,
+                factory_id=factory_id,
+                domain="textile",
+                process="weaving",
+                dataset_id="test_ds",
+                contract_version="1.0.0",
+                task_id="waste_regression",
+                task_version="1.0.0",
+                target_version="1.0.0",
+                source_file_sha256=raw_ref.content_sha256,
+                state=DatasetState.RAW,
+            ),
+            reference=raw_ref,
+        )
+        self._ds_reg.register(factory_id=factory_id, artifact=raw_art)
+
+        row_count = len(csv_bytes.decode().strip().split("\n")) - 1
+        ing_ref = _store_csv(storage, factory_id=factory_id, csv_bytes=csv_bytes)
+        ing_id = uuid4()
+        ing_art = DatasetArtifact(
+            metadata=DatasetMetadata(
+                revision_id=ing_id,
+                root_revision_id=root_id,
+                factory_id=factory_id,
+                domain="textile",
+                process="weaving",
+                dataset_id="test_ds",
+                contract_version="1.0.0",
+                task_id="waste_regression",
+                task_version="1.0.0",
+                target_version="1.0.0",
+                source_file_sha256=raw_ref.content_sha256,
+                state=DatasetState.INGESTED,
+                row_count=row_count,
+                columns=columns,
+                transformation=TransformationRecord(
+                    execution_id=uuid4(),
+                    parent_revision_id=root_id,
+                    stage=PipelineStage.INGESTION,
+                    operation="ingestion",
+                    implementation_version="1.0.0",
+                    description="Test prediction ingestion",
+                ),
+            ),
+            reference=ing_ref,
+        )
+        self._ds_reg.register(factory_id=factory_id, artifact=ing_art)
+
+        ref = _store_csv(storage, factory_id=factory_id, csv_bytes=csv_bytes)
         rev_id = uuid4()
         metadata = DatasetMetadata(
             revision_id=rev_id,
@@ -1163,20 +1217,22 @@ class TestPredictionIdentitySeparation:
             task_id="waste_regression",
             task_version="1.0.0",
             target_version="1.0.0",
-            source_file_sha256=ref.content_sha256,
+            source_file_sha256=raw_ref.content_sha256,
             state=DatasetState.MAPPED,
-            row_count=len(csv_bytes.decode().strip().split("\n")) - 1,
+            row_count=row_count,
             columns=columns,
             transformation=TransformationRecord(
                 execution_id=uuid4(),
-                parent_revision_id=root_id,
+                parent_revision_id=ing_id,
                 stage=PipelineStage.COLUMN_MAPPING,
                 operation="column_mapping",
                 implementation_version="1.0.0",
                 description="Test prediction dataset artifact",
             ),
         )
-        return DatasetArtifact(metadata=metadata, reference=ref)
+        mapped_art = DatasetArtifact(metadata=metadata, reference=ref)
+        self._ds_reg.register(factory_id=factory_id, artifact=mapped_art)
+        return mapped_art
 
     def test_known_historical_observation_resolves_record_id(self, tmp_path: Path):
         factory_id, storage, lin_reg, builder, contract, scope, training_ids = (
@@ -1365,16 +1421,17 @@ class TestPredictionObservationInvariants:
 
     def test_prediction_observation_batch_is_immutable(self):
         scope = self._base_scope()
+        rev_id = uuid4()
         obs = PredictionObservation(
             scope=scope,
-            prediction_dataset_revision_id=uuid4(),
+            prediction_dataset_revision_id=rev_id,
             row_position=0,
             prediction_input_sha256="c" * 64,
             resolution_status=PredictionIdentityStatus.NEW_OBSERVATION_CANDIDATE,
         )
         batch = PredictionObservationBatch(
             scope=scope,
-            prediction_dataset_revision_id=uuid4(),
+            prediction_dataset_revision_id=rev_id,
             observations=(obs,),
         )
         from pydantic import ValidationError

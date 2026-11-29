@@ -1,10 +1,12 @@
 """Industrial record identity and version lineage contracts."""
 
+import json
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Self
-from uuid import UUID, uuid4
+from typing import TYPE_CHECKING, Self
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import (
     BaseModel,
@@ -34,7 +36,17 @@ from taqamind.core.interfaces.fingerprint import (
     hash_legacy_v2_typed_dict_payload,
 )
 
+if TYPE_CHECKING:
+    from taqamind.core.interfaces.dataset import DatasetArtifact
+
 FingerprintValue = FingerprintScalar
+
+PREDICTION_OBSERVATION_ID_VERSION = "1.0.0"
+PREDICTION_OBSERVATION_NAMESPACE_UUID = uuid5(
+    NAMESPACE_URL,
+    "https://taqamind.ai/namespaces/prediction-observation/v1",
+)
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class FingerprintField(BaseModel):
@@ -451,6 +463,53 @@ class PredictionIdentityStatus(StrEnum):
     MIGRATION_REQUIRED = "migration_required"
 
 
+def calculate_prediction_observation_id(
+    *,
+    scope: RecordScope,
+    prediction_dataset_revision_id: UUID,
+    row_position: int,
+    prediction_input_sha256: str,
+    prediction_fingerprint_version: str,
+) -> UUID:
+    """Derive a deterministic UUIDv5 observation identity from an unambiguous canonical payload.
+
+    Binds factory, domain, process, dataset_id, identity_namespace, identity_version,
+    prediction_dataset_revision_id, physical row_position, prediction_input_sha256, and
+    prediction_fingerprint_version. Excludes model version, model output, runtime timestamps,
+    execution IDs, and mutable resolution status or review reasons.
+    """
+    if isinstance(row_position, bool) or not isinstance(row_position, int) or row_position < 0:
+        raise ValueError("Observation row_position must be a non-negative integer.")
+    if not isinstance(prediction_input_sha256, str) or not _SHA256_HEX_RE.fullmatch(
+        prediction_input_sha256
+    ):
+        raise ValueError("prediction_input_sha256 must be a valid 64-character SHA-256 hex digest.")
+    if prediction_fingerprint_version not in SUPPORTED_FINGERPRINT_VERSIONS:
+        raise ValueError(f"UNSUPPORTED_FINGERPRINT_VERSION: '{prediction_fingerprint_version}'.")
+
+    payload = {
+        "dataset_id": scope.dataset_id,
+        "domain": scope.domain,
+        "factory_id": str(scope.factory_id),
+        "identity_namespace": scope.identity_namespace,
+        "identity_version": scope.identity_version,
+        "observation_id_version": PREDICTION_OBSERVATION_ID_VERSION,
+        "prediction_dataset_revision_id": str(prediction_dataset_revision_id),
+        "prediction_fingerprint_version": prediction_fingerprint_version,
+        "prediction_input_sha256": prediction_input_sha256,
+        "process": scope.process,
+        "row_position": row_position,
+    }
+    canonical = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return uuid5(PREDICTION_OBSERVATION_NAMESPACE_UUID, canonical)
+
+
 class PredictionObservation(BaseModel):
     """Immutable prediction observation separate from historical RecordVersion."""
 
@@ -479,6 +538,25 @@ class PredictionObservation(BaseModel):
             return FingerprintFormat.LEGACY_V1
         return FingerprintFormat.UNKNOWN
 
+    @property
+    def expected_deterministic_observation_id(self) -> UUID | None:
+        """Return expected deterministic UUIDv5 observation ID when version metadata is present."""
+        if self.prediction_fingerprint_version is None:
+            return None
+        return calculate_prediction_observation_id(
+            scope=self.scope,
+            prediction_dataset_revision_id=self.prediction_dataset_revision_id,
+            row_position=self.row_position,
+            prediction_input_sha256=self.prediction_input_sha256,
+            prediction_fingerprint_version=self.prediction_fingerprint_version,
+        )
+
+    @property
+    def has_verified_deterministic_observation_id(self) -> bool:
+        """Return True iff observation_id matches the deterministic UUIDv5 specification."""
+        expected = self.expected_deterministic_observation_id
+        return expected is not None and self.observation_id == expected
+
     @model_validator(mode="after")
     def validate_observation(self) -> Self:
         if (
@@ -493,6 +571,10 @@ class PredictionObservation(BaseModel):
                 raise ValueError(
                     "Known historical prediction observation requires known_record_id."
                 )
+            if self.business_key_sha256 is None:
+                raise ValueError(
+                    "Known historical prediction observation requires business_key_sha256."
+                )
         elif self.known_record_id is not None:
             raise ValueError("Only KNOWN_HISTORICAL observations may expose known_record_id.")
         if (
@@ -505,6 +587,18 @@ class PredictionObservation(BaseModel):
             and self.reason is None
         ):
             raise ValueError("Reviewable prediction observation requires a reason.")
+        if (
+            "observation_id" not in self.model_fields_set
+            and self.prediction_fingerprint_version is not None
+        ):
+            deterministic_id = calculate_prediction_observation_id(
+                scope=self.scope,
+                prediction_dataset_revision_id=self.prediction_dataset_revision_id,
+                row_position=self.row_position,
+                prediction_input_sha256=self.prediction_input_sha256,
+                prediction_fingerprint_version=self.prediction_fingerprint_version,
+            )
+            object.__setattr__(self, "observation_id", deterministic_id)
         return self
 
 
@@ -519,3 +613,65 @@ class PredictionObservationBatch(BaseModel):
     scope: RecordScope
     prediction_dataset_revision_id: UUID
     observations: tuple[PredictionObservation, ...]
+
+    @property
+    def row_count(self) -> int:
+        return len(self.observations)
+
+    @property
+    def observations_by_row_position(self) -> dict[int, PredictionObservation]:
+        return {obs.row_position: obs for obs in self.observations}
+
+    @property
+    def ordered_observations(self) -> tuple[PredictionObservation, ...]:
+        return tuple(sorted(self.observations, key=lambda obs: obs.row_position))
+
+    def validate_artifact(self, artifact: "DatasetArtifact") -> None:
+        """Verify batch scope, revision, non-emptiness, and row coverage against artifact."""
+        from taqamind.core.interfaces.dataset import DatasetState
+
+        metadata = artifact.metadata
+        if metadata.state == DatasetState.RAW:
+            raise ValueError("Raw dataset cannot have resolved prediction observations.")
+        if artifact.reference.factory_id != self.scope.factory_id:
+            raise ValueError("Observation batch factory_id does not match artifact reference.")
+        if self.prediction_dataset_revision_id != metadata.revision_id:
+            raise ValueError("Observation batch dataset revision mismatch.")
+        for field in ("factory_id", "domain", "process", "dataset_id"):
+            if getattr(self.scope, field) != getattr(metadata, field):
+                raise ValueError(f"Observation batch scope mismatch for '{field}'.")
+        if metadata.row_count is None or metadata.row_count <= 0:
+            raise ValueError("Prediction artifact must contain at least one row.")
+        if self.row_count == 0:
+            raise ValueError(
+                "Empty prediction observation batch cannot cover a non-empty prediction artifact."
+            )
+        if self.row_count != metadata.row_count:
+            raise ValueError("Observation count does not match prediction artifact row count.")
+        positions = {obs.row_position for obs in self.observations}
+        if positions != set(range(metadata.row_count)):
+            raise ValueError(
+                "Observation row positions must cover every physical row from 0 to row_count - 1."
+            )
+
+    @model_validator(mode="after")
+    def validate_batch(self) -> Self:
+        seen_ids: set[UUID] = set()
+        seen_positions: set[int] = set()
+        for obs in self.observations:
+            if obs.scope != self.scope:
+                raise ValueError("Observation scope does not match batch scope.")
+            if obs.prediction_dataset_revision_id != self.prediction_dataset_revision_id:
+                raise ValueError("Observation dataset revision does not match batch revision.")
+            if obs.observation_id in seen_ids:
+                raise ValueError("Observation IDs must be unique within batch.")
+            seen_ids.add(obs.observation_id)
+            if obs.row_position in seen_positions:
+                raise ValueError("Observation row positions must be unique within batch.")
+            seen_positions.add(obs.row_position)
+
+        if seen_positions != set(range(len(self.observations))):
+            raise ValueError(
+                "Observation row positions must form a contiguous sequence from 0 to row_count - 1."
+            )
+        return self

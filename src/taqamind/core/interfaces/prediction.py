@@ -5,28 +5,14 @@ from math import isclose, isfinite
 from typing import Self
 from uuid import UUID, uuid4
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from taqamind.core.contracts.dataset import DatasetContract
-from taqamind.core.contracts.enums import (
-    DatasetPurpose,
-    TaskType,
-)
-from taqamind.core.contracts.feature import (
-    FeatureName,
-    NonEmptyString,
-)
+from taqamind.core.contracts.enums import DatasetPurpose, TaskType
+from taqamind.core.contracts.feature import FeatureName, NonEmptyString
 from taqamind.core.contracts.target import ContractVersion
 from taqamind.core.interfaces.context import PipelineContext
-from taqamind.core.interfaces.dataset import (
-    DatasetArtifact,
-    DatasetState,
-)
+from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetState
 from taqamind.core.interfaces.results import StageTiming
 
 
@@ -48,10 +34,7 @@ class PredictionBatchStatus(StrEnum):
 class PredictionModelIdentity(BaseModel):
     """Expected identity of a registered prediction model."""
 
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     model_version_id: UUID
 
@@ -71,14 +54,9 @@ class PredictionModelIdentity(BaseModel):
 
     target_version: ContractVersion
 
-    def validate_context(
-        self,
-        context: PipelineContext,
-    ) -> None:
+    def validate_context(self, context: PipelineContext) -> None:
         if context.purpose != DatasetPurpose.PREDICTION:
-            raise ValueError(
-                "Model identity requires a prediction context."
-            )
+            raise ValueError("Model identity requires a prediction context.")
 
         fields = (
             "model_version_id",
@@ -94,19 +72,13 @@ class PredictionModelIdentity(BaseModel):
 
         for field in fields:
             if getattr(self, field) != getattr(context, field):
-                raise ValueError(
-                    f"Prediction model mismatch for '{field}'."
-                )
+                raise ValueError(f"Prediction model mismatch for '{field}'.")
 
 
 class DerivedRatePrediction(BaseModel):
     """Optional rate derived from a predicted target quantity."""
 
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        allow_inf_nan=False,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     value: float | None
 
@@ -120,28 +92,17 @@ class DerivedRatePrediction(BaseModel):
     def validate_rate(self) -> Self:
         if self.value is None:
             if self.undefined_reason is None:
-                raise ValueError(
-                    "Undefined prediction rate requires a reason."
-                )
+                raise ValueError("Undefined prediction rate requires a reason.")
 
         else:
-            if (
-                self.denominator_value is None
-                or self.denominator_value <= 0
-            ):
-                raise ValueError(
-                    "Defined rate requires a positive denominator."
-                )
+            if self.denominator_value is None or self.denominator_value <= 0:
+                raise ValueError("Defined rate requires a positive denominator.")
 
             if self.undefined_reason is not None:
-                raise ValueError(
-                    "Defined rate cannot have an undefined reason."
-                )
+                raise ValueError("Defined rate cannot have an undefined reason.")
 
             if self.value < 0:
-                raise ValueError(
-                    "Predicted waste rate cannot be negative."
-                )
+                raise ValueError("Predicted waste rate cannot be negative.")
 
         return self
 
@@ -149,11 +110,7 @@ class DerivedRatePrediction(BaseModel):
 class RecordPrediction(BaseModel):
     """Prediction result for one registered production record."""
 
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        allow_inf_nan=False,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     record_id: UUID | None = None
 
@@ -175,30 +132,20 @@ class RecordPrediction(BaseModel):
     def validate_prediction(self) -> Self:
         if self.status == PredictionStatus.SUCCEEDED:
             if self.predicted_value is None:
-                raise ValueError(
-                    "Successful prediction requires a value."
-                )
+                raise ValueError("Successful prediction requires a value.")
 
             if self.rejection_reason is not None:
-                raise ValueError(
-                    "Successful prediction cannot have a rejection reason."
-                )
+                raise ValueError("Successful prediction cannot have a rejection reason.")
 
         else:
             if self.predicted_value is not None:
-                raise ValueError(
-                    "Rejected prediction cannot expose a predicted value."
-                )
+                raise ValueError("Rejected prediction cannot expose a predicted value.")
 
             if self.derived_rate is not None:
-                raise ValueError(
-                    "Rejected prediction cannot expose a derived rate."
-                )
+                raise ValueError("Rejected prediction cannot expose a derived rate.")
 
             if self.rejection_reason is None:
-                raise ValueError(
-                    "Rejected prediction requires a reason."
-                )
+                raise ValueError("Rejected prediction requires a reason.")
 
         return self
 
@@ -206,10 +153,7 @@ class RecordPrediction(BaseModel):
 class PredictionBatchResult(BaseModel):
     """Batch of predictions generated by one registered model."""
 
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-    )
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     prediction_id: UUID = Field(default_factory=uuid4)
 
@@ -221,17 +165,14 @@ class PredictionBatchResult(BaseModel):
 
     input_artifact: DatasetArtifact
 
-    predictions: tuple[RecordPrediction, ...] = Field(
-        min_length=1,
-    )
+    predictions: tuple[RecordPrediction, ...] = Field(min_length=1)
 
     timing: StageTiming
 
     @property
     def successful_count(self) -> int:
         return sum(
-            prediction.status == PredictionStatus.SUCCEEDED
-            for prediction in self.predictions
+            prediction.status == PredictionStatus.SUCCEEDED for prediction in self.predictions
         )
 
     @property
@@ -256,17 +197,12 @@ class PredictionBatchResult(BaseModel):
     def target_unit(self) -> str | None:
         return self.contract.target.feature.unit
 
-    def validate_record_coverage(
-        self,
-        expected_record_ids: tuple[UUID, ...],
-    ) -> None:
+    def validate_record_coverage(self, expected_record_ids: tuple[UUID, ...]) -> None:
         """Validate that all expected record IDs appear in known-identity predictions."""
         expected = set(expected_record_ids)
 
         if len(expected) != len(expected_record_ids):
-            raise ValueError(
-                "Expected prediction record IDs must be unique."
-            )
+            raise ValueError("Expected prediction record IDs must be unique.")
 
         actual = {
             prediction.record_id
@@ -275,14 +211,9 @@ class PredictionBatchResult(BaseModel):
         }
 
         if actual != expected:
-            raise ValueError(
-                "Prediction results do not cover the expected records."
-            )
+            raise ValueError("Prediction results do not cover the expected records.")
 
-    def validate_target_value(
-        self,
-        value: float,
-    ) -> None:
+    def validate_target_value(self, value: float) -> None:
         constraints = self.contract.target.feature.constraints
 
         minimum = constraints.minimum
@@ -290,30 +221,19 @@ class PredictionBatchResult(BaseModel):
 
         if minimum is not None:
             if value < minimum:
-                raise ValueError(
-                    "Prediction is below the target minimum."
-                )
+                raise ValueError("Prediction is below the target minimum.")
 
             if value == minimum and not constraints.minimum_inclusive:
-                raise ValueError(
-                    "Prediction violates exclusive target minimum."
-                )
+                raise ValueError("Prediction violates exclusive target minimum.")
 
         if maximum is not None:
             if value > maximum:
-                raise ValueError(
-                    "Prediction exceeds the target maximum."
-                )
+                raise ValueError("Prediction exceeds the target maximum.")
 
             if value == maximum and not constraints.maximum_inclusive:
-                raise ValueError(
-                    "Prediction violates exclusive target maximum."
-                )
+                raise ValueError("Prediction violates exclusive target maximum.")
 
-    def validate_derived_rate(
-        self,
-        prediction: RecordPrediction,
-    ) -> None:
+    def validate_derived_rate(self, prediction: RecordPrediction) -> None:
         rate = prediction.derived_rate
 
         if rate is None:
@@ -322,14 +242,10 @@ class PredictionBatchResult(BaseModel):
         definition = self.contract.target.derived_rate
 
         if definition is None:
-            raise ValueError(
-                "Derived rate requires a target rate definition."
-            )
+            raise ValueError("Derived rate requires a target rate definition.")
 
         if rate.unit != definition.output_unit:
-            raise ValueError(
-                "Derived rate unit mismatch."
-            )
+            raise ValueError("Derived rate unit mismatch.")
 
         if rate.value is None:
             return
@@ -338,39 +254,20 @@ class PredictionBatchResult(BaseModel):
         numerator = prediction.predicted_value
 
         if denominator is None or numerator is None:
-            raise ValueError(
-                "Derived rate requires numerator and denominator."
-            )
+            raise ValueError("Derived rate requires numerator and denominator.")
 
-        denominator_feature = self.contract.get_feature(
-            definition.denominator
-        )
+        denominator_feature = self.contract.get_feature(definition.denominator)
 
-        if not self.contract.is_available_at_prediction(
-            denominator_feature
-        ):
-            raise ValueError(
-                "Rate denominator is unavailable at prediction time."
-            )
+        if not self.contract.is_available_at_prediction(denominator_feature):
+            raise ValueError("Rate denominator is unavailable at prediction time.")
 
-        expected = (
-            numerator / denominator
-        ) * definition.multiplier
+        expected = (numerator / denominator) * definition.multiplier
 
         if not isfinite(expected):
-            raise ValueError(
-                "Calculated prediction rate is not finite."
-            )
+            raise ValueError("Calculated prediction rate is not finite.")
 
-        if not isclose(
-            rate.value,
-            expected,
-            rel_tol=1e-9,
-            abs_tol=1e-9,
-        ):
-            raise ValueError(
-                "Derived rate does not match predicted quantity."
-            )
+        if not isclose(rate.value, expected, rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError("Derived rate does not match predicted quantity.")
 
     @model_validator(mode="after")
     def validate_batch(self) -> Self:
@@ -379,50 +276,31 @@ class PredictionBatchResult(BaseModel):
 
         self.model.validate_context(context)
 
-        context.validate_dataset_contract(
-            self.contract
-        )
+        context.validate_dataset_contract(self.contract)
 
         metadata.validate_scope(context)
 
         if self.contract.target.task_type != TaskType.REGRESSION:
-            raise ValueError(
-                "Current prediction contract supports regression only."
-            )
+            raise ValueError("Current prediction contract supports regression only.")
 
         if not self.contract.target.is_confirmed:
-            raise ValueError(
-                "Prediction requires a confirmed target."
-            )
+            raise ValueError("Prediction requires a confirmed target.")
 
         if metadata.state != DatasetState.ENGINEERED:
-            raise ValueError(
-                "Prediction requires an engineered dataset."
-            )
+            raise ValueError("Prediction requires an engineered dataset.")
 
         if self.timing.started_at < context.created_at:
-            raise ValueError(
-                "Prediction cannot precede execution creation."
-            )
+            raise ValueError("Prediction cannot precede execution creation.")
 
-        actual_columns = {
-            column.name
-            for column in metadata.columns
-        }
+        actual_columns = {column.name for column in metadata.columns}
 
         if self.contract.target.feature.name in actual_columns:
-            raise ValueError(
-                "Prediction artifact cannot contain the target."
-            )
+            raise ValueError("Prediction artifact cannot contain the target.")
 
-        required_predictors = set(
-            self.contract.predictor_names
-        )
+        required_predictors = set(self.contract.predictor_names)
 
         if not required_predictors <= actual_columns:
-            raise ValueError(
-                "Prediction artifact is missing model predictors."
-            )
+            raise ValueError("Prediction artifact is missing model predictors.")
 
         # Only known record IDs must be unique; None means unresolved observation.
         known_record_ids = [
@@ -432,14 +310,30 @@ class PredictionBatchResult(BaseModel):
         ]
 
         if len(known_record_ids) != len(set(known_record_ids)):
-            raise ValueError(
-                "Prediction record identifiers must be unique."
-            )
+            raise ValueError("Prediction record identifiers must be unique.")
+
+        observation_ids = [
+            prediction.observation_id
+            for prediction in self.predictions
+            if prediction.observation_id is not None
+        ]
+        if len(observation_ids) != len(set(observation_ids)):
+            raise ValueError("Prediction observation identifiers must be unique.")
+
+        row_positions = [
+            prediction.row_position
+            for prediction in self.predictions
+            if prediction.row_position is not None
+        ]
+        if len(row_positions) != len(set(row_positions)):
+            raise ValueError("Prediction row positions must be unique.")
+        if len(row_positions) == len(self.predictions) and set(row_positions) != set(
+            range(len(self.predictions))
+        ):
+            raise ValueError("Prediction row positions must cover 0..row_count-1 contiguously.")
 
         if len(self.predictions) != metadata.row_count:
-            raise ValueError(
-                "Prediction result count does not match input rows."
-            )
+            raise ValueError("Prediction result count does not match input rows.")
 
         for prediction in self.predictions:
             if prediction.status != PredictionStatus.SUCCEEDED:
@@ -448,9 +342,7 @@ class PredictionBatchResult(BaseModel):
             value = prediction.predicted_value
 
             if value is None:
-                raise ValueError(
-                    "Successful prediction is missing its value."
-                )
+                raise ValueError("Successful prediction is missing its value.")
 
             self.validate_target_value(value)
             self.validate_derived_rate(prediction)
