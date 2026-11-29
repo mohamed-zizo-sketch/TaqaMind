@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 
 from taqamind.core.contracts.dataset import DatasetContract
+from taqamind.core.contracts.domain import IndustrialTaskContract
 from taqamind.core.contracts.enums import (
     DatasetPurpose,
     DataType,
@@ -24,6 +26,14 @@ from taqamind.core.interfaces.dataset_registry import (
     DatasetRecordMembership,
     RecordLineageRegistry,
 )
+from taqamind.core.interfaces.fingerprint import (
+    FINGERPRINT_VERSION_V1,
+    FINGERPRINT_VERSION_V2,
+    FINGERPRINT_VERSION_V3,
+    SUPPORTED_FINGERPRINT_VERSIONS,
+    FingerprintFormat,
+    hash_canonical_v3_row,
+)
 from taqamind.core.interfaces.lineage import (
     FingerprintField,
     PredictionIdentityStatus,
@@ -39,12 +49,10 @@ from taqamind.core.interfaces.lineage import (
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
 from taqamind.core.lineage.canonicalization import (
-    FINGERPRINT_VERSION_V1,
-    FINGERPRINT_VERSION_V2,
     CanonicalizedColumn,
     canonicalize_column,
-    hash_canonical_v2_row,
 )
+from taqamind.core.lineage.record_lineage import ScopeLineageInventory
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 
 
@@ -63,7 +71,7 @@ class MembershipBuildSummary:
 @dataclass(frozen=True, slots=True)
 class _PreparedHistoricalRow:
     row_position: int
-    biz_sha_v2: str | None
+    biz_sha: str | None
     content_sha: str
     match: RecordMatchResult
 
@@ -88,6 +96,43 @@ class RecordMembershipBuilder:
         self._converter = ContractTypeConverter()
         self._identity_namespace = identity_namespace
         self._identity_version = identity_version
+        match_params = inspect.signature(lineage_registry.match).parameters
+        self._match_supports_bk_meta = (
+            "business_key_fingerprint_version" in match_params
+            and "business_key_fingerprint_format" in match_params
+        )
+
+    def _match_record(
+        self,
+        *,
+        scope: RecordScope,
+        business_key_sha256: str | None,
+        content_sha256: str,
+        content_fingerprint_version: str,
+        business_key_fingerprint_version: str | None = None,
+        business_key_fingerprint_format: FingerprintFormat | None = None,
+    ) -> RecordMatchResult:
+        if self._match_supports_bk_meta:
+            return self._lineage.match(  # type: ignore[call-arg]
+                scope=scope,
+                business_key_sha256=business_key_sha256,
+                content_sha256=content_sha256,
+                content_fingerprint_version=content_fingerprint_version,
+                business_key_fingerprint_version=business_key_fingerprint_version,
+                business_key_fingerprint_format=business_key_fingerprint_format,
+            )
+        return self._lineage.match(
+            scope=scope,
+            business_key_sha256=business_key_sha256,
+            content_sha256=content_sha256,
+            content_fingerprint_version=content_fingerprint_version,
+        )
+
+    def _inspect_inventory(self, *, scope: RecordScope) -> ScopeLineageInventory | None:
+        inspector = getattr(self._lineage, "inspect_scope_inventory", None)
+        if inspector is not None:
+            return inspector(scope=scope)
+        return None
 
     def _validate_scope_and_contract(
         self,
@@ -96,7 +141,15 @@ class RecordMembershipBuilder:
         artifact: DatasetArtifact,
         contract: DatasetContract,
         context: PipelineContext | None,
+        purpose: DatasetPurpose | None = None,
+        task_contract: IndustrialTaskContract | None = None,
     ) -> None:
+        if context is not None and purpose is not None and context.purpose != purpose:
+            raise ValueError(
+                "CONFLICTING_DATASET_PURPOSE: "
+                f"context.purpose ('{context.purpose.value}') conflicts with "
+                f"explicit purpose ('{purpose.value}')."
+            )
         if artifact.metadata.state == DatasetState.RAW:
             raise ValueError("Membership requires a processed dataset artifact.")
         if artifact.reference.factory_id != scope.factory_id:
@@ -114,16 +167,38 @@ class RecordMembershipBuilder:
             raise ValueError("Dataset ID mismatch across RecordScope, artifact, and contract.")
         if artifact.metadata.contract_version != contract.version:
             raise ValueError("Artifact contract_version does not match DatasetContract.")
+        if artifact.metadata.target_version != contract.target.version:
+            raise ValueError("Artifact target_version does not match DatasetContract target.")
         if scope.identity_namespace != self._identity_namespace:
             raise ValueError("RecordScope identity_namespace does not match builder policy.")
         if scope.identity_version != self._identity_version:
             raise ValueError("RecordScope identity_version does not match builder policy.")
         if not contract.business_keys:
             raise ValueError("Record membership requires DatasetContract.business_keys.")
+        if task_contract is not None:
+            if task_contract.dataset_contract != contract:
+                raise ValueError(
+                    "TASK_CONTRACT_MISMATCH: DatasetContract does not match authoritative "
+                    "IndustrialTaskContract."
+                )
+            if artifact.metadata.task_id != task_contract.task_id:
+                raise ValueError(
+                    "TASK_ID_MISMATCH: Artifact task_id "
+                    f"('{artifact.metadata.task_id}') does not match authoritative "
+                    f"task_id ('{task_contract.task_id}')."
+                )
+            if artifact.metadata.task_version != task_contract.version:
+                raise ValueError(
+                    "TASK_VERSION_MISMATCH: Artifact task_version "
+                    f"('{artifact.metadata.task_version}') does not match authoritative "
+                    f"task_version ('{task_contract.version}')."
+                )
         if context is not None:
             scope.validate_context(context)
             artifact.metadata.validate_scope(context)
             context.validate_dataset_contract(contract)
+            if task_contract is not None:
+                context.validate_task_contract(task_contract)
 
     def _read_and_validate_frame(
         self,
@@ -146,10 +221,16 @@ class RecordMembershipBuilder:
         actual_cols = {str(c) for c in df.columns}
         if declared_cols != actual_cols:
             raise ValueError("CSV columns do not match artifact metadata column schema.")
+        col_map = contract.column_map
+        undeclared_cols = sorted(col for col in actual_cols if col not in col_map)
+        if undeclared_cols:
+            raise ValueError(
+                "UNDECLARED_COLUMNS: Dataset contains columns not declared in contract: "
+                f"{undeclared_cols}."
+            )
         missing_keys = [k for k in contract.business_keys if k not in df.columns]
         if missing_keys:
             raise ValueError(f"Dataset is missing required business key columns: {missing_keys}.")
-        col_map = contract.column_map
         for req_col in contract.required_columns(purpose):
             feat = col_map.get(req_col)
             if (
@@ -162,6 +243,72 @@ class RecordMembershipBuilder:
                 raise ValueError(f"Dataset is missing required contract column '{req_col}'.")
         return df
 
+    def _validate_scope_migration_policy(
+        self,
+        *,
+        scope: RecordScope,
+        content_fingerprint_version: str,
+        key_has_float: bool,
+    ) -> ScopeLineageInventory:
+        if content_fingerprint_version not in SUPPORTED_FINGERPRINT_VERSIONS:
+            raise ValueError(f"UNSUPPORTED_FINGERPRINT_VERSION: '{content_fingerprint_version}'.")
+        if content_fingerprint_version == FINGERPRINT_VERSION_V2:
+            raise ValueError(
+                "LEGACY_MIGRATION_REQUIRED: Fingerprint version '2.0.0' is deprecated due to "
+                "incompatible historical formats; use '3.0.0' or explicit migration."
+            )
+        if content_fingerprint_version == FINGERPRINT_VERSION_V1 and key_has_float:
+            raise ValueError(
+                "LEGACY_MIGRATION_REQUIRED: Explicit v1 registration is prohibited for FLOAT "
+                "business keys due to lossy precision."
+            )
+
+        inventory = self._inspect_inventory(scope=scope)
+        if inventory is None or not self._match_supports_bk_meta:
+            raise ValueError(
+                "LEGACY_MIGRATION_REQUIRED: Lineage registry does not support scope inventory "
+                "inspection and version-aware business key matching; refusing unverified "
+                "historical registration."
+            )
+
+        if not inventory.is_consistent:
+            detail = "; ".join(inventory.inventory_errors) or "JSON/SQLite index count mismatch."
+            raise ValueError(
+                f"REGISTRY_INVENTORY_INCONSISTENT: Scope lineage inventory failed verification: "
+                f"{detail}"
+            )
+        if inventory.has_sibling_identity_versions:
+            raise ValueError(
+                "LEGACY_MIGRATION_REQUIRED: Existing historical lineage found in sibling "
+                f"identity_version(s) {inventory.sibling_identity_versions} for namespace "
+                f"'{scope.identity_namespace}'; explicit migration is required instead of "
+                "changing identity_version."
+            )
+        if content_fingerprint_version == FINGERPRINT_VERSION_V3:
+            if inventory.has_non_v3_state:
+                raise ValueError(
+                    "LEGACY_MIGRATION_REQUIRED: Scope contains legacy, mixed, or unversioned "
+                    "historical lineage records; explicit migration is required before v3 "
+                    "registration."
+                )
+        else:
+            # Explicit FINGERPRINT_VERSION_V1 registration.
+            if not inventory.is_empty:
+                if (
+                    inventory.has_unversioned_identities
+                    or inventory.has_unknown_business_key_formats
+                    or any(v != FINGERPRINT_VERSION_V1 for v in inventory.business_key_versions)
+                    or any(f != FingerprintFormat.LEGACY_V1 for f in inventory.business_key_formats)
+                    or any(
+                        v != FINGERPRINT_VERSION_V1 for v in inventory.content_fingerprint_versions
+                    )
+                ):
+                    raise ValueError(
+                        "LEGACY_MIGRATION_REQUIRED: Scope contains unversioned or non-v1 "
+                        "historical records; explicit migration is required."
+                    )
+        return inventory
+
     def build_and_register(
         self,
         *,
@@ -170,28 +317,36 @@ class RecordMembershipBuilder:
         contract: DatasetContract,
         context: PipelineContext | None = None,
         purpose: DatasetPurpose | None = None,
+        task_contract: IndustrialTaskContract | None = None,
         confirm_updates_by: str | None = None,
         update_reason: str | None = None,
-        content_fingerprint_version: str = FINGERPRINT_VERSION_V2,
+        content_fingerprint_version: str = FINGERPRINT_VERSION_V3,
     ) -> MembershipBuildSummary:
         """Preflight-validate, fingerprint, and register historical record lineage."""
+        self._validate_scope_and_contract(
+            scope=scope,
+            artifact=artifact,
+            contract=contract,
+            context=context,
+            purpose=purpose,
+            task_contract=task_contract,
+        )
         effective_purpose = context.purpose if context is not None else purpose
         if effective_purpose == DatasetPurpose.PREDICTION:
             raise ValueError(
                 "HISTORICAL_REGISTRATION_WITH_PREDICTION_PURPOSE: "
                 "Prediction datasets must use resolve_prediction_observations."
             )
-        if content_fingerprint_version not in {FINGERPRINT_VERSION_V1, FINGERPRINT_VERSION_V2}:
-            raise ValueError(
-                f"UNSUPPORTED_FINGERPRINT_VERSION: '{content_fingerprint_version}'."
-            )
 
-        self._validate_scope_and_contract(
+        col_map = contract.column_map
+        key_has_float = any(col_map[k].data_type == DataType.FLOAT for k in contract.business_keys)
+
+        self._validate_scope_migration_policy(
             scope=scope,
-            artifact=artifact,
-            contract=contract,
-            context=context,
+            content_fingerprint_version=content_fingerprint_version,
+            key_has_float=key_has_float,
         )
+
         df = self._read_and_validate_frame(
             scope=scope,
             artifact=artifact,
@@ -199,9 +354,7 @@ class RecordMembershipBuilder:
             purpose=effective_purpose or DatasetPurpose.TRAINING,
         )
 
-        col_map = contract.column_map
         sorted_keys = tuple(sorted(contract.business_keys))
-        key_has_float = any(col_map[k].data_type == DataType.FLOAT for k in contract.business_keys)
 
         # Authoritative historical content excludes recomputable DERIVED features.
         content_cols = sorted(
@@ -220,6 +373,17 @@ class RecordMembershipBuilder:
             c: canonicalize_column(df[c], col_map[c], converter=self._converter)
             for c in cols_to_canon
         }
+
+        bk_version = (
+            FINGERPRINT_VERSION_V3
+            if content_fingerprint_version == FINGERPRINT_VERSION_V3
+            else FINGERPRINT_VERSION_V1
+        )
+        bk_format = (
+            FingerprintFormat.CANONICAL_V3
+            if content_fingerprint_version == FINGERPRINT_VERSION_V3
+            else FingerprintFormat.LEGACY_V1
+        )
 
         # Preflight all rows and perform read-only matching BEFORE any registry writes.
         prepared: list[_PreparedHistoricalRow] = []
@@ -242,39 +406,41 @@ class RecordMembershipBuilder:
 
             has_missing_key = any(canon[k].values[row_idx] is None for k in contract.business_keys)
             if has_missing_key:
-                biz_sha_v2 = None
-                biz_sha_v1 = None
-            else:
-                biz_sha_v2 = hash_canonical_v2_row(
+                biz_sha: str | None = None
+            elif content_fingerprint_version == FINGERPRINT_VERSION_V3:
+                biz_sha = hash_canonical_v3_row(
                     namespace="business_key",
-                    field_pairs=[(k, canon[k].v2_tokens[row_idx]) for k in sorted_keys],
-                    version=FINGERPRINT_VERSION_V2,
+                    fields=[(k, canon[k].v3_encoded[row_idx]) for k in sorted_keys],
+                    version=FINGERPRINT_VERSION_V3,
                 )
-                if biz_sha_v2 in seen_batch_keys:
+                if biz_sha in seen_batch_keys:
                     raise ValueError(
                         "DUPLICATE_BUSINESS_KEY: "
                         f"Duplicate canonical business key at row {row_idx}."
                     )
-                seen_batch_keys.add(biz_sha_v2)
-                biz_sha_v1 = (
-                    None
-                    if key_has_float
-                    else calculate_record_fingerprint(
-                        tuple(
-                            FingerprintField(name=k, value=canon[k].legacy_values[row_idx])
-                            for k in contract.business_keys
-                        ),
-                        namespace="business_key",
-                        version=FINGERPRINT_VERSION_V1,
-                    )
+                seen_batch_keys.add(biz_sha)
+            else:
+                biz_sha = calculate_record_fingerprint(
+                    tuple(
+                        FingerprintField(name=k, value=canon[k].legacy_values[row_idx])
+                        for k in contract.business_keys
+                    ),
+                    namespace="business_key",
+                    version=FINGERPRINT_VERSION_V1,
                 )
+                if biz_sha in seen_batch_keys:
+                    raise ValueError(
+                        "DUPLICATE_BUSINESS_KEY: "
+                        f"Duplicate canonical business key at row {row_idx}."
+                    )
+                seen_batch_keys.add(biz_sha)
 
-            if content_fingerprint_version == FINGERPRINT_VERSION_V2:
-                content_sha = hash_canonical_v2_row(
+            if content_fingerprint_version == FINGERPRINT_VERSION_V3:
+                content_sha = hash_canonical_v3_row(
                     namespace="record_content",
-                    field_pairs=[(c, canon[c].v2_tokens[row_idx]) for c in content_cols],
+                    fields=[(c, canon[c].v3_encoded[row_idx]) for c in content_cols],
                     schema_provenance=schema_prov,
-                    version=FINGERPRINT_VERSION_V2,
+                    version=FINGERPRINT_VERSION_V3,
                 )
             else:
                 content_sha = calculate_record_fingerprint(
@@ -286,37 +452,27 @@ class RecordMembershipBuilder:
                     version=FINGERPRINT_VERSION_V1,
                 )
 
-            match = self._lineage.match(
+            match = self._match_record(
                 scope=scope,
-                business_key_sha256=biz_sha_v2,
+                business_key_sha256=biz_sha,
                 content_sha256=content_sha,
                 content_fingerprint_version=content_fingerprint_version,
+                business_key_fingerprint_version=bk_version if biz_sha is not None else None,
+                business_key_fingerprint_format=bk_format if biz_sha is not None else None,
             )
 
-            # Safe legacy v1 compatibility check when v2 digest yields NEW_RECORD.
-            if match.status == RecordMatchStatus.NEW_RECORD and biz_sha_v2 is not None:
-                if biz_sha_v1 is not None and biz_sha_v1 != biz_sha_v2:
-                    content_sha_v1 = calculate_record_fingerprint(
-                        tuple(
-                            FingerprintField(name=c, value=canon[c].legacy_values[row_idx])
-                            for c in content_cols
-                        ),
-                        namespace="record_content",
-                        version=FINGERPRINT_VERSION_V1,
+            if match.matched_version is not None:
+                matched_id = match.matched_version.identity
+                if (
+                    matched_id.business_key_fingerprint_version != bk_version
+                    or matched_id.resolved_business_key_fingerprint_format != bk_format
+                    or match.matched_version.content_fingerprint_version
+                    != content_fingerprint_version
+                ):
+                    raise ValueError(
+                        f"LEGACY_MIGRATION_REQUIRED: Row {row_idx} matched historical version "
+                        "with incompatible fingerprint version or format metadata."
                     )
-                    legacy_match = self._lineage.match(
-                        scope=scope,
-                        business_key_sha256=biz_sha_v1,
-                        content_sha256=content_sha_v1,
-                        content_fingerprint_version=FINGERPRINT_VERSION_V1,
-                    )
-                    if legacy_match.status != RecordMatchStatus.NEW_RECORD:
-                        if content_fingerprint_version != FINGERPRINT_VERSION_V1:
-                            raise ValueError(
-                                "LEGACY_MIGRATION_REQUIRED: Existing v1 record identity found; "
-                                "explicit migration is required before v2 registration."
-                            )
-                        match = legacy_match
 
             if match.status == RecordMatchStatus.MIGRATION_REQUIRED:
                 raise ValueError(
@@ -328,6 +484,13 @@ class RecordMembershipBuilder:
                     f"AMBIGUOUS_IDENTITY: Row {row_idx} matched ambiguous business key: "
                     f"{match.reason}"
                 )
+            if match.status == RecordMatchStatus.UNVERIFIED and biz_sha is not None:
+                raise ValueError(
+                    "UNVERIFIED_IDENTITY_REVIEW_REQUIRED: "
+                    f"Row {row_idx} matched an existing unverified identity "
+                    f"({match.reason}); review is required instead of creating duplicate "
+                    "unverified identities."
+                )
             if match.status == RecordMatchStatus.CONTENT_CHANGED:
                 if match.reason and "older historical version" in match.reason:
                     raise ValueError(
@@ -335,6 +498,7 @@ class RecordMembershipBuilder:
                         "historical version rather than the latest version."
                     )
                 if confirm_updates_by is None:
+                    assert match.matched_version is not None
                     raise ValueError(
                         f"Row {row_idx} modified existing record "
                         f"'{match.matched_version.identity.record_id}' "
@@ -344,7 +508,7 @@ class RecordMembershipBuilder:
             prepared.append(
                 _PreparedHistoricalRow(
                     row_position=row_idx,
-                    biz_sha_v2=biz_sha_v2,
+                    biz_sha=biz_sha,
                     content_sha=content_sha,
                     match=match,
                 )
@@ -368,7 +532,9 @@ class RecordMembershipBuilder:
                 counts["new"] += 1
                 identity = RecordIdentity(
                     scope=scope,
-                    business_key_sha256=item.biz_sha_v2,
+                    business_key_sha256=item.biz_sha,
+                    business_key_fingerprint_version=bk_version,
+                    business_key_fingerprint_format=bk_format,
                     status=RecordIdentityStatus.CONFIRMED,
                 )
                 version = RecordVersion(
@@ -404,7 +570,9 @@ class RecordMembershipBuilder:
                 counts["unverified"] += 1
                 identity = RecordIdentity(
                     scope=scope,
-                    business_key_sha256=item.biz_sha_v2,
+                    business_key_sha256=None,
+                    business_key_fingerprint_version=None,
+                    business_key_fingerprint_format=None,
                     status=RecordIdentityStatus.UNVERIFIED,
                 )
                 version = RecordVersion(
@@ -460,6 +628,7 @@ class RecordMembershipBuilder:
         artifact: DatasetArtifact,
         contract: DatasetContract,
         context: PipelineContext,
+        task_contract: IndustrialTaskContract | None = None,
     ) -> PredictionObservationBatch:
         """Read-only prediction observation resolution without mutating historical lineage."""
         if context.purpose != DatasetPurpose.PREDICTION:
@@ -471,7 +640,16 @@ class RecordMembershipBuilder:
             artifact=artifact,
             contract=contract,
             context=context,
+            task_contract=task_contract,
         )
+        inventory = self._inspect_inventory(scope=scope)
+        if inventory is not None and not inventory.is_consistent:
+            detail = "; ".join(inventory.inventory_errors) or "JSON/SQLite index count mismatch."
+            raise ValueError(
+                f"REGISTRY_INVENTORY_INCONSISTENT: Scope lineage inventory failed verification: "
+                f"{detail}"
+            )
+
         df = self._read_and_validate_frame(
             scope=scope,
             artifact=artifact,
@@ -509,17 +687,22 @@ class RecordMembershipBuilder:
         }
 
         sorted_keys = tuple(sorted(contract.business_keys))
-        key_has_float = any(col_map[k].data_type == DataType.FLOAT for k in contract.business_keys)
+        scope_requires_migration = (
+            inventory is None
+            or not self._match_supports_bk_meta
+            or inventory.has_sibling_identity_versions
+            or inventory.has_non_v3_state
+        )
         seen_keys: set[str] = set()
         observations: list[PredictionObservation] = []
         dummy_sha = "0" * 64
 
         for row_idx in range(len(df)):
-            pred_input_sha = hash_canonical_v2_row(
+            pred_input_sha = hash_canonical_v3_row(
                 namespace="prediction_input",
-                field_pairs=[(c, canon[c].v2_tokens[row_idx]) for c in pred_cols],
+                fields=[(c, canon[c].v3_encoded[row_idx]) for c in pred_cols],
                 schema_provenance=schema_prov,
-                version=FINGERPRINT_VERSION_V2,
+                version=FINGERPRINT_VERSION_V3,
             )
 
             has_missing_key = any(canon[k].values[row_idx] is None for k in contract.business_keys)
@@ -531,6 +714,7 @@ class RecordMembershipBuilder:
                         row_position=row_idx,
                         business_key_sha256=None,
                         prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.UNVERIFIED,
                         known_record_id=None,
                         reason="Business key missing; prediction identity unverified.",
@@ -538,47 +722,49 @@ class RecordMembershipBuilder:
                 )
                 continue
 
-            biz_sha_v2 = hash_canonical_v2_row(
+            biz_sha_v3 = hash_canonical_v3_row(
                 namespace="business_key",
-                field_pairs=[(k, canon[k].v2_tokens[row_idx]) for k in sorted_keys],
-                version=FINGERPRINT_VERSION_V2,
+                fields=[(k, canon[k].v3_encoded[row_idx]) for k in sorted_keys],
+                version=FINGERPRINT_VERSION_V3,
             )
-            if biz_sha_v2 in seen_keys:
+            if biz_sha_v3 in seen_keys:
                 raise ValueError(
                     f"DUPLICATE_BUSINESS_KEY: Duplicate canonical business key at row {row_idx}."
                 )
-            seen_keys.add(biz_sha_v2)
+            seen_keys.add(biz_sha_v3)
 
-            match = self._lineage.match(
-                scope=scope,
-                business_key_sha256=biz_sha_v2,
-                content_sha256=dummy_sha,
-                content_fingerprint_version=FINGERPRINT_VERSION_V2,
-            )
-
-            if match.status == RecordMatchStatus.NEW_RECORD and not key_has_float:
-                biz_sha_v1 = calculate_record_fingerprint(
-                    tuple(
-                        FingerprintField(name=k, value=canon[k].legacy_values[row_idx])
-                        for k in contract.business_keys
-                    ),
-                    namespace="business_key",
-                    version=FINGERPRINT_VERSION_V1,
-                )
-                if biz_sha_v1 != biz_sha_v2:
-                    legacy_match = self._lineage.match(
+            if scope_requires_migration:
+                observations.append(
+                    PredictionObservation(
                         scope=scope,
-                        business_key_sha256=biz_sha_v1,
-                        content_sha256=dummy_sha,
-                        content_fingerprint_version=FINGERPRINT_VERSION_V1,
+                        prediction_dataset_revision_id=artifact.metadata.revision_id,
+                        row_position=row_idx,
+                        business_key_sha256=biz_sha_v3,
+                        prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
+                        resolution_status=PredictionIdentityStatus.MIGRATION_REQUIRED,
+                        known_record_id=None,
+                        reason=(
+                            "Historical lineage scope contains legacy, unversioned, or sibling "
+                            "identity_version records requiring explicit migration before v3 "
+                            "prediction identity matching."
+                        ),
                     )
-                    if legacy_match.status != RecordMatchStatus.NEW_RECORD:
-                        match = legacy_match
+                )
+                continue
+
+            match = self._match_record(
+                scope=scope,
+                business_key_sha256=biz_sha_v3,
+                content_sha256=dummy_sha,
+                content_fingerprint_version=FINGERPRINT_VERSION_V3,
+                business_key_fingerprint_version=FINGERPRINT_VERSION_V3,
+                business_key_fingerprint_format=FingerprintFormat.CANONICAL_V3,
+            )
 
             if match.status in {
                 RecordMatchStatus.EXACT_MATCH,
                 RecordMatchStatus.CONTENT_CHANGED,
-                RecordMatchStatus.MIGRATION_REQUIRED,
             }:
                 assert match.matched_version is not None
                 observations.append(
@@ -586,10 +772,25 @@ class RecordMembershipBuilder:
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
-                        business_key_sha256=biz_sha_v2,
+                        business_key_sha256=biz_sha_v3,
                         prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.KNOWN_HISTORICAL,
                         known_record_id=match.matched_version.identity.record_id,
+                    )
+                )
+            elif match.status == RecordMatchStatus.MIGRATION_REQUIRED:
+                observations.append(
+                    PredictionObservation(
+                        scope=scope,
+                        prediction_dataset_revision_id=artifact.metadata.revision_id,
+                        row_position=row_idx,
+                        business_key_sha256=biz_sha_v3,
+                        prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
+                        resolution_status=PredictionIdentityStatus.MIGRATION_REQUIRED,
+                        known_record_id=None,
+                        reason=match.reason or "Historical record requires fingerprint migration.",
                     )
                 )
             elif match.status == RecordMatchStatus.AMBIGUOUS:
@@ -598,8 +799,9 @@ class RecordMembershipBuilder:
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
-                        business_key_sha256=biz_sha_v2,
+                        business_key_sha256=biz_sha_v3,
                         prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.AMBIGUOUS,
                         known_record_id=None,
                         reason=match.reason or "Ambiguous historical business key.",
@@ -611,8 +813,9 @@ class RecordMembershipBuilder:
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
-                        business_key_sha256=biz_sha_v2,
+                        business_key_sha256=biz_sha_v3,
                         prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.UNVERIFIED,
                         known_record_id=None,
                         reason=match.reason or "Historical business key is unverified.",
@@ -624,8 +827,9 @@ class RecordMembershipBuilder:
                         scope=scope,
                         prediction_dataset_revision_id=artifact.metadata.revision_id,
                         row_position=row_idx,
-                        business_key_sha256=biz_sha_v2,
+                        business_key_sha256=biz_sha_v3,
                         prediction_input_sha256=pred_input_sha,
+                        prediction_fingerprint_version=FINGERPRINT_VERSION_V3,
                         resolution_status=PredictionIdentityStatus.NEW_OBSERVATION_CANDIDATE,
                         known_record_id=None,
                     )

@@ -759,8 +759,13 @@ class TestLegacyFingerprintMigrationSafety:
                 update_reason="Routine correction",
             )
 
-    def test_legacy_lossy_float_business_key_fails_closed(self):
-        """Float business keys cannot produce a v1 fallback (lossy risk)."""
+    def test_legacy_lossy_float_business_key_fails_closed(self, tmp_path: Path):
+        """Legacy v1 FLOAT business keys must fail closed without creating duplicate identities."""
+        factory_id = uuid4()
+        storage = LocalDatasetArtifactStorage(tmp_path / "art")
+        lin_reg = LocalRecordLineageRegistry(tmp_path / "reg")
+        builder = RecordMembershipBuilder(storage, lin_reg)
+
         float_bk = FeatureContract(
             name="measure_id",
             display_name="Measure ID",
@@ -790,10 +795,69 @@ class TestLegacyFingerprintMigrationSafety:
             prediction_context=PredictionContext(description="Test"),
             business_keys=("measure_id",),
         )
-        col_map = contract.column_map
-        # Confirm float business key → no v1 fallback computation.
-        # (In membership_builder: key_has_float=True → biz_sha_v1=None)
-        assert col_map["measure_id"].data_type == DataType.FLOAT
+        scope = _make_scope(factory_id=factory_id, dataset_id="float_bk_ds")
+
+        # Seed a real legacy v1 lossy float identity and version in the registry.
+        legacy_bk_sha = calculate_record_fingerprint(
+            (FingerprintField(name="measure_id", value=round(1.1234567891, 9)),),
+            namespace="business_key",
+            version=FINGERPRINT_VERSION_V1,
+        )
+        legacy_content_sha = calculate_record_fingerprint(
+            (
+                FingerprintField(name="measure_id", value=round(1.1234567891, 9)),
+                FingerprintField(name="qty", value=100.0),
+                FingerprintField(name="waste", value=2.0),
+            ),
+            namespace="record_content",
+            version=FINGERPRINT_VERSION_V1,
+        )
+        legacy_id = lin_reg.register_identity(
+            scope=scope,
+            identity=RecordIdentity(
+                scope=scope,
+                business_key_sha256=legacy_bk_sha,
+                status=RecordIdentityStatus.CONFIRMED,
+            ),
+        )
+        lin_reg.register_version(
+            scope=scope,
+            version=RecordVersion(
+                identity=legacy_id,
+                content_sha256=legacy_content_sha,
+                content_fingerprint_version=FINGERPRINT_VERSION_V1,
+                source_dataset_revision_id=uuid4(),
+            ),
+        )
+
+        cols = (
+            DatasetColumnSchema(name="measure_id", physical_dtype="float64"),
+            DatasetColumnSchema(name="qty", physical_dtype="float64"),
+            DatasetColumnSchema(name="waste", physical_dtype="float64"),
+        )
+        art = _make_mapped_artifact(
+            storage,
+            factory_id=factory_id,
+            dataset_id="float_bk_ds",
+            csv_bytes=b"measure_id,qty,waste\n1.1234567891,100.0,2.0\n",
+            columns=cols,
+        )
+
+        # Must fail closed both without and with confirm_updates_by.
+        with pytest.raises(ValueError, match="LEGACY_MIGRATION_REQUIRED"):
+            builder.build_and_register(scope=scope, artifact=art, contract=contract)
+        with pytest.raises(ValueError, match="LEGACY_MIGRATION_REQUIRED"):
+            builder.build_and_register(
+                scope=scope,
+                artifact=art,
+                contract=contract,
+                confirm_updates_by="qa_lead",
+                update_reason="Attempt bypass",
+            )
+
+        inv = lin_reg.inspect_scope_inventory(scope=scope)
+        assert inv.identity_count == 1
+        assert inv.version_count == 1
 
     def test_v1_match_returns_migration_required_in_registry(self, tmp_path: Path):
         """registry.match() with mismatched fingerprint version → MIGRATION_REQUIRED."""

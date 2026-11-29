@@ -35,7 +35,7 @@ from taqamind.core.interfaces.results import (
     StageTiming,
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
-from taqamind.core.lineage.canonicalization import find_duplicate_canonical_business_keys
+from taqamind.core.preprocessing.canonicalization import find_duplicate_canonical_business_keys
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 from taqamind.core.validation.column_validation import validate_column
 

@@ -46,6 +46,7 @@ from taqamind.core.interfaces.results import (
     StageTiming,
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.core.preprocessing.canonicalization import find_duplicate_canonical_business_keys
 from taqamind.core.preprocessing.missing_values import normalize_text_missing
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 
@@ -178,24 +179,50 @@ class ContractDataCleaner(DataCleaner):
             and contract.business_keys
             and all(key in cleaned_df.columns for key in contract.business_keys)
         ):
-            before_keys = df[list(contract.business_keys)]
-            after_keys = cleaned_df[list(contract.business_keys)]
-            before_dups = ~before_keys.isna().any(axis=1) & before_keys.duplicated(keep="first")
-            after_dups = ~after_keys.isna().any(axis=1) & after_keys.duplicated(keep="first")
-            new_collisions = np.flatnonzero((after_dups & ~before_dups).to_numpy())
-            if len(new_collisions) > 0:
-                issues.append(
-                    ValidationIssue(
-                        code="WHITESPACE_NORMALIZATION_KEY_COLLISION",
-                        stage=PipelineStage.CLEANING,
-                        severity=ValidationSeverity.ERROR,
-                        impact=IssueImpact.BLOCKING,
-                        message=("Whitespace normalization introduced duplicate business keys."),
-                        columns=contract.business_keys,
-                        affected_rows=int(len(new_collisions)),
-                        row_samples=tuple(int(i) for i in new_collisions[:20]),
-                    )
+            canonical_dups = find_duplicate_canonical_business_keys(
+                cleaned_df,
+                contract,
+                converter=self._converter,
+            )
+            if canonical_dups:
+                before_keys = df[list(contract.business_keys)]
+                before_dups = ~before_keys.isna().any(axis=1) & before_keys.duplicated(keep="first")
+                before_dup_positions = {int(i) for i in np.flatnonzero(before_dups.to_numpy())}
+                normalization_collisions = tuple(
+                    idx for idx in canonical_dups if idx not in before_dup_positions
                 )
+                preexisting_duplicates = tuple(
+                    idx for idx in canonical_dups if idx in before_dup_positions
+                )
+                if normalization_collisions:
+                    issues.append(
+                        ValidationIssue(
+                            code="WHITESPACE_NORMALIZATION_KEY_COLLISION",
+                            stage=PipelineStage.CLEANING,
+                            severity=ValidationSeverity.ERROR,
+                            impact=IssueImpact.BLOCKING,
+                            message=(
+                                "Canonicalization or whitespace normalization introduced "
+                                "duplicate business keys."
+                            ),
+                            columns=contract.business_keys,
+                            affected_rows=len(normalization_collisions),
+                            row_samples=normalization_collisions[:20],
+                        )
+                    )
+                if preexisting_duplicates:
+                    issues.append(
+                        ValidationIssue(
+                            code="CLEANING_DUPLICATE_BUSINESS_KEY",
+                            stage=PipelineStage.CLEANING,
+                            severity=ValidationSeverity.ERROR,
+                            impact=IssueImpact.BLOCKING,
+                            message="Duplicate canonical business keys violate row identity.",
+                            columns=contract.business_keys,
+                            affected_rows=len(preexisting_duplicates),
+                            row_samples=preexisting_duplicates[:20],
+                        )
+                    )
 
         report = ValidationReport(
             dataset_id=context.dataset_id,

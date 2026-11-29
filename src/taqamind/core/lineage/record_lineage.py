@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
 
@@ -14,6 +15,10 @@ from taqamind.core.interfaces.dataset_registry import (
     RegistryConflictError,
     RegistryNotFoundError,
     RegistryScopeError,
+)
+from taqamind.core.interfaces.fingerprint import (
+    FINGERPRINT_VERSION_V3,
+    FingerprintFormat,
 )
 from taqamind.core.interfaces.lineage import (
     PredictionObservationBatch,
@@ -33,6 +38,57 @@ from taqamind.core.registry._json_store import (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class ScopeLineageInventory:
+    """Read-only inventory of persisted lineage metadata for migration safety checks."""
+
+    identity_count: int
+    version_count: int
+    business_key_versions: frozenset[str]
+    business_key_formats: frozenset[FingerprintFormat]
+    content_fingerprint_versions: frozenset[str]
+    has_unversioned_identities: bool
+    has_unknown_business_key_formats: bool
+    sibling_identity_versions: tuple[str, ...]
+    index_present: bool
+    index_identity_count: int | None
+    index_version_count: int | None
+    inventory_errors: tuple[str, ...] = ()
+
+    @property
+    def is_empty(self) -> bool:
+        return self.identity_count == 0 and self.version_count == 0
+
+    @property
+    def is_consistent(self) -> bool:
+        if self.inventory_errors:
+            return False
+        if self.index_present and (
+            self.index_identity_count != self.identity_count
+            or self.index_version_count != self.version_count
+        ):
+            return False
+        return True
+
+    @property
+    def has_sibling_identity_versions(self) -> bool:
+        return bool(self.sibling_identity_versions)
+
+    @property
+    def has_non_v3_state(self) -> bool:
+        if self.is_empty:
+            return False
+        if self.has_unversioned_identities or self.has_unknown_business_key_formats:
+            return True
+        if any(ver != FINGERPRINT_VERSION_V3 for ver in self.business_key_versions):
+            return True
+        if any(fmt != FingerprintFormat.CANONICAL_V3 for fmt in self.business_key_formats):
+            return True
+        if any(ver != FINGERPRINT_VERSION_V3 for ver in self.content_fingerprint_versions):
+            return True
+        return False
+
+
 class LocalRecordLineageRegistry(RecordLineageRegistry):
     """Persist industrial record identities, versions, and dataset memberships."""
 
@@ -45,7 +101,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         self._root = Path(registry_dir).resolve()
         self._dataset_registry = dataset_registry
 
-    def _scope_dir(self, scope: RecordScope) -> Path:
+    def _namespace_dir(self, scope: RecordScope) -> Path:
         return safe_resolve(
             self._root,
             "lineage",
@@ -54,6 +110,11 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
             scope.process,
             scope.dataset_id,
             scope.identity_namespace,
+        )
+
+    def _scope_dir(self, scope: RecordScope) -> Path:
+        return safe_resolve(
+            self._namespace_dir(scope),
             scope.identity_version,
         )
 
@@ -61,18 +122,12 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         return safe_resolve(self._scope_dir(scope), "identities", f"{record_id}.json")
 
     def _version_path(self, scope: RecordScope, record_version_id: UUID) -> Path:
-        return safe_resolve(
-            self._scope_dir(scope), "versions", f"{record_version_id}.json"
-        )
+        return safe_resolve(self._scope_dir(scope), "versions", f"{record_version_id}.json")
 
     def _membership_path(self, scope: RecordScope, dataset_revision_id: UUID) -> Path:
-        return safe_resolve(
-            self._scope_dir(scope), "memberships", f"{dataset_revision_id}.json"
-        )
+        return safe_resolve(self._scope_dir(scope), "memberships", f"{dataset_revision_id}.json")
 
-    def _prediction_observation_path(
-        self, scope: RecordScope, dataset_revision_id: UUID
-    ) -> Path:
+    def _prediction_observation_path(self, scope: RecordScope, dataset_revision_id: UUID) -> Path:
         return safe_resolve(
             self._scope_dir(scope),
             "prediction_observations",
@@ -132,9 +187,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         conn.commit()
         return conn
 
-    def _backfill_index_if_empty(
-        self, conn: sqlite3.Connection, scope: RecordScope
-    ) -> None:
+    def _backfill_index_if_empty(self, conn: sqlite3.Connection, scope: RecordScope) -> None:
         id_count = conn.execute("SELECT COUNT(*) FROM identities").fetchone()[0]
         if id_count == 0:
             identities_dir = safe_resolve(self._scope_dir(scope), "identities")
@@ -171,9 +224,197 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     ),
                 )
 
+    @staticmethod
+    def _sibling_dir_has_lineage_data(sibling_dir: Path) -> bool:
+        for subdir_name in ("identities", "versions", "memberships"):
+            subdir = sibling_dir / subdir_name
+            if subdir.is_dir() and any(subdir.glob("*.json")):
+                return True
+        db_path = sibling_dir / "index.sqlite3"
+        if db_path.is_file():
+            try:
+                uri = f"{db_path.as_uri()}?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
+                    for table in ("identities", "versions"):
+                        exists = conn.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                            (table,),
+                        ).fetchone()
+                        if exists is not None:
+                            count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                            if count > 0:
+                                return True
+            except sqlite3.Error:
+                return True
+        return False
+
+    def inspect_scope_inventory(self, *, scope: RecordScope) -> ScopeLineageInventory:
+        """Inspect persisted scope metadata read-only without creating files or SQLite DBs."""
+        namespace_dir = self._namespace_dir(scope)
+        sibling_versions: list[str] = []
+        if namespace_dir.is_dir():
+            for child in sorted(namespace_dir.iterdir(), key=lambda p: p.name):
+                if child.is_dir() and child.name != scope.identity_version:
+                    if self._sibling_dir_has_lineage_data(child):
+                        sibling_versions.append(child.name)
+
+        scope_dir = self._scope_dir(scope)
+        identities_dir = safe_resolve(scope_dir, "identities")
+        versions_dir = safe_resolve(scope_dir, "versions")
+        identity_files = sorted(identities_dir.glob("*.json")) if identities_dir.is_dir() else []
+        version_files = sorted(versions_dir.glob("*.json")) if versions_dir.is_dir() else []
+
+        bk_versions: set[str] = set()
+        bk_formats: set[FingerprintFormat] = set()
+        content_versions: set[str] = set()
+        has_unversioned = False
+        has_unknown_fmt = False
+        errors: list[str] = []
+        json_identities: dict[str, RecordIdentity] = {}
+        json_versions: dict[str, RecordVersion] = {}
+
+        def _record_identity_meta(identity: RecordIdentity) -> None:
+            nonlocal has_unversioned, has_unknown_fmt
+            if identity.business_key_sha256 is None:
+                return
+            if identity.business_key_fingerprint_version is None:
+                has_unversioned = True
+            else:
+                bk_versions.add(identity.business_key_fingerprint_version)
+            resolved_fmt = identity.resolved_business_key_fingerprint_format
+            if resolved_fmt == FingerprintFormat.UNKNOWN:
+                has_unknown_fmt = True
+            else:
+                bk_formats.add(resolved_fmt)
+
+        for id_file in identity_files:
+            try:
+                item = load_json_model(id_file, RecordIdentity)
+            except (OSError, ValueError) as exc:
+                errors.append(f"Corrupt or unreadable identity file '{id_file.name}': {exc}")
+                continue
+            if item.scope != scope:
+                errors.append(f"Stored identity '{id_file.name}' scope mismatch.")
+                continue
+            rec_id_str = str(item.record_id)
+            if id_file.stem != rec_id_str:
+                errors.append(
+                    f"Identity filename '{id_file.name}' does not match record_id '{rec_id_str}'."
+                )
+                continue
+            json_identities[rec_id_str] = item
+            _record_identity_meta(item)
+
+        for ver_file in version_files:
+            try:
+                ver = load_json_model(ver_file, RecordVersion)
+            except (OSError, ValueError) as exc:
+                errors.append(f"Corrupt or unreadable version file '{ver_file.name}': {exc}")
+                continue
+            if ver.identity.scope != scope:
+                errors.append(f"Stored version '{ver_file.name}' scope mismatch.")
+                continue
+            ver_id_str = str(ver.record_version_id)
+            if ver_file.stem != ver_id_str:
+                errors.append(
+                    f"Version filename '{ver_file.name}' does not match "
+                    f"record_version_id '{ver_id_str}'."
+                )
+                continue
+            json_versions[ver_id_str] = ver
+            content_versions.add(ver.content_fingerprint_version)
+            _record_identity_meta(ver.identity)
+
+        db_path = self._index_db_path(scope)
+        index_present = db_path.is_file()
+        index_id_count: int | None = None
+        index_ver_count: int | None = None
+        if index_present:
+            try:
+                uri = f"{db_path.as_uri()}?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=5.0)) as conn:
+                    id_rows = conn.execute(
+                        "SELECT record_id, business_key_sha256, status, identity_json "
+                        "FROM identities"
+                    ).fetchall()
+                    ver_rows = conn.execute(
+                        "SELECT record_version_id, record_id, version_number, "
+                        "content_sha256, version_json FROM versions"
+                    ).fetchall()
+                index_id_count = len(id_rows)
+                index_ver_count = len(ver_rows)
+                db_id_keys = {row[0] for row in id_rows}
+                db_ver_keys = {row[0] for row in ver_rows}
+                if db_id_keys != set(json_identities):
+                    errors.append(
+                        "SQLite identities index does not match authoritative JSON identity files."
+                    )
+                else:
+                    for rec_id_str, bk_sha, status_str, id_json in id_rows:
+                        try:
+                            db_item = RecordIdentity.model_validate_json(id_json)
+                        except ValueError as exc:
+                            errors.append(f"Corrupt SQLite identity_json for '{rec_id_str}': {exc}")
+                            continue
+                        if (
+                            str(db_item.record_id) != rec_id_str
+                            or db_item.business_key_sha256 != bk_sha
+                            or db_item.status.value != status_str
+                            or db_item != json_identities[rec_id_str]
+                        ):
+                            errors.append(
+                                f"SQLite identity metadata for '{rec_id_str}' diverges from "
+                                "authoritative JSON file."
+                            )
+                if db_ver_keys != set(json_versions):
+                    errors.append(
+                        "SQLite versions index does not match authoritative JSON version files."
+                    )
+                else:
+                    for ver_id_str, rec_id_str, ver_num, content_sha, ver_json in ver_rows:
+                        try:
+                            db_ver = RecordVersion.model_validate_json(ver_json)
+                        except ValueError as exc:
+                            errors.append(f"Corrupt SQLite version_json for '{ver_id_str}': {exc}")
+                            continue
+                        if (
+                            str(db_ver.record_version_id) != ver_id_str
+                            or str(db_ver.identity.record_id) != rec_id_str
+                            or db_ver.version_number != ver_num
+                            or db_ver.content_sha256 != content_sha
+                            or db_ver != json_versions[ver_id_str]
+                        ):
+                            errors.append(
+                                f"SQLite version metadata for '{ver_id_str}' diverges from "
+                                "authoritative JSON file."
+                            )
+            except sqlite3.Error as exc:
+                errors.append(f"Unreadable SQLite lineage index: {exc}")
+
+        return ScopeLineageInventory(
+            identity_count=len(identity_files),
+            version_count=len(version_files),
+            business_key_versions=frozenset(bk_versions),
+            business_key_formats=frozenset(bk_formats),
+            content_fingerprint_versions=frozenset(content_versions),
+            has_unversioned_identities=has_unversioned,
+            has_unknown_business_key_formats=has_unknown_fmt,
+            sibling_identity_versions=tuple(sibling_versions),
+            index_present=index_present,
+            index_identity_count=index_id_count,
+            index_version_count=index_ver_count,
+            inventory_errors=tuple(errors),
+        )
+
     def _find_identities_by_business_key(
         self, scope: RecordScope, business_key_sha256: SHA256Digest
     ) -> list[RecordIdentity]:
+        db_path = self._index_db_path(scope)
+        identities_dir = safe_resolve(self._scope_dir(scope), "identities")
+        if not db_path.is_file() and not (
+            identities_dir.is_dir() and any(identities_dir.glob("*.json"))
+        ):
+            return []
         with closing(self._connect_index(scope)) as conn:
             rows = conn.execute(
                 "SELECT identity_json FROM identities WHERE business_key_sha256 = ?",
@@ -188,6 +429,8 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         business_key_sha256: SHA256Digest | None,
         content_sha256: SHA256Digest,
         content_fingerprint_version: ContractVersion,
+        business_key_fingerprint_version: ContractVersion | None = None,
+        business_key_fingerprint_format: FingerprintFormat | None = None,
     ) -> RecordMatchResult:
         if business_key_sha256 is None:
             return RecordMatchResult(
@@ -217,12 +460,43 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
 
         versions = self.get_versions(scope=scope, record_id=identity.record_id)
         if not versions:
+            if (
+                business_key_fingerprint_version is not None
+                and identity.business_key_fingerprint_version != business_key_fingerprint_version
+            ) or (
+                business_key_fingerprint_format is not None
+                and identity.resolved_business_key_fingerprint_format
+                != business_key_fingerprint_format
+            ):
+                return RecordMatchResult(
+                    status=RecordMatchStatus.MIGRATION_REQUIRED,
+                    reason=(
+                        "Business key fingerprint version or format changed or is unspecified; "
+                        "explicit migration required."
+                    ),
+                )
             return RecordMatchResult(
                 status=RecordMatchStatus.UNVERIFIED,
                 reason="Confirmed identity has no registered content versions yet.",
             )
 
         latest = versions[-1]
+        if (
+            business_key_fingerprint_version is not None
+            and identity.business_key_fingerprint_version != business_key_fingerprint_version
+        ) or (
+            business_key_fingerprint_format is not None
+            and identity.resolved_business_key_fingerprint_format != business_key_fingerprint_format
+        ):
+            return RecordMatchResult(
+                status=RecordMatchStatus.MIGRATION_REQUIRED,
+                matched_version=latest,
+                reason=(
+                    "Business key fingerprint version or format changed or is unspecified; "
+                    "explicit migration required."
+                ),
+            )
+
         if latest.content_fingerprint_version != content_fingerprint_version:
             return RecordMatchResult(
                 status=RecordMatchStatus.MIGRATION_REQUIRED,
@@ -263,9 +537,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         identity: RecordIdentity,
     ) -> RecordIdentity:
         if identity.scope != scope:
-            raise RegistryScopeError(
-                "Record identity scope does not match requested scope."
-            )
+            raise RegistryScopeError("Record identity scope does not match requested scope.")
 
         with locked_path(self._scope_lock(scope)):
             path = self._identity_path(scope, identity.record_id)
@@ -273,9 +545,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                 existing = load_json_model(path, RecordIdentity)
                 if existing == identity:
                     return existing
-                raise RegistryConflictError(
-                    "Conflicting metadata for existing record identity."
-                )
+                raise RegistryConflictError("Conflicting metadata for existing record identity.")
 
             if (
                 identity.eligible_for_automatic_matching
@@ -318,9 +588,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         version: RecordVersion,
     ) -> RecordVersion:
         if version.identity.scope != scope:
-            raise RegistryScopeError(
-                "Record version scope does not match requested scope."
-            )
+            raise RegistryScopeError("Record version scope does not match requested scope.")
 
         with locked_path(self._scope_lock(scope)):
             registered_identity = self.get_identity(
@@ -337,9 +605,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                 existing = load_json_model(version_path, RecordVersion)
                 if existing == version:
                     return existing
-                raise RegistryConflictError(
-                    "Conflicting metadata for existing record_version_id."
-                )
+                raise RegistryConflictError("Conflicting metadata for existing record_version_id.")
 
             existing_versions = self.get_versions(
                 scope=scope,
@@ -366,8 +632,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                 latest = existing_versions[-1]
                 if (
                     latest.content_sha256 == version.content_sha256
-                    and latest.content_fingerprint_version
-                    == version.content_fingerprint_version
+                    and latest.content_fingerprint_version == version.content_fingerprint_version
                 ):
                     return latest
                 if version.previous_version_id != latest.record_version_id:
@@ -410,9 +675,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
     ) -> RecordIdentity:
         path = self._identity_path(scope, record_id)
         if not path.is_file():
-            raise RegistryNotFoundError(
-                f"Record identity '{record_id}' not found in scope."
-            )
+            raise RegistryNotFoundError(f"Record identity '{record_id}' not found in scope.")
         identity = load_json_model(path, RecordIdentity)
         if identity.scope != scope:
             raise RegistryScopeError("Stored record identity scope mismatch.")
@@ -426,9 +689,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
     ) -> RecordVersion:
         path = self._version_path(scope, record_version_id)
         if not path.is_file():
-            raise RegistryNotFoundError(
-                f"Record version '{record_version_id}' not found in scope."
-            )
+            raise RegistryNotFoundError(f"Record version '{record_version_id}' not found in scope.")
         version = load_json_model(path, RecordVersion)
         if version.identity.scope != scope:
             raise RegistryScopeError("Stored record version scope mismatch.")
@@ -459,9 +720,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         manifest: DatasetMembershipManifest,
     ) -> None:
         if manifest.scope != scope:
-            raise RegistryScopeError(
-                "Membership manifest scope does not match requested scope."
-            )
+            raise RegistryScopeError("Membership manifest scope does not match requested scope.")
 
         if self._dataset_registry is not None:
             artifact = self._dataset_registry.get(
@@ -704,22 +963,15 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                             except ValueError as exc:
                                 raise RegistryConflictError(str(exc)) from exc
 
-                        mem_path = self._membership_path(
-                            scope, manifest.dataset_revision_id
-                        )
+                        mem_path = self._membership_path(scope, manifest.dataset_revision_id)
                         if mem_path.is_file():
-                            existing_mem = load_json_model(
-                                mem_path, DatasetMembershipManifest
-                            )
+                            existing_mem = load_json_model(mem_path, DatasetMembershipManifest)
                             if existing_mem != manifest:
                                 raise RegistryConflictError(
-                                    "Conflicting membership manifest for existing "
-                                    "dataset revision."
+                                    "Conflicting membership manifest for existing dataset revision."
                                 )
                         else:
-                            atomic_write_text(
-                                mem_path, manifest.model_dump_json(indent=2)
-                            )
+                            atomic_write_text(mem_path, manifest.model_dump_json(indent=2))
                             created_paths.append(mem_path)
 
                     conn.commit()
@@ -741,9 +993,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                 "PredictionObservationBatch scope does not match requested scope."
             )
         with locked_path(self._scope_lock(scope)):
-            path = self._prediction_observation_path(
-                scope, batch.prediction_dataset_revision_id
-            )
+            path = self._prediction_observation_path(scope, batch.prediction_dataset_revision_id)
             if path.is_file():
                 existing = load_json_model(path, PredictionObservationBatch)
                 if existing == batch:

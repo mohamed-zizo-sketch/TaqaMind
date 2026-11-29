@@ -1,6 +1,6 @@
 """Industrial record identity and version lineage contracts."""
 
-import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
@@ -13,18 +13,28 @@ from pydantic import (
     model_validator,
 )
 
+from taqamind.core.contracts.enums import DataType
 from taqamind.core.contracts.feature import (
     FeatureName,
     NonEmptyString,
 )
 from taqamind.core.contracts.target import ContractVersion
-from taqamind.core.interfaces.artifacts import (
-    SHA256Digest,
-    calculate_bytes_sha256,
-)
+from taqamind.core.interfaces.artifacts import SHA256Digest
 from taqamind.core.interfaces.context import PipelineContext
+from taqamind.core.interfaces.fingerprint import (
+    FINGERPRINT_VERSION_V1,
+    FINGERPRINT_VERSION_V2,
+    FINGERPRINT_VERSION_V3,
+    SUPPORTED_FINGERPRINT_VERSIONS,
+    FingerprintFormat,
+    FingerprintScalar,
+    encode_canonical_v3_value,
+    hash_canonical_v3_row,
+    hash_legacy_v1_payload,
+    hash_legacy_v2_typed_dict_payload,
+)
 
-FingerprintValue = str | int | float | bool | None
+FingerprintValue = FingerprintScalar
 
 
 class FingerprintField(BaseModel):
@@ -41,73 +51,70 @@ class FingerprintField(BaseModel):
 
     value: FingerprintValue
 
+    data_type: DataType | None = None
+
+    @model_validator(mode="after")
+    def validate_typed_value(self) -> Self:
+        if self.data_type is not None:
+            encode_canonical_v3_value(self.value, data_type=self.data_type)
+        return self
+
 
 def calculate_record_fingerprint(
     fields: tuple[FingerprintField, ...],
     *,
     namespace: str,
-    version: str = "1.0.0",
+    version: str = FINGERPRINT_VERSION_V1,
+    schema_provenance: Sequence[Sequence[str]] | None = None,
 ) -> str:
-    """Hash deterministic, already-normalized record fields."""
+    """Hash deterministic, already-normalized record fields.
+
+    Dispatches explicitly by version:
+    - ``"1.0.0"``: historical untyped v1 JSON format.
+    - ``"2.0.0"``: historical v2 typed-dict JSON format (preserved for legacy compatibility).
+    - ``"3.0.0"``: authoritative unified canonical v3 format shared with row hashing.
+    Any other version raises ``ValueError("UNSUPPORTED_FINGERPRINT_VERSION: ...")``.
+    """
 
     if not fields:
-        raise ValueError(
-            "Fingerprint requires at least one field."
-        )
+        raise ValueError("Fingerprint requires at least one field.")
 
     if not namespace.strip():
-        raise ValueError(
-            "Fingerprint namespace cannot be empty."
-        )
+        raise ValueError("Fingerprint namespace cannot be empty.")
 
     names = [field.name for field in fields]
-
     if len(names) != len(set(names)):
-        raise ValueError(
-            "Fingerprint field names must be unique."
+        raise ValueError("Fingerprint field names must be unique.")
+
+    if version == FINGERPRINT_VERSION_V1:
+        if schema_provenance is not None:
+            raise ValueError("Legacy v1 fingerprints do not support schema_provenance.")
+        return hash_legacy_v1_payload(
+            namespace=namespace,
+            fields=[(field.name, field.value) for field in fields],
         )
 
-    if version == "1.0.0":
-        payload = {
-            "namespace": namespace,
-            "version": version,
-            "fields": {
-                field.name: field.value
-                for field in fields
-            },
-        }
-    else:
-        payload = {
-            "namespace": namespace,
-            "version": version,
-            "fields": {
-                field.name: _encode_typed_v2(field.value)
-                for field in fields
-            },
-        }
+    if version == FINGERPRINT_VERSION_V2:
+        if schema_provenance is not None:
+            raise ValueError("Legacy v2 typed-dict fingerprints do not support schema_provenance.")
+        return hash_legacy_v2_typed_dict_payload(
+            namespace=namespace,
+            fields=[(field.name, field.value) for field in fields],
+        )
 
-    canonical = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode("utf-8")
+    if version == FINGERPRINT_VERSION_V3:
+        encoded = [
+            (field.name, encode_canonical_v3_value(field.value, data_type=field.data_type))
+            for field in fields
+        ]
+        return hash_canonical_v3_row(
+            namespace=namespace,
+            fields=encoded,
+            schema_provenance=schema_provenance,
+            version=FINGERPRINT_VERSION_V3,
+        )
 
-    return calculate_bytes_sha256(canonical)
-
-
-def _encode_typed_v2(value: FingerprintValue) -> dict[str, object]:
-    if value is None:
-        return {"t": "null", "v": None}
-    if isinstance(value, bool):
-        return {"t": "bool", "v": value}
-    if isinstance(value, int):
-        return {"t": "int", "v": str(value)}
-    if isinstance(value, float):
-        normalized = 0.0 if value == 0.0 else value
-        return {"t": "float", "v": normalized.hex()}
-    return {"t": "str", "v": value}
+    raise ValueError(f"UNSUPPORTED_FINGERPRINT_VERSION: '{version}'.")
 
 
 class RecordScope(BaseModel):
@@ -143,9 +150,7 @@ class RecordScope(BaseModel):
 
         for field in fields:
             if getattr(self, field) != getattr(context, field):
-                raise ValueError(
-                    f"Record scope mismatch for '{field}'."
-                )
+                raise ValueError(f"Record scope mismatch for '{field}'.")
 
 
 class RecordIdentityStatus(StrEnum):
@@ -172,6 +177,10 @@ class RecordIdentity(BaseModel):
 
     business_key_sha256: SHA256Digest | None = None
 
+    business_key_fingerprint_version: ContractVersion | None = None
+
+    business_key_fingerprint_format: FingerprintFormat | None = None
+
     status: RecordIdentityStatus
 
     created_at: datetime = Field(
@@ -181,23 +190,69 @@ class RecordIdentity(BaseModel):
     @property
     def eligible_for_automatic_matching(self) -> bool:
         return (
-            self.status == RecordIdentityStatus.CONFIRMED
-            and self.business_key_sha256 is not None
+            self.status == RecordIdentityStatus.CONFIRMED and self.business_key_sha256 is not None
         )
+
+    @property
+    def resolved_business_key_fingerprint_format(self) -> FingerprintFormat:
+        """Return explicit business key format or UNKNOWN for unversioned historical records."""
+        if self.business_key_fingerprint_format is not None:
+            return self.business_key_fingerprint_format
+        return FingerprintFormat.UNKNOWN
 
     @model_validator(mode="after")
     def validate_identity(self) -> Self:
         if self.created_at.utcoffset() is None:
-            raise ValueError(
-                "Record timestamp must be timezone-aware."
-            )
+            raise ValueError("Record timestamp must be timezone-aware.")
 
-        if (
-            self.status == RecordIdentityStatus.CONFIRMED
-            and self.business_key_sha256 is None
-        ):
+        if self.status == RecordIdentityStatus.CONFIRMED and self.business_key_sha256 is None:
+            raise ValueError("Confirmed record requires a business key fingerprint.")
+
+        bk_ver = self.business_key_fingerprint_version
+        bk_fmt = self.business_key_fingerprint_format
+
+        if self.business_key_sha256 is None:
+            if bk_ver is not None or (bk_fmt is not None and bk_fmt != FingerprintFormat.UNKNOWN):
+                raise ValueError(
+                    "Business key fingerprint metadata requires a business key digest."
+                )
+            return self
+
+        if bk_ver is not None and bk_ver not in SUPPORTED_FINGERPRINT_VERSIONS:
+            raise ValueError(f"UNSUPPORTED_FINGERPRINT_VERSION: '{bk_ver}'.")
+
+        if bk_ver == FINGERPRINT_VERSION_V3:
+            if bk_fmt != FingerprintFormat.CANONICAL_V3:
+                raise ValueError(
+                    "v3 business key fingerprint requires FingerprintFormat.CANONICAL_V3."
+                )
+        elif bk_ver == FINGERPRINT_VERSION_V1:
+            if bk_fmt is not None and bk_fmt != FingerprintFormat.LEGACY_V1:
+                raise ValueError("v1 business key fingerprint format must be LEGACY_V1.")
+        elif bk_ver == FINGERPRINT_VERSION_V2:
+            if bk_fmt is not None and bk_fmt not in {
+                FingerprintFormat.LEGACY_V2_TYPED_DICT,
+                FingerprintFormat.LEGACY_V2_TOKEN_PAIR,
+            }:
+                raise ValueError("v2 business key fingerprint format must be a legacy v2 variant.")
+
+        if bk_fmt == FingerprintFormat.CANONICAL_V3 and bk_ver != FINGERPRINT_VERSION_V3:
             raise ValueError(
-                "Confirmed record requires a business key fingerprint."
+                "FingerprintFormat.CANONICAL_V3 requires business_key_fingerprint_version='3.0.0'."
+            )
+        if bk_fmt == FingerprintFormat.LEGACY_V1 and bk_ver not in {
+            None,
+            FINGERPRINT_VERSION_V1,
+        }:
+            raise ValueError("FingerprintFormat.LEGACY_V1 requires version '1.0.0' or None.")
+        if bk_fmt in {
+            FingerprintFormat.LEGACY_V2_TYPED_DICT,
+            FingerprintFormat.LEGACY_V2_TOKEN_PAIR,
+        } and bk_ver not in {None, FINGERPRINT_VERSION_V2}:
+            raise ValueError("Legacy v2 business key format requires version '2.0.0' or None.")
+        if bk_fmt == FingerprintFormat.UNKNOWN and bk_ver is not None:
+            raise ValueError(
+                "FingerprintFormat.UNKNOWN cannot be combined with a business key version."
             )
 
         return self
@@ -241,44 +296,27 @@ class RecordVersion(BaseModel):
     @model_validator(mode="after")
     def validate_version(self) -> Self:
         if self.created_at.utcoffset() is None:
-            raise ValueError(
-                "Record version timestamp must be timezone-aware."
-            )
+            raise ValueError("Record version timestamp must be timezone-aware.")
 
         if self.created_at < self.identity.created_at:
-            raise ValueError(
-                "Record version cannot precede record identity."
-            )
+            raise ValueError("Record version cannot precede record identity.")
 
         if self.version_number == 1:
             if self.previous_version_id is not None:
-                raise ValueError(
-                    "First record version cannot have a parent."
-                )
+                raise ValueError("First record version cannot have a parent.")
 
         else:
             if self.previous_version_id is None:
-                raise ValueError(
-                    "Updated record version requires a parent."
-                )
+                raise ValueError("Updated record version requires a parent.")
 
             if not self.identity.eligible_for_automatic_matching:
-                raise ValueError(
-                    "Record updates require a confirmed identity."
-                )
+                raise ValueError("Record updates require a confirmed identity.")
 
-            if (
-                self.revision_reason is None
-                or self.confirmed_by is None
-            ):
-                raise ValueError(
-                    "Record updates require a reason and confirmation."
-                )
+            if self.revision_reason is None or self.confirmed_by is None:
+                raise ValueError("Record updates require a reason and confirmation.")
 
         if self.previous_version_id == self.record_version_id:
-            raise ValueError(
-                "Record version cannot reference itself."
-            )
+            raise ValueError("Record version cannot reference itself.")
 
         return self
 
@@ -289,37 +327,22 @@ class RecordVersion(BaseModel):
         """Validate a proposed update against its previous version."""
 
         if self.previous_version_id != previous.record_version_id:
-            raise ValueError(
-                "Previous record version mismatch."
-            )
+            raise ValueError("Previous record version mismatch.")
 
         if self.identity != previous.identity:
-            raise ValueError(
-                "Record identity cannot change between versions."
-            )
+            raise ValueError("Record identity cannot change between versions.")
 
         if self.version_number != previous.version_number + 1:
-            raise ValueError(
-                "Record versions must advance sequentially."
-            )
+            raise ValueError("Record versions must advance sequentially.")
 
         if self.created_at < previous.created_at:
-            raise ValueError(
-                "Record version cannot precede its parent."
-            )
+            raise ValueError("Record version cannot precede its parent.")
 
-        if (
-            self.content_fingerprint_version
-            != previous.content_fingerprint_version
-        ):
-            raise ValueError(
-                "Fingerprint version changes require explicit migration."
-            )
+        if self.content_fingerprint_version != previous.content_fingerprint_version:
+            raise ValueError("Fingerprint version changes require explicit migration.")
 
         if self.content_sha256 == previous.content_sha256:
-            raise ValueError(
-                "Unchanged content must reuse the existing version."
-            )
+            raise ValueError("Unchanged content must reuse the existing version.")
 
 
 class RecordMatchStatus(StrEnum):
@@ -370,30 +393,18 @@ class RecordMatchResult(BaseModel):
 
         if self.status in matched_statuses:
             if self.matched_version is None:
-                raise ValueError(
-                    "Matched record requires an existing version."
-                )
+                raise ValueError("Matched record requires an existing version.")
 
-            if not (
-                self.matched_version.identity
-                .eligible_for_automatic_matching
-            ):
-                raise ValueError(
-                    "Matched record requires a confirmed identity."
-                )
+            if not (self.matched_version.identity.eligible_for_automatic_matching):
+                raise ValueError("Matched record requires a confirmed identity.")
 
         elif (
-            self.status != RecordMatchStatus.MIGRATION_REQUIRED
-            and self.matched_version is not None
+            self.status != RecordMatchStatus.MIGRATION_REQUIRED and self.matched_version is not None
         ):
-            raise ValueError(
-                "Unmatched record cannot expose a matched version."
-            )
+            raise ValueError("Unmatched record cannot expose a matched version.")
 
         if self.requires_review and self.reason is None:
-            raise ValueError(
-                "Record review requires a reason."
-            )
+            raise ValueError("Record review requires a reason.")
 
         return self
 
@@ -421,19 +432,13 @@ class DatasetRecordMembership(BaseModel):
         version: RecordVersion,
     ) -> None:
         if self.scope != version.identity.scope:
-            raise ValueError(
-                "Membership record scope mismatch."
-            )
+            raise ValueError("Membership record scope mismatch.")
 
         if self.record_id != version.identity.record_id:
-            raise ValueError(
-                "Membership record identity mismatch."
-            )
+            raise ValueError("Membership record identity mismatch.")
 
         if self.record_version_id != version.record_version_id:
-            raise ValueError(
-                "Membership record version mismatch."
-            )
+            raise ValueError("Membership record version mismatch.")
 
 
 class PredictionIdentityStatus(StrEnum):
@@ -460,13 +465,29 @@ class PredictionObservation(BaseModel):
     row_position: int = Field(ge=0)
     business_key_sha256: SHA256Digest | None = None
     prediction_input_sha256: SHA256Digest
-    prediction_fingerprint_version: ContractVersion = "2.0.0"
+    prediction_fingerprint_version: ContractVersion | None = None
     resolution_status: PredictionIdentityStatus
     known_record_id: UUID | None = None
     reason: NonEmptyString | None = None
 
+    @property
+    def resolved_prediction_fingerprint_format(self) -> FingerprintFormat:
+        """Return explicit format when unambiguous; legacy v2 or omitted version is UNKNOWN."""
+        if self.prediction_fingerprint_version == FINGERPRINT_VERSION_V3:
+            return FingerprintFormat.CANONICAL_V3
+        if self.prediction_fingerprint_version == FINGERPRINT_VERSION_V1:
+            return FingerprintFormat.LEGACY_V1
+        return FingerprintFormat.UNKNOWN
+
     @model_validator(mode="after")
     def validate_observation(self) -> Self:
+        if (
+            self.prediction_fingerprint_version is not None
+            and self.prediction_fingerprint_version not in SUPPORTED_FINGERPRINT_VERSIONS
+        ):
+            raise ValueError(
+                f"UNSUPPORTED_FINGERPRINT_VERSION: '{self.prediction_fingerprint_version}'."
+            )
         if self.resolution_status == PredictionIdentityStatus.KNOWN_HISTORICAL:
             if self.known_record_id is None:
                 raise ValueError(
@@ -474,11 +495,15 @@ class PredictionObservation(BaseModel):
                 )
         elif self.known_record_id is not None:
             raise ValueError("Only KNOWN_HISTORICAL observations may expose known_record_id.")
-        if self.resolution_status in {
-            PredictionIdentityStatus.UNVERIFIED,
-            PredictionIdentityStatus.AMBIGUOUS,
-            PredictionIdentityStatus.MIGRATION_REQUIRED,
-        } and self.reason is None:
+        if (
+            self.resolution_status
+            in {
+                PredictionIdentityStatus.UNVERIFIED,
+                PredictionIdentityStatus.AMBIGUOUS,
+                PredictionIdentityStatus.MIGRATION_REQUIRED,
+            }
+            and self.reason is None
+        ):
             raise ValueError("Reviewable prediction observation requires a reason.")
         return self
 

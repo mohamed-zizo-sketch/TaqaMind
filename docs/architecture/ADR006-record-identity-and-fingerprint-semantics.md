@@ -1,8 +1,14 @@
 # ADR006 — Record Identity and Fingerprint Semantics
 
-- **Status:** Accepted
+- **Status:** Accepted (Superseded in part by [ADR007](ADR007-fingerprint-versioning-and-migration-safety.md) for unified `3.0.0` fingerprint serialization, independent business key fingerprint metadata, and fail-closed legacy migration guards)
 - **Date:** 2026-11-28
 - **Work Package:** WP02 (REV006, REV019, REV020, REV022, REV023)
+
+> **Supersession Note (REM-01 / ADR007):** Historical `"2.0.0"` had two incompatible serialization
+> formats (`calculate_record_fingerprint` typed-dict vs. `hash_canonical_v2_row` token-pair) and
+> lacked independent business key fingerprint metadata and scope-level legacy migration guards.
+> See [ADR007 — Fingerprint Versioning (`3.0.0`) and Legacy Migration Safety](ADR007-fingerprint-versioning-and-migration-safety.md)
+> for the authoritative unified `3.0.0` specification and historical preservation rules.
 
 ## Context
 
