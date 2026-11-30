@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -240,8 +241,58 @@ class DatetimePartExpr(BaseModel):
         return dt.dt.year.astype("Int64")
 
 
+class SqrtExpr(BaseModel):
+    """Row-local element-wise square root for finite non-negative numeric operands."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["sqrt"] = "sqrt"
+    operand: RowLocalExpr
+
+    def referenced_columns(self) -> frozenset[str]:
+        return self.operand.referenced_columns()
+
+    def evaluate(self, frame: pd.DataFrame) -> pd.Series:
+        raw = self.operand.evaluate(frame)
+        num = _to_numeric_preserving_na(raw)
+        _ensure_finite_non_null(num)
+        valid_mask = num.notna().to_numpy(dtype=bool, na_value=False)
+        if not bool(valid_mask.any()):
+            return pd.Series(
+                pd.arrays.FloatingArray(
+                    np.zeros(len(num), dtype=np.float64),
+                    mask=np.ones(len(num), dtype=bool),
+                ),
+                index=num.index,
+                dtype="Float64",
+            )
+        if bool((num.notna() & (num < 0)).any()):
+            raise ValueError("Square root requires non-negative operands.")
+
+        valid_arr = num.iloc[valid_mask].to_numpy(dtype=np.float64)
+        neg_zero_mask = np.signbit(valid_arr) & (valid_arr == 0.0)
+        if bool(neg_zero_mask.any()) and not pd.api.types.is_numeric_dtype(raw.dtype):
+            _reject_negative_lexical_underflow(raw.iloc[valid_mask].iloc[neg_zero_mask])
+
+        out_arr = np.zeros(len(num), dtype=np.float64)
+        out_arr[valid_mask] = np.sqrt(valid_arr)
+        result = pd.Series(
+            pd.arrays.FloatingArray(out_arr, mask=~valid_mask),
+            index=num.index,
+            dtype="Float64",
+        )
+        _ensure_finite_non_null(result)
+        return result
+
+
 RowLocalExpr = Annotated[
-    ColumnRef | ConstantValue | BinaryExpr | UnitScaleExpr | WhereExpr | DatetimePartExpr,
+    ColumnRef
+    | ConstantValue
+    | BinaryExpr
+    | UnitScaleExpr
+    | WhereExpr
+    | DatetimePartExpr
+    | SqrtExpr,
     Field(discriminator="kind"),
 ]
 RowLocalTransform = RowLocalExpr
@@ -249,6 +300,7 @@ RowLocalTransform = RowLocalExpr
 BinaryExpr.model_rebuild()
 UnitScaleExpr.model_rebuild()
 WhereExpr.model_rebuild()
+SqrtExpr.model_rebuild()
 
 _ALLOWED_EXPR_TYPES = frozenset(
     {
@@ -258,6 +310,7 @@ _ALLOWED_EXPR_TYPES = frozenset(
         UnitScaleExpr,
         WhereExpr,
         DatetimePartExpr,
+        SqrtExpr,
     }
 )
 
@@ -275,15 +328,73 @@ def validate_row_local_transform(expr: object) -> None:
         validate_row_local_transform(expr.condition)
         validate_row_local_transform(expr.when_true)
         validate_row_local_transform(expr.when_false)
+    elif type(expr) is SqrtExpr:
+        validate_row_local_transform(expr.operand)
+
+
+def _reject_negative_lexical_underflow(values: pd.Series) -> None:
+    """Reject negative string or Decimal literals (e.g. '-1e-400') that underflowed to -0.0."""
+    for val in values.tolist():
+        if isinstance(val, Decimal):
+            if val.is_finite() and val < 0:
+                raise ValueError("Square root requires non-negative operands.")
+        elif isinstance(val, str):
+            try:
+                parsed = Decimal(val.strip())
+                if parsed.is_finite() and parsed < 0:
+                    raise ValueError("Square root requires non-negative operands.")
+            except InvalidOperation:
+                continue
+
+
+def _validate_semantic_dtype_and_objects(series_or_index: pd.Series | pd.Index) -> None:
+    """Reject boolean, complex, and temporal dtypes or object payloads before coercion."""
+    dtype = series_or_index.dtype
+    if pd.api.types.is_bool_dtype(dtype):
+        raise ValueError("Boolean series cannot be used in numeric row-local arithmetic.")
+    if pd.api.types.is_complex_dtype(dtype):
+        raise ValueError("Complex series cannot be used in numeric row-local arithmetic.")
+    if (
+        pd.api.types.is_datetime64_any_dtype(dtype)
+        or pd.api.types.is_timedelta64_dtype(dtype)
+        or isinstance(dtype, pd.PeriodDtype)
+    ):
+        raise ValueError("Temporal series cannot be used in numeric row-local arithmetic.")
+    if pd.api.types.is_object_dtype(dtype):
+        for val in series_or_index.tolist():
+            if val is None or val is pd.NA:
+                continue
+            if isinstance(val, (bool, np.bool_, complex, np.complexfloating)):
+                raise ValueError(
+                    "Object series containing boolean or complex values cannot be used in numeric "
+                    "row-local arithmetic."
+                )
+            if isinstance(val, (pd.Timestamp, pd.Timedelta, pd.Period)):
+                raise ValueError("Temporal series cannot be used in numeric row-local arithmetic.")
 
 
 def _to_numeric_preserving_na(series: pd.Series) -> pd.Series:
-    """Convert numeric or numeric-string Series while rejecting booleans."""
-    if pd.api.types.is_bool_dtype(series.dtype):
-        raise ValueError("Boolean series cannot be used in numeric row-local arithmetic.")
+    """Convert numeric or numeric-string Series while rejecting unsupported types and silent NAs."""
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        _validate_semantic_dtype_and_objects(series.dtype.categories)
+        series = pd.Series(series.to_numpy(), index=series.index)
+
+    _validate_semantic_dtype_and_objects(series)
     if pd.api.types.is_numeric_dtype(series.dtype):
         return series
-    return pd.to_numeric(series, errors="raise")
+
+    pre_na = series.isna().to_numpy(dtype=bool, na_value=True)
+    converted = pd.to_numeric(series, errors="raise")
+    post_na = converted.isna().to_numpy(dtype=bool, na_value=True)
+    if bool((post_na & ~pre_na).any()):
+        raise ValueError("Invalid non-missing value coerced to missing during numeric conversion.")
+    if (
+        not pd.api.types.is_numeric_dtype(converted.dtype)
+        or pd.api.types.is_bool_dtype(converted.dtype)
+        or pd.api.types.is_complex_dtype(converted.dtype)
+    ):
+        raise ValueError("Unsupported converted dtype in numeric row-local arithmetic.")
+    return converted
 
 
 def _checked_int64_arithmetic(
@@ -369,6 +480,7 @@ __all__ = [
     "DatetimePartExpr",
     "RowLocalExpr",
     "RowLocalTransform",
+    "SqrtExpr",
     "UnitScaleExpr",
     "WhereExpr",
     "validate_row_local_transform",
