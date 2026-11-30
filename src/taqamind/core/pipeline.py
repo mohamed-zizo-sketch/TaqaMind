@@ -110,6 +110,8 @@ class CorePlatformServices:
             split_registry=split_registry,
             usage_registry=usage_registry,
             lineage_registry=lineage_registry,
+            training_registry=training_registry,
+            dataset_registry=dataset_registry,
         )
         development_data_provider = LocalDevelopmentDataProvider(
             partition_root=root / "dev_partitions",
@@ -204,6 +206,7 @@ class CorePlatformServices:
             test_data_provider=self.protected_test_data_provider,
             resource_policy=self.internal_csv_policy,
             model_storage=self.model_storage,
+            model_registry=self.model_registry,
         )
 
 

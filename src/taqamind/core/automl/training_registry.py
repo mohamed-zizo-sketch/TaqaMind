@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from threading import get_ident
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +20,7 @@ from taqamind.core.automl.candidate_preprocessing import (
     current_execution_fingerprint,
 )
 from taqamind.core.contracts.dataset import DatasetContract
+from taqamind.core.evaluation._operation import EvaluationOperation, OperationRecord
 from taqamind.core.interfaces.artifacts import SHA256Digest
 from taqamind.core.interfaces.candidates import TrainingRunResult
 from taqamind.core.interfaces.data_access import DataAccessDeniedError
@@ -33,10 +36,12 @@ from taqamind.core.interfaces.evaluation import (
     AcceptancePolicy,
     FinalEvaluationResult,
     FrozenModelSelection,
+    SelectionAuthority,
 )
 from taqamind.core.interfaces.execution_policy import xgboost_available
 from taqamind.core.interfaces.lineage import RecordScope
 from taqamind.core.interfaces.model_registry import ModelRegistry, ModelScope
+from taqamind.core.interfaces.splitting import SplitManifest
 from taqamind.core.interfaces.storage import ModelArtifactStorage, StorageError
 from taqamind.core.interfaces.training import DevelopmentSplit
 from taqamind.core.interfaces.training_registry import (
@@ -54,9 +59,10 @@ from taqamind.core.interfaces.training_registry import (
     calculate_current_configuration_fingerprint,
     calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
+    canonical_record_fingerprint,
     find_previously_exposed_test_records,
 )
-from taqamind.core.registry._concurrency import locked_path
+from taqamind.core.registry._concurrency import LockReentrancyError, locked_path
 from taqamind.core.registry._json_store import (
     atomic_write_text,
     dump_json_model,
@@ -80,6 +86,7 @@ class _IntentProvenanceRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     execution_id: UUID
+    acceptance_policy: AcceptancePolicy | None = None
     contract_sha256: SHA256Digest | None = None
     policy_minimum_improvement_pct: float | None = Field(default=None, gt=0, le=100)
     policy_maximum_test_mae: float | None = Field(default=None, gt=0)
@@ -494,6 +501,16 @@ class LocalTrainingRegistry(TrainingRegistry):
                 "TrainingRunResult acceptance policy disagrees with registered TrainingIntent."
             )
 
+        if (
+            run_prov is not None
+            and run_prov.metric_protocol is not None
+            and intent_prov is not None
+            and intent_prov.acceptance_policy is not None
+            and run_prov.acceptance_policy_sha256
+            != canonical_record_fingerprint(intent_prov.acceptance_policy)
+        ):
+            raise RegistryConflictError("Training result differs from the exact intent policy.")
+
         authoritative_policy = intent_policy or run_policy
         if authoritative_policy is None:
             raise RegistryConsistencyError(
@@ -516,8 +533,11 @@ class LocalTrainingRegistry(TrainingRegistry):
                 current_execution_fingerprint(
                     run_prov.implementation_override_sha256,
                     xgboost=xgb_cap,
+                    stable_metrics=metric_protocol is not None,
+                    metric_protocol=metric_protocol,
                 )
                 for xgb_cap in (False, True)
+                for metric_protocol in (None, "stable_regression_v2", "stable_regression_v3")
             }:
                 raise RegistryConflictError(
                     "Current training result is missing WP06 execution evidence."
@@ -560,6 +580,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         factory_id: UUID,
         result_path: Path,
         result: TrainingRunResult,
+        verify_artifacts: bool = True,
     ) -> None:
         """Verify consistent persisted result, execution pointer, and reuse pointer."""
         ctx = result.development_split.context
@@ -671,7 +692,8 @@ class LocalTrainingRegistry(TrainingRegistry):
             raise RegistryConsistencyError(
                 f"Training reuse pointer '{reuse_fp}' reusable flag disagrees with result status."
             )
-        self._validate_candidate_artifacts(factory_id=factory_id, result=result)
+        if verify_artifacts:
+            self._validate_candidate_artifacts(factory_id=factory_id, result=result)
 
     def _reconcile_pending_results_locked(self, *, factory_id: UUID) -> None:
         factory_dir = self._factory_dir(factory_id)
@@ -835,6 +857,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         new_prov: _IntentProvenanceRecord | None = None
         if contract is not None or policy is not None or implementation_sha256 is not None:
             new_prov = _IntentProvenanceRecord(
+                acceptance_policy=policy,
                 execution_id=intent.context.execution_id,
                 contract_sha256=(
                     calculate_contract_fingerprint(contract) if contract is not None else None
@@ -1130,6 +1153,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         *,
         factory_id: UUID,
         training_run_id: UUID,
+        _verify_artifacts: bool = True,
     ) -> TrainingRunResult:
         path = self._result_path(factory_id=factory_id, training_run_id=training_run_id)
         with locked_path(self._factory_lock(factory_id)):
@@ -1190,12 +1214,66 @@ class LocalTrainingRegistry(TrainingRegistry):
                 factory_id=factory_id,
                 result_path=path,
                 result=result,
+                verify_artifacts=_verify_artifacts,
             )
             return result
 
+    def _evaluation_source(self, factory_id: UUID, run_id: UUID):
+        """Resolve durable training and exact intent without loading fitted artifacts."""
+        run = self.get_result(
+            factory_id=factory_id,
+            training_run_id=run_id,
+            _verify_artifacts=False,
+        )
+        execution_id = run.development_split.context.execution_id
+        with locked_path(self._factory_lock(factory_id)):
+            path = self._intent_path(factory_id=factory_id, execution_id=execution_id)
+            provenance = self._intent_provenance_path(
+                factory_id=factory_id, execution_id=execution_id
+            )
+            if not path.is_file() or not provenance.is_file():
+                raise DataAccessDeniedError(
+                    "Registered training intent lacks current evaluation authority."
+                )
+            intent = load_json_model(path, TrainingIntent)
+            evidence = load_json_model(provenance, _IntentProvenanceRecord)
+        if (
+            evidence.acceptance_policy is None
+            or run.provenance is None
+            or (run.provenance.acceptance_policy_sha256 is None)
+        ):
+            raise DataAccessDeniedError("Registered training lacks exact policy provenance.")
+        if (
+            intent.context != run.development_split.context
+            or evidence.execution_id != execution_id
+            or run.provenance.acceptance_policy_sha256
+            != canonical_record_fingerprint(evidence.acceptance_policy)
+            or evidence.contract_sha256 != run.provenance.contract_sha256
+            or evidence.implementation_sha256 != run.provenance.implementation_sha256
+        ):
+            raise RegistryConsistencyError("Registered training run and intent authority disagree.")
+        return run, intent, evidence.acceptance_policy
+
+
+def _membership_fingerprint(membership):
+    ordered = tuple(sorted(membership.memberships, key=lambda item: item.row_position))
+    return canonical_record_fingerprint(membership.model_copy(update={"memberships": ordered}))
+
+
+def _ordered_cohort(record_ids, membership):
+    versions = {entry.record_id: entry.record_version_id for entry in membership.memberships}
+    if membership.has_repeated_record_ids or not set(record_ids) <= versions.keys():
+        raise RegistryConsistencyError("Evaluation cohort lacks unique registered membership.")
+    return tuple((record, versions[record]) for record in record_ids)
+
+
+def _cohort_fingerprint(cohort):
+    pairs = [(str(record), str(version)) for record, version in cohort]
+    return sha256(json.dumps(pairs, separators=(",", ":")).encode()).hexdigest()
+
 
 class LocalEvaluationRegistry(EvaluationRegistry):
-    """JSON-backed protected evaluation reservation and result registry."""
+    """Authoritative evaluation operations with one atomic terminal result."""
 
     def __init__(
         self,
@@ -1204,195 +1282,527 @@ class LocalEvaluationRegistry(EvaluationRegistry):
         split_registry: SplitRegistry,
         usage_registry: GuardedRecordUsageRegistry,
         lineage_registry: RecordLineageRegistry,
+        training_registry: LocalTrainingRegistry | None = None,
+        dataset_registry: DatasetRegistry | None = None,
     ) -> None:
         self._root = Path(root_dir)
         self._root.mkdir(parents=True, exist_ok=True)
         self._split_registry = split_registry
         self._usage_registry = usage_registry
         self._lineage_registry = lineage_registry
+        self._training_registry = training_registry
+        self._dataset_registry = dataset_registry
+        self._live: dict[UUID, EvaluationOperation] = {}
 
     def _factory_lock(self, factory_id: UUID) -> Path:
         return safe_resolve(self._root, f"{factory_id}/.evaluation_registry.lock")
 
-    def _selection_path(self, *, factory_id: UUID, selection_id: UUID) -> Path:
-        return safe_resolve(self._root, f"{factory_id}/selections/{selection_id}.json")
+    def _operation_path(self, factory_id: UUID, operation_id: UUID) -> Path:
+        return safe_resolve(self._root, f"{factory_id}/operations/{operation_id}.json")
 
-    def _reservation_path(self, *, factory_id: UUID, reservation_id: UUID) -> Path:
-        return safe_resolve(self._root, f"{factory_id}/reservations/{reservation_id}.json")
-
-    def _exposed_marker_path(self, *, factory_id: UUID, reservation_id: UUID) -> Path:
-        return safe_resolve(self._root, f"{factory_id}/exposed/{reservation_id}.json")
+    def _owner_lock(self, factory_id: UUID, operation_id: UUID) -> Path:
+        return safe_resolve(self._root, f"{factory_id}/owners/{operation_id}.lock")
 
     def _evaluation_path(self, *, factory_id: UUID, evaluation_id: UUID) -> Path:
         return safe_resolve(self._root, f"{factory_id}/evaluations/{evaluation_id}.json")
 
-    def register_selection(
-        self,
-        *,
-        factory_id: UUID,
-        selection: FrozenModelSelection,
-    ) -> None:
-        if selection.training_run.development_split.context.factory_id != factory_id:
-            raise RegistryScopeError("Selection factory scope mismatch.")
-        path = self._selection_path(factory_id=factory_id, selection_id=selection.selection_id)
-        with locked_path(self._factory_lock(factory_id)):
-            if path.exists():
-                existing = load_json_model(path, FrozenModelSelection)
-                if existing != selection:
-                    raise RegistryConflictError(
-                        "Conflicting FrozenModelSelection for existing selection_id."
-                    )
-                return
-            atomic_write_text(path, dump_json_model(selection))
+    def _save_operation(self, operation: EvaluationOperation, **changes) -> None:
+        record = operation.record.model_copy(update=changes)
+        record = OperationRecord.model_validate(record.model_dump())
+        atomic_write_text(
+            self._operation_path(record.reservation.scope.factory_id, record.operation_id),
+            dump_json_model(record),
+        )
+        operation.record = record
 
-    def reserve_test_access(
-        self,
-        *,
-        factory_id: UUID,
-        reservation: EvaluationReservation,
-    ) -> EvaluationReservation:
-        if reservation.scope.factory_id != factory_id:
-            raise RegistryScopeError("Reservation factory scope mismatch.")
+    def _read_operation(self, factory_id: UUID, operation_id: UUID) -> OperationRecord:
+        path = self._operation_path(factory_id, operation_id)
+        try:
+            record = load_json_model(path, OperationRecord)
+        except (OSError, ValueError) as exc:
+            raise RegistryConsistencyError(
+                "Unreadable or inconsistent evaluation operation."
+            ) from exc
+        if record.operation_id != operation_id or record.reservation.scope.factory_id != factory_id:
+            raise RegistryConsistencyError("Evaluation operation identity mismatch.")
+        return record
 
-        res_dir = safe_resolve(self._root, f"{factory_id}/reservations")
-        with locked_path(self._factory_lock(factory_id)):
-            manifest = self._split_registry.get_split(
-                factory_id=factory_id,
-                split_id=reservation.split_id,
+    def _verify_exposure_receipt(self, record, manifest, membership):
+        reservation = record.reservation
+        cohort = _ordered_cohort(reservation.test_record_ids, membership)
+        if (
+            record.exposed_at is None
+            or record.projection_sha256 is None
+            or manifest.context.execution_id != reservation.execution_id
+            or manifest.split_id != reservation.split_id
+            or manifest.test.record_ids != reservation.test_record_ids
+            or membership.scope != reservation.scope
+            or membership.dataset_revision_id != manifest.dataset_revision_id
+            or _membership_fingerprint(membership) != record.selection.authority.membership_sha256
+            or _cohort_fingerprint(cohort) != record.selection.authority.cohort_sha256
+        ):
+            raise RegistryConsistencyError(
+                "Evaluation exposure receipt differs from its registered cohort."
             )
-            history = self._usage_registry.get_history(
-                scope=reservation.scope,
-                record_ids=reservation.test_record_ids,
+        history = self._usage_registry.get_history(
+            scope=reservation.scope,
+            record_ids=reservation.test_record_ids,
+        )
+        protected = [event for event in history if event.role == RecordUsageRole.PROTECTED_TEST]
+        if (
+            len(protected) != len(cohort)
+            or {(event.record_id, event.record_version_id) for event in protected} != set(cohort)
+            or any(
+                event.scope != reservation.scope
+                or event.execution_id != reservation.execution_id
+                or event.split_id != reservation.split_id
+                or not reservation.reserved_at <= event.exposed_at <= record.exposed_at
+                for event in protected
             )
-            exposed = find_previously_exposed_test_records(
-                manifest=manifest,
-                scope=reservation.scope,
-                history=history,
+        ):
+            raise RegistryConsistencyError(
+                "Evaluation exposure receipt is missing exact protected usage."
             )
-            if exposed:
-                raise DataAccessDeniedError(
-                    f"Protected test records already exposed in prior ML history: {exposed}"
-                )
 
-            requested = set(reservation.test_record_ids)
-            for existing in iter_json_models(res_dir, EvaluationReservation):
-                if existing.scope == reservation.scope and (
-                    set(existing.test_record_ids) & requested
+    def _verify_completed(self, record, manifest, membership):
+        if record.result.split_manifest != manifest:
+            raise RegistryConsistencyError(
+                "Completed evaluation differs from its registered split."
+            )
+        self._verify_exposure_receipt(record, manifest, membership)
+
+    def _history(self, reservation: EvaluationReservation, manifest: SplitManifest):
+        history = self._usage_registry.get_history(
+            scope=reservation.scope,
+            record_ids=reservation.test_record_ids,
+        )
+        return find_previously_exposed_test_records(
+            manifest=manifest,
+            scope=reservation.scope,
+            history=history,
+        )
+
+    def _resolve_authority(self, request, manifest, contract):
+        if self._training_registry is None or self._dataset_registry is None:
+            raise DataAccessDeniedError(
+                "Authoritative evaluation registry dependencies are unavailable."
+            )
+        context = manifest.context
+        factory = context.factory_id
+        run, intent, policy = self._training_registry._evaluation_source(
+            factory,
+            request.training_run.training_run_id,
+        )
+        if run != request.training_run or policy != request.policy or not run.execution_complete:
+            raise DataAccessDeniedError(
+                "Evaluation request differs from registered training authority."
+            )
+        if not run.eligible_for_final_evaluation:
+            raise DataAccessDeniedError("Registered training run is not eligible for evaluation.")
+        if request.baseline_candidate_id != run.best_baseline.candidate_id or (
+            request.selected_candidate_id != run.best_challenger.candidate_id
+        ):
+            raise DataAccessDeniedError(
+                "Requested candidates differ from the frozen validation ranking."
+            )
+        contract_hash = calculate_contract_fingerprint(contract)
+        if contract_hash != run.provenance.contract_sha256:
+            raise DataAccessDeniedError(
+                "Evaluation contract content differs from registered training."
+            )
+        context.validate_dataset_contract(contract)
+        canonical = self._split_registry.get_split(factory_id=factory, split_id=manifest.split_id)
+        if (
+            canonical != manifest
+            or DevelopmentSplit.from_manifest(canonical) != run.development_split
+        ):
+            raise DataAccessDeniedError("Evaluation split differs from the authoritative split.")
+        scope = RecordScope(
+            factory_id=factory,
+            domain=context.domain,
+            process=context.process,
+            dataset_id=context.dataset_id,
+            identity_namespace="production_record",
+        )
+        membership = self._lineage_registry.get_membership(
+            scope=scope,
+            dataset_revision_id=manifest.dataset_revision_id,
+        )
+        dataset = self._dataset_registry.get(
+            factory_id=factory,
+            dataset_revision_id=manifest.dataset_revision_id,
+        )
+        membership.validate_artifact(dataset)
+        validation = self._split_registry.get_leakage_validation(
+            factory_id=factory,
+            validation_id=run.provenance.leakage_validation_id,
+        )
+        if (
+            validation.manifest != manifest
+            or not validation.eligible_for_training
+            or validation.readiness.result.input_artifact != dataset
+            or validation.readiness.contract != contract
+        ):
+            raise DataAccessDeniedError(
+                "Protected source does not match current leakage authorization."
+            )
+        cohort = _ordered_cohort(manifest.test.record_ids, membership)
+        authority = SelectionAuthority(
+            training_sha256=canonical_record_fingerprint(run),
+            intent_sha256=canonical_record_fingerprint(intent),
+            policy_sha256=canonical_record_fingerprint(policy),
+            contract_sha256=contract_hash,
+            split_sha256=calculate_split_fingerprint(canonical, membership),
+            membership_sha256=_membership_fingerprint(membership),
+            dataset_sha256=canonical_record_fingerprint(dataset),
+            cohort_sha256=_cohort_fingerprint(cohort),
+            target_name=contract.target.feature.name,
+            target_unit=contract.target.feature.unit,
+        )
+        operation_id = uuid5(NAMESPACE_URL, f"taqamind:wp07:{factory}:{run.training_run_id}")
+        if request.authority is not None and (
+            request.selection_id != operation_id or request.authority != authority
+        ):
+            raise DataAccessDeniedError(
+                "Frozen selection authority differs from the canonical selection."
+            )
+        selection = FrozenModelSelection(
+            selection_id=operation_id,
+            training_run=run,
+            policy=policy,
+            authority=authority,
+            baseline_candidate_id=run.best_baseline.candidate_id,
+            selected_candidate_id=run.best_challenger.candidate_id,
+        )
+        return selection, scope, membership, dataset
+
+    def _check_other_reservations(self, reservation, operation_id):
+        factory = reservation.scope.factory_id
+        pending = self._operation_path(factory, operation_id).parent
+        requested = set(reservation.test_record_ids)
+        for record in iter_json_models(pending, OperationRecord):
+            existing = record.reservation
+            if (
+                record.operation_id == operation_id
+                or existing.scope != reservation.scope
+                or record.phase not in {"reserved", "preflight"}
+                or requested.isdisjoint(existing.test_record_ids)
+            ):
+                continue
+            # Probe OS ownership without waiting under the factory lock. When the
+            # prior owner is gone, the guarded usage ledger still vetoes a new exposure.
+            try:
+                with locked_path(self._owner_lock(factory, record.operation_id), timeout_seconds=0):
+                    pass
+            except (TimeoutError, LockReentrancyError) as exc:
+                raise RegistryConflictError(
+                    "Protected cohort is reserved by a live evaluation."
+                ) from exc
+
+    @contextmanager
+    def _evaluation_operation(self, *, selection, manifest, contract):
+        canonical, scope, membership, dataset = self._resolve_authority(
+            selection, manifest, contract
+        )
+        factory, operation_id = scope.factory_id, canonical.selection_id
+        path = self._operation_path(factory, operation_id)
+        with locked_path(self._owner_lock(factory, operation_id)):
+            with locked_path(self._factory_lock(factory)):
+                prior = self._read_operation(factory, operation_id) if path.is_file() else None
+                if prior is not None and (
+                    prior.selection.authority != canonical.authority
+                    or (selection.authority is not None and selection != prior.selection)
                 ):
-                    raise RegistryConflictError(
-                        "Protected test records already reserved by another evaluation."
+                    raise DataAccessDeniedError(
+                        "Stored frozen selection differs from this authority."
                     )
+                if prior is not None and prior.phase == "complete":
+                    self._verify_completed(prior, manifest, membership)
+                    operation = EvaluationOperation(self, prior, membership, dataset, replay=True)
+                else:
+                    if prior is not None:
+                        canonical = prior.selection
+                    reservation = EvaluationReservation.from_selection(
+                        scope=scope,
+                        selection=canonical,
+                        manifest=manifest,
+                    )
+                    if (
+                        prior is not None and prior.phase in {"exposed", "exposed_incomplete"}
+                    ) or self._history(reservation, manifest):
+                        raise DataAccessDeniedError("Protected records were already exposed.")
+                    self._check_other_reservations(reservation, operation_id)
+                    record = OperationRecord(
+                        selection=canonical, reservation=reservation, phase="reserved"
+                    )
+                    operation = EvaluationOperation(self, record, membership, dataset)
+                    self._save_operation(operation)
+                    self._live[reservation.reservation_id] = operation
+            primary_error = None
+            try:
+                yield operation
+            except BaseException as exc:
+                primary_error = exc
+                raise
+            finally:
+                if not operation.replay:
+                    try:
+                        with locked_path(self._factory_lock(factory)):
+                            self._live.pop(operation.reservation.reservation_id, None)
+                            latest = self._read_operation(factory, operation_id)
+                            if latest.phase != "complete":
+                                exposed = latest.exposed_at is not None or bool(
+                                    self._history(operation.reservation, manifest)
+                                )
+                                operation.record = latest
+                                self._save_operation(
+                                    operation,
+                                    phase="exposed_incomplete" if exposed else "failed_unexposed",
+                                    failure_type=type(primary_error).__name__
+                                    if primary_error
+                                    else None,
+                                )
+                    except Exception as exc:
+                        if primary_error is None:
+                            raise
+                        primary_error.add_note(
+                            f"Evaluation reconciliation also failed: {type(exc).__name__}."
+                        )
 
-            path = self._reservation_path(
-                factory_id=factory_id,
-                reservation_id=reservation.reservation_id,
-            )
-            atomic_write_text(path, dump_json_model(reservation))
-            return reservation
+    def _require_live(self, factory, reservation_id):
+        owner = self._live.get(reservation_id)
+        if (
+            owner is None
+            or owner.reservation.scope.factory_id != factory
+            or owner.owner_thread != get_ident()
+        ):
+            raise DataAccessDeniedError("No live authorized evaluation owns this reservation.")
+        persisted = self._read_operation(factory, owner.record.operation_id)
+        if persisted != owner.record:
+            raise DataAccessDeniedError("Evaluation operation state changed.")
+        return owner
 
-    def mark_test_exposed(
-        self,
-        *,
-        factory_id: UUID,
-        reservation_id: UUID,
-    ) -> None:
-        res_path = self._reservation_path(factory_id=factory_id, reservation_id=reservation_id)
-        marker = self._exposed_marker_path(factory_id=factory_id, reservation_id=reservation_id)
-        with locked_path(self._factory_lock(factory_id)):
-            if not res_path.exists():
-                raise RegistryNotFoundError(f"Reservation '{reservation_id}' not found.")
-            reservation = load_json_model(res_path, EvaluationReservation)
+    def _set_preflight(self, operation):
+        factory = operation.reservation.scope.factory_id
+        with locked_path(self._factory_lock(factory)):
+            if self._require_live(
+                factory, operation.reservation.reservation_id
+            ) is not operation or (operation.record.phase != "reserved"):
+                raise DataAccessDeniedError("Evaluation preflight requires the active reservation.")
+            self._save_operation(operation, phase="preflight")
 
-            if marker.exists():
-                raise DataAccessDeniedError(
-                    "Protected test reservation was already exposed (single-use only)."
-                )
+    def authorize_materialization(self, reservation, selection, contract):
+        factory = reservation.scope.factory_id
+        with locked_path(self._factory_lock(factory)):
+            owner = self._require_live(factory, reservation.reservation_id)
             manifest = self._split_registry.get_split(
-                factory_id=factory_id,
-                split_id=reservation.split_id,
+                factory_id=factory, split_id=reservation.split_id
             )
+            if (
+                owner.reservation != reservation
+                or owner.selection != selection
+                or owner.record.phase != "preflight"
+                or calculate_contract_fingerprint(contract) != selection.authority.contract_sha256
+                or reservation.test_record_ids != manifest.test.record_ids
+                or self._history(reservation, manifest)
+            ):
+                raise DataAccessDeniedError("Evaluation materialization is not authorized.")
+            return owner.membership, owner.artifact
+
+    def bind_projection(self, reservation, reference):
+        factory = reservation.scope.factory_id
+        with locked_path(self._factory_lock(factory)):
+            owner = self._require_live(factory, reservation.reservation_id)
+            if (
+                owner.reservation != reservation
+                or owner.record.phase != "preflight"
+                or owner.projection
+            ):
+                raise DataAccessDeniedError("Protected projection cannot be replaced.")
+            owner.projection = reference
+
+    def authorize_open(self, access):
+        factory = access.reservation.scope.factory_id
+        with locked_path(self._factory_lock(factory)):
+            owner = self._require_live(factory, access.reservation.reservation_id)
+            if (
+                owner.reservation != access.reservation
+                or owner.selection != access.selection
+                or owner.projection != access.test
+                or owner.record.phase != "preflight"
+            ):
+                raise DataAccessDeniedError(
+                    "Protected stage differs from the authorized projection."
+                )
+
+    def mark_test_exposed(self, *, factory_id: UUID, reservation_id: UUID, projection=None) -> None:
+        with locked_path(self._factory_lock(factory_id)):
+            owner = self._require_live(factory_id, reservation_id)
+            reservation = owner.reservation
+            if (
+                owner.record.phase != "preflight"
+                or projection is None
+                or projection != owner.projection
+            ):
+                raise DataAccessDeniedError("Protected opening requires the authorized projection.")
+            manifest = self._split_registry.get_split(
+                factory_id=factory_id, split_id=reservation.split_id
+            )
+            if manifest.test.record_ids != reservation.test_record_ids:
+                raise DataAccessDeniedError("Protected cohort changed before exposure.")
             membership = self._lineage_registry.get_membership(
                 scope=reservation.scope,
                 dataset_revision_id=manifest.dataset_revision_id,
             )
+            if membership != owner.membership:
+                raise DataAccessDeniedError("Protected membership changed before exposure.")
             versions = {item.record_id: item.record_version_id for item in membership.memberships}
-            missing_ids = [
-                rec_id for rec_id in reservation.test_record_ids if rec_id not in versions
-            ]
-            if missing_ids:
-                raise RegistryConsistencyError(
-                    "Protected test reservation references record_id(s) absent from dataset "
-                    f"membership: {missing_ids[:10]}"
-                )
             usages = tuple(
                 RecordUsage(
                     scope=reservation.scope,
-                    record_id=rec_id,
-                    record_version_id=versions[rec_id],
+                    record_id=record,
+                    record_version_id=versions[record],
                     execution_id=reservation.execution_id,
                     split_id=reservation.split_id,
                     role=RecordUsageRole.PROTECTED_TEST,
                 )
-                for rec_id in reservation.test_record_ids
+                for record in reservation.test_record_ids
             )
-            # Persist conservative PROTECTED_TEST exposure BEFORE writing marker; never erase
-            # exposure evidence if marker write or subsequent evaluation fails.
             self._usage_registry.record_usage_if_test_unexposed(
-                scope=reservation.scope, manifest=manifest, usages=usages
+                scope=reservation.scope,
+                manifest=manifest,
+                usages=usages,
             )
-            atomic_write_text(
-                marker,
-                json.dumps({"reservation_id": str(reservation_id), "exposed": True}),
+            self._save_operation(
+                owner,
+                phase="exposed",
+                exposed_at=datetime.now(UTC),
+                projection_sha256=projection.content_sha256,
             )
+
+    def _publish_operation(self, operation, result):
+        factory = operation.reservation.scope.factory_id
+        with locked_path(self._factory_lock(factory)):
+            if self._require_live(factory, operation.reservation.reservation_id) is not operation:
+                raise DataAccessDeniedError("Evaluation publication requires the active evaluator.")
+            evidence = result.evidence
+            if (
+                operation.record.phase != "exposed"
+                or result.selection != operation.selection
+                or result.evaluation_id != operation.record.operation_id
+                or evidence is None
+                or evidence.reservation_id != operation.reservation.reservation_id
+                or evidence.projection_sha256 != operation.record.projection_sha256
+                or evidence.exposed_at != operation.record.exposed_at
+                or evidence.selection_sha256 != canonical_record_fingerprint(operation.selection)
+                or result.split_manifest
+                != self._split_registry.get_split(
+                    factory_id=factory,
+                    split_id=operation.reservation.split_id,
+                )
+            ):
+                raise DataAccessDeniedError(
+                    "Evaluation evidence does not match the authorized operation."
+                )
+            self._verify_exposure_receipt(
+                operation.record, result.split_manifest, operation.membership
+            )
+            self._save_operation(operation, phase="complete", result=result)
+            return result
+
+    def register_selection(self, *, factory_id: UUID, selection: FrozenModelSelection) -> None:
+        raise DataAccessDeniedError(
+            "Register selections through the authorized evaluation operation."
+        )
+
+    def reserve_test_access(self, *, factory_id: UUID, reservation: EvaluationReservation):
+        raise DataAccessDeniedError(
+            "Caller-created reservations cannot authorize a protected read."
+        )
 
     def register_evaluation(
-        self,
-        *,
-        factory_id: UUID,
-        reservation_id: UUID,
-        evaluation: FinalEvaluationResult,
+        self, *, factory_id: UUID, reservation_id: UUID, evaluation: FinalEvaluationResult
     ) -> None:
-        if evaluation.split_manifest.context.factory_id != factory_id:
-            raise RegistryScopeError("Evaluation factory scope mismatch.")
-        res_path = self._reservation_path(factory_id=factory_id, reservation_id=reservation_id)
-        eval_path = self._evaluation_path(
-            factory_id=factory_id,
-            evaluation_id=evaluation.evaluation_id,
+        raise DataAccessDeniedError("Caller-created evaluation records are not authoritative.")
+
+    def _verify_active_training_source(self, previous):
+        selection = previous.selection
+        if self._training_registry is None or selection.authority is None:
+            return False
+        run_id = selection.training_run.training_run_id
+        factory = previous.split_manifest.context.factory_id
+        try:
+            run, intent, policy = self._training_registry._evaluation_source(factory, run_id)
+        except (RegistryNotFoundError, DataAccessDeniedError):
+            return False
+        if (
+            run != selection.training_run
+            or policy != selection.policy
+            or canonical_record_fingerprint(run) != selection.authority.training_sha256
+            or canonical_record_fingerprint(intent) != selection.authority.intent_sha256
+        ):
+            raise RegistryConsistencyError(
+                "Active model training authority differs from its source evaluation."
+            )
+        return True
+
+    def _evaluated_record_versions(self, result: FinalEvaluationResult) -> set[UUID]:
+        manifest = result.split_manifest
+        context = manifest.context
+        scope = RecordScope(
+            factory_id=context.factory_id,
+            domain=context.domain,
+            process=context.process,
+            dataset_id=context.dataset_id,
+            identity_namespace="production_record",
         )
-        with locked_path(self._factory_lock(factory_id)):
-            if not res_path.exists():
-                raise RegistryNotFoundError(f"Reservation '{reservation_id}' not found.")
-            reservation = load_json_model(res_path, EvaluationReservation)
-            if evaluation.split_manifest.split_id != reservation.split_id:
-                raise RegistryConflictError(
-                    "FinalEvaluationResult split_id does not match reservation."
-                )
-            if evaluation.selection.selection_id != reservation.selection_id:
-                raise RegistryConflictError(
-                    "FinalEvaluationResult selection_id does not match reservation."
-                )
-            if evaluation.split_manifest.context.execution_id != reservation.execution_id:
-                raise RegistryConflictError(
-                    "FinalEvaluationResult execution_id does not match reservation."
-                )
+        membership = self._lineage_registry.get_membership(
+            scope=scope,
+            dataset_revision_id=manifest.dataset_revision_id,
+        )
+        if _membership_fingerprint(membership) != result.selection.authority.membership_sha256:
+            raise RegistryConsistencyError("Historical evaluation membership evidence differs.")
+        seen = set(
+            manifest.train.record_ids + manifest.validation.record_ids + manifest.test.record_ids
+        )
+        return {item.record_version_id for item in membership.memberships if item.record_id in seen}
 
-            if eval_path.exists():
-                existing = load_json_model(eval_path, FinalEvaluationResult)
-                if existing != evaluation:
-                    raise RegistryConflictError(
-                        "Conflicting FinalEvaluationResult for existing evaluation_id."
-                    )
-                return
-            atomic_write_text(eval_path, dump_json_model(evaluation))
-
-    def get_evaluation(
-        self,
-        *,
-        factory_id: UUID,
-        evaluation_id: UUID,
-    ) -> FinalEvaluationResult:
-        eval_path = self._evaluation_path(factory_id=factory_id, evaluation_id=evaluation_id)
+    def get_authoritative_evaluation(self, *, factory_id: UUID, evaluation_id: UUID):
         with locked_path(self._factory_lock(factory_id)):
-            if not eval_path.exists():
+            path = self._operation_path(factory_id, evaluation_id)
+            if not path.is_file():
+                raise RegistryNotFoundError("Authoritative evaluation not found.")
+            record = self._read_operation(factory_id, evaluation_id)
+            if record.phase != "complete" or record.result is None:
+                raise RegistryNotFoundError("Authoritative evaluation not completed.")
+            manifest = self._split_registry.get_split(
+                factory_id=factory_id,
+                split_id=record.reservation.split_id,
+            )
+            membership = self._lineage_registry.get_membership(
+                scope=record.reservation.scope,
+                dataset_revision_id=manifest.dataset_revision_id,
+            )
+            self._verify_completed(record, manifest, membership)
+            return record.result
+
+    def get_selection(self, *, factory_id: UUID, selection_id: UUID) -> FrozenModelSelection:
+        with locked_path(self._factory_lock(factory_id)):
+            if self._operation_path(factory_id, selection_id).is_file():
+                return self._read_operation(factory_id, selection_id).selection
+            path = safe_resolve(self._root, f"{factory_id}/selections/{selection_id}.json")
+            if not path.is_file():
+                raise RegistryNotFoundError("Frozen selection not found.")
+            return load_json_model(path, FrozenModelSelection)
+
+    def get_evaluation(self, *, factory_id: UUID, evaluation_id: UUID) -> FinalEvaluationResult:
+        path = self._operation_path(factory_id, evaluation_id)
+        if path.is_file():
+            return self.get_authoritative_evaluation(
+                factory_id=factory_id, evaluation_id=evaluation_id
+            )
+        with locked_path(self._factory_lock(factory_id)):
+            historical = self._evaluation_path(factory_id=factory_id, evaluation_id=evaluation_id)
+            if not historical.is_file():
                 raise RegistryNotFoundError(f"Evaluation '{evaluation_id}' not found.")
-            return load_json_model(eval_path, FinalEvaluationResult)
+            return load_json_model(historical, FinalEvaluationResult)

@@ -274,6 +274,8 @@ class TrainingExecutionProvenance(BaseModel):
 
     contract_sha256: SHA256Digest
 
+    acceptance_policy_sha256: SHA256Digest | None = None
+    metric_protocol: Literal["stable_regression_v2", "stable_regression_v3"] | None = None
     policy_minimum_improvement_pct: float = Field(gt=0, le=100)
 
     policy_maximum_test_mae: float | None = Field(default=None, gt=0)

@@ -154,4 +154,3 @@ authorization overhead is represented by the Core integration path, not that ben
 The benchmark reports guarded and equal-work cases separately. Startup measurements
 are Windows and specific to this driver and host. Linux, hard OS limits, PostgreSQL,
 full sector integration and industrial validity were outside the available evidence.
-

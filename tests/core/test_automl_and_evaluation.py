@@ -199,9 +199,9 @@ def _build_contract() -> DatasetContract:
     )
 
 
-def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
+def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36, *, factory_id=None, prefix=""):
     contract = _build_contract()
-    factory_id = uuid4()
+    factory_id = factory_id or uuid4()
     t0 = datetime.now(UTC) - timedelta(hours=1)
     rev_id = uuid4()
     ctx = PipelineContext(
@@ -221,12 +221,12 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
     lines = ["run_id,lot_id,run_ts,planned_mass_kg,line_code,scrap_kg"]
     base_ts = datetime(2026, 1, 1, tzinfo=UTC)
     for idx in range(n_rows):
-        lot = f"LOT_{idx // 2:02d}"
+        lot = f"{prefix}LOT_{idx // 2:02d}"
         ts = (base_ts + timedelta(hours=idx)).isoformat()
         mass = 100.0 + (idx % 7) * 50.0
         line = "L1" if idx % 2 == 0 else "L2"
         scrap = round(0.05 * mass + (12.0 if line == "L2" else 2.0), 3)
-        lines.append(f"R{idx:03d},{lot},{ts},{mass},{line},{scrap}")
+        lines.append(f"{prefix}R{idx:03d},{lot},{ts},{mass},{line},{scrap}")
     payload = ("\n".join(lines) + "\n").encode("utf-8")
 
     ds_storage = LocalDatasetArtifactStorage(tmp_path / "ds_storage")
@@ -250,6 +250,8 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
         split_registry=split_registry,
         usage_registry=usage_registry,
         lineage_registry=lineage_registry,
+        training_registry=training_registry,
+        dataset_registry=ds_registry,
     )
 
     ref = ArtifactReference(
@@ -475,7 +477,14 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
 
     def assert_prepared_test(**kwargs):
         access = prepare_test(**kwargs)
-        assert_partition(access.test, tmp_path / "test_partitions")
+        from io import BytesIO
+
+        stored, payload, _ = test_provider._projections[access.reservation.reservation_id]
+        assert stored == access
+        expected = source_frame.iloc[
+            [row_positions[record_id] for record_id in access.test.record_ids]
+        ][list(access.test.columns)].reset_index(drop=True)
+        pd.testing.assert_frame_equal(pd.read_csv(BytesIO(payload)), expected)
         invalid_time_frame = source_frame.copy()
         last_validation = source_frame.loc[
             [row_positions[r] for r in manifest.validation.record_ids], "run_ts"
@@ -529,13 +538,20 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
         requested_by="core-test",
         reason="Initial P1.7 Core training verification.",
     )
-    training_registry.register_intent(factory_id=ctx.factory_id, intent=intent)
 
     impl_sha = calculate_bytes_sha256(b"core-automl-v1")
     trainer = ControlledAutoMLTrainer(
         development_data_provider=dev_provider,
         model_storage=model_storage,
         implementation_override_sha256=impl_sha if use_override else None,
+    )
+
+    training_registry.register_intent(
+        factory_id=ctx.factory_id,
+        intent=intent,
+        contract=contract,
+        policy=policy,
+        implementation_sha256=trainer.implementation_sha256,
     )
 
     def deny_protected_access(*args, **kwargs):
@@ -603,8 +619,7 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
     assert eval_result.decision == EvaluationDecision.ACCEPTED
     assert eval_result.selected_mae < eval_result.baseline_mae
 
-    with pytest.raises(DataAccessDeniedError):
-        evaluator.evaluate(selection=selection, manifest=manifest)
+    assert evaluator.evaluate(selection=selection, manifest=manifest) == eval_result
 
 
 def test_late_test_exposure_blocks_development_streams_and_reserved_evaluation(
@@ -642,7 +657,8 @@ def test_late_test_exposure_blocks_development_streams_and_reserved_evaluation(
         selection_id=uuid4(),
         test_record_ids=manifest.test.record_ids,
     )
-    evaluation_registry.reserve_test_access(factory_id=ctx.factory_id, reservation=reservation)
+    with pytest.raises(DataAccessDeniedError, match="Caller-created"):
+        evaluation_registry.reserve_test_access(factory_id=ctx.factory_id, reservation=reservation)
     stale_record = next(
         item for item in membership.memberships if item.record_id == manifest.test.record_ids[0]
     )
@@ -662,7 +678,7 @@ def test_late_test_exposure_blocks_development_streams_and_reserved_evaluation(
             open_partition(access=access),
         ):
             pytest.fail("Exposed test history must prevent opening the data stream.")
-    with pytest.raises(DataAccessDeniedError, match="already exposed"):
+    with pytest.raises(DataAccessDeniedError, match="No live authorized"):
         evaluation_registry.mark_test_exposed(
             factory_id=ctx.factory_id, reservation_id=reservation.reservation_id
         )

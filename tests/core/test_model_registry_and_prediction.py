@@ -42,6 +42,13 @@ from taqamind.core.interfaces.training import (
     RegressionMetric,
     TrainingConfiguration,
 )
+from taqamind.core.interfaces.training_registry import (
+    TrainingIntent,
+    TrainingMode,
+    TrainingReuseKey,
+    calculate_contract_fingerprint,
+    calculate_split_fingerprint,
+)
 from taqamind.core.pipeline import CorePlatformServices
 from tests.core.test_automl_and_evaluation import _build_contract
 
@@ -232,15 +239,50 @@ def _train_and_evaluate_model(
         ),
         justification="Core P1.8 candidate training.",
     )
+    intent = TrainingIntent(
+        context=ctx,
+        mode=TrainingMode.INITIAL if previous_model_version_id is None else TrainingMode.RETRAINING,
+        requested_by="core-regression",
+        reason="Core lifecycle fixture",
+        previous_model_version_id=previous_model_version_id,
+    )
+    services.training_registry.register_intent(
+        factory_id=factory_id,
+        intent=intent,
+        contract=contract,
+        policy=policy,
+        implementation_sha256=services.trainer.implementation_sha256,
+    )
     run_result = services.trainer.train(
         authorization=auth,
         contract=contract,
         configuration=config,
         policy=policy,
     )
+    record_scope = RecordScope(
+        factory_id=factory_id,
+        domain=ctx.domain,
+        process=ctx.process,
+        dataset_id=ctx.dataset_id,
+        identity_namespace="production_record",
+    )
+    membership = services.lineage_registry.get_membership(
+        scope=record_scope,
+        dataset_revision_id=manifest.dataset_revision_id,
+    )
+    key = TrainingReuseKey.from_intent(
+        intent=intent,
+        dataset_content_sha256=engineered.reference.content_sha256,
+        contract_sha256=calculate_contract_fingerprint(contract),
+        split_sha256=calculate_split_fingerprint(manifest, membership),
+        training_configuration_sha256=services.trainer.configuration_fingerprint(config, policy),
+        implementation_sha256=services.trainer.implementation_sha256,
+    )
+    services.training_registry.register_result(factory_id=factory_id, key=key, result=run_result)
     selection = FrozenModelSelection.from_training_run(training_run=run_result, policy=policy)
     evaluator = services.create_evaluator(contract)
     eval_result = evaluator.evaluate(selection=selection, manifest=manifest)
+    selection = eval_result.selection
 
     challenger_res = run_result.best_challenger
     assert challenger_res is not None and challenger_res.model_reference is not None
@@ -257,7 +299,7 @@ def _train_and_evaluate_model(
         task_version=ctx.task_version,
         target_version=ctx.target_version,
     )
-    contract_sha = calculate_bytes_sha256(contract.model_dump_json().encode("utf-8"))
+    contract_sha = calculate_contract_fingerprint(contract)
     version = ModelVersion(
         identity=identity,
         version_number=1 if previous_model_version_id is None else 2,
@@ -266,7 +308,7 @@ def _train_and_evaluate_model(
         split_id=manifest.split_id,
         training_dataset_revision_id=engineered.metadata.revision_id,
         contract_sha256=contract_sha,
-        implementation_sha256=calculate_bytes_sha256(b"core-automl-v1"),
+        implementation_sha256=services.trainer.implementation_sha256,
         candidate=challenger_cfg,
         artifact=challenger_res.model_reference,
         feature_specification=ModelFeatureSpecification(

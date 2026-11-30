@@ -762,6 +762,9 @@ def test_rem03_r02_corrupt_descriptor_mismatched_scope_and_evaluation_failure(
     # Recorded PROTECTED_TEST usage stays persisted if evaluation fails post-exposure.
     svc = CorePlatformServices.create_local(tmp_path / "eval_fail_store")
     fx = _build_full_training_fixture(tmp_path / "eval_fail_store", services=svc)
+    svc.training_registry.register_result(
+        factory_id=fx["factory_id"], key=fx["reuse_key"], result=fx["run_result"]
+    )
     selection = FrozenModelSelection.from_training_run(
         training_run=fx["run_result"], policy=fx["policy"]
     )
@@ -772,11 +775,11 @@ def test_rem03_r02_corrupt_descriptor_mismatched_scope_and_evaluation_failure(
         if r.candidate_id == selection.selected_candidate_id
     )
     assert selected_cand.model_reference is not None
-    # Corrupt challenger artifact so opening during scoring fails AFTER mark_test_exposed.
+    # Inject scoring failure after the protected provider commits exposure.
     with (
         patch.object(
-            svc.model_storage,
-            "open_verified",
+            evaluator,
+            "_score_fitted",
             side_effect=RuntimeError("Simulated scoring artifact failure"),
         ),
         pytest.raises(RuntimeError, match="Simulated scoring artifact failure"),
@@ -1329,6 +1332,7 @@ def test_rem03_r04_retraining_previous_model_development_split_vs_manifest_and_m
         training_run=fx1["run_result"], policy=fx1["policy"]
     )
     ev = svc.create_evaluator(fx1["contract"]).evaluate(selection=sel, manifest=fx1["manifest"])
+    sel = ev.selection
     best_cand = fx1["run_result"].best_challenger
     assert best_cand is not None and best_cand.model_reference is not None
     m_scope = ModelScope(

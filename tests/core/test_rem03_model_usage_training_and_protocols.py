@@ -17,7 +17,6 @@ from uuid import UUID, uuid4
 import pytest
 
 from taqamind.core.automl.training_registry import (
-    LocalEvaluationRegistry,
     LocalTrainingRegistry,
 )
 from taqamind.core.contracts.dataset import DatasetContract, PredictionContext
@@ -53,7 +52,6 @@ from taqamind.core.interfaces import (
     DatasetRecordMembership,
     DatasetState,
     DevelopmentSplit,
-    EvaluationReservation,
     ExecutionError,
     FingerprintFormat,
     ModelFeatureSpecification,
@@ -601,122 +599,41 @@ class TestRecordUsageAndEvaluationIntegrity:
     def test_evaluation_failure_after_protected_access_preserves_conservative_exposure(
         self, tmp_path: Path
     ) -> None:
-        factory_id = uuid4()
-        scope = RecordScope(
-            factory_id=factory_id,
-            domain="textile",
-            process="weaving",
-            dataset_id="eval_ds",
-            identity_namespace="production_record",
-        )
-        split_reg = LocalSplitRegistry(tmp_path / "splits")
-        usage_reg = LocalRecordUsageRegistry(tmp_path / "usage")
-        lin_reg = LocalRecordLineageRegistry(tmp_path / "lin")
-        eval_reg = LocalEvaluationRegistry(
-            root_dir=tmp_path / "eval",
-            split_registry=split_reg,
-            usage_registry=usage_reg,
-            lineage_registry=lin_reg,
-        )
+        from tests.core.wp07_fixtures import prepared_evaluation
 
-        # Register 3 historical records and membership manifest.
-        rev_id = uuid4()
-        rec_ids: list[UUID] = []
-        memberships: list[DatasetRecordMembership] = []
-        for pos in range(3):
-            ident = RecordIdentity(
-                scope=scope,
-                business_key_sha256=_sha(f"eval-bk-{pos}"),
-                business_key_fingerprint_version="3.0.0",
-                business_key_fingerprint_format=FingerprintFormat.CANONICAL_V3,
-                status=RecordIdentityStatus.CONFIRMED,
+        flow = prepared_evaluation(tmp_path)
+        with flow.registry._evaluation_operation(
+            selection=flow.selection,
+            manifest=flow.manifest,
+            contract=flow.contract,
+        ) as operation:
+            operation.preflight_verified()
+            access = flow.provider.prepare(
+                reservation=operation.reservation,
+                selection=operation.selection,
+                contract=flow.contract,
             )
-            lin_reg.register_identity(scope=scope, identity=ident)
-            ver = RecordVersion(
-                identity=ident,
-                content_sha256=_sha(f"eval-c-{pos}"),
-                content_fingerprint_version="3.0.0",
-                source_dataset_revision_id=rev_id,
-            )
-            lin_reg.register_version(scope=scope, version=ver)
-            rec_ids.append(ident.record_id)
-            memberships.append(
-                DatasetRecordMembership(
-                    dataset_revision_id=rev_id,
-                    scope=scope,
-                    row_position=pos,
-                    record_id=ident.record_id,
-                    record_version_id=ver.record_version_id,
-                )
-            )
-        lin_reg.register_membership(
-            scope=scope,
-            manifest=DatasetMembershipManifest(
-                dataset_revision_id=rev_id, scope=scope, memberships=tuple(memberships)
-            ),
-        )
-        ctx = PipelineContext(
-            factory_id=factory_id,
-            dataset_revision_id=rev_id,
-            domain="textile",
-            process="weaving",
-            dataset_id="eval_ds",
-            contract_version="1.0.0",
-            task_id="waste_target",
-            task_version="1.0.0",
-            target_version="1.0.0",
-            purpose=DatasetPurpose.TRAINING,
-        )
-        manifest = SplitManifest(
-            context=ctx,
-            dataset_revision_id=rev_id,
-            configuration=SplitConfiguration(
-                strategy=SplitStrategy.RANDOM,
-                train_ratio=0.6,
-                validation_ratio=0.2,
-                test_ratio=0.2,
-                justification="REM-03 eval test",
-            ),
-            train=SplitPartition(role=SplitRole.TRAIN, record_ids=(rec_ids[0],)),
-            validation=SplitPartition(role=SplitRole.VALIDATION, record_ids=(rec_ids[1],)),
-            test=SplitPartition(role=SplitRole.TEST, record_ids=(rec_ids[2],)),
-        )
-        split_reg.register_split(factory_id=factory_id, manifest=manifest)
+            try:
+                with (
+                    patch(
+                        "taqamind.core.automl.training_registry.atomic_write_text",
+                        side_effect=OSError("Crash during exposed marker write"),
+                    ),
+                    pytest.raises(OSError, match="Crash during exposed marker write"),
+                    flow.provider.open_test(access=access),
+                ):
+                    pytest.fail("Interrupted exposure receipt must not open a stream.")
+            finally:
+                flow.provider.discard(access)
 
-        res1 = EvaluationReservation(
-            scope=scope,
-            execution_id=ctx.execution_id,
-            split_id=manifest.split_id,
-            selection_id=uuid4(),
-            test_record_ids=(rec_ids[2],),
+        history = flow.usage.get_history(
+            scope=flow.members.scope,
+            record_ids=flow.manifest.test.record_ids,
         )
-        eval_reg.reserve_test_access(factory_id=factory_id, reservation=res1)
-
-        # Simulate crash while writing exposed marker AFTER protected test usage was recorded.
-        with (
-            patch(
-                "taqamind.core.automl.training_registry.atomic_write_text",
-                side_effect=OSError("Crash during exposed marker write"),
-            ),
-            pytest.raises(OSError, match="Crash during exposed marker write"),
-        ):
-            eval_reg.mark_test_exposed(factory_id=factory_id, reservation_id=res1.reservation_id)
-
-        # Conservative exposure evidence MUST remain permanently recorded!
-        history = usage_reg.get_history(scope=scope, record_ids=(rec_ids[2],))
-        assert len(history) == 1
-        assert history[0].role == RecordUsageRole.PROTECTED_TEST
-
-        # Subsequent reservation attempt on the exposed test record is denied!
-        res2 = EvaluationReservation(
-            scope=scope,
-            execution_id=uuid4(),
-            split_id=manifest.split_id,
-            selection_id=uuid4(),
-            test_record_ids=(rec_ids[2],),
-        )
+        assert {entry.record_id for entry in history} == set(flow.manifest.test.record_ids)
+        assert {entry.role for entry in history} == {RecordUsageRole.PROTECTED_TEST}
         with pytest.raises(DataAccessDeniedError, match="already exposed"):
-            eval_reg.reserve_test_access(factory_id=factory_id, reservation=res2)
+            flow.evaluator.evaluate(selection=flow.selection, manifest=flow.manifest)
 
 
 # ---------------------------------------------------------------------------

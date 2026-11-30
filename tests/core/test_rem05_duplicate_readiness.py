@@ -727,6 +727,7 @@ def test_e2e_pipeline_with_equal_predictors_trains_and_evaluates(tmp_path: Path)
         LocalDevelopmentDataProvider,
         LocalEvaluationRegistry,
         LocalProtectedTestDataProvider,
+        LocalTrainingRegistry,
     )
     from taqamind.core.evaluation import ProtectedFinalEvaluator
     from taqamind.core.interfaces import (
@@ -739,6 +740,13 @@ def test_e2e_pipeline_with_equal_predictors_trains_and_evaluates(tmp_path: Path)
         RegressionMetric,
         TrainingAuthorization,
         TrainingConfiguration,
+    )
+    from taqamind.core.interfaces.training_registry import (
+        TrainingIntent,
+        TrainingMode,
+        TrainingReuseKey,
+        calculate_contract_fingerprint,
+        calculate_split_fingerprint,
     )
     from taqamind.core.registry import LocalModelArtifactStorage
 
@@ -819,6 +827,26 @@ def test_e2e_pipeline_with_equal_predictors_trains_and_evaluates(tmp_path: Path)
         justification="REM-05 E2E test",
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
+    training_registry = LocalTrainingRegistry(
+        tmp_path / "e2e" / "training",
+        model_storage=model_storage,
+        dataset_registry=ds_reg,
+        lineage_registry=lin_reg,
+        split_registry=split_reg,
+    )
+    intent = TrainingIntent(
+        context=ctx,
+        mode=TrainingMode.INITIAL,
+        requested_by="rem05",
+        reason="REM05 E2E",
+    )
+    training_registry.register_intent(
+        factory_id=ctx.factory_id,
+        intent=intent,
+        contract=contract,
+        policy=policy,
+        implementation_sha256=trainer.implementation_sha256,
+    )
     run_res = trainer.train(
         authorization=auth,
         contract=contract,
@@ -828,6 +856,25 @@ def test_e2e_pipeline_with_equal_predictors_trains_and_evaluates(tmp_path: Path)
     assert len(run_res.results) == 2
     assert all(r.status == CandidateStatus.SUCCEEDED for r in run_res.results)
 
+    scope = RecordScope(
+        factory_id=ctx.factory_id,
+        domain=ctx.domain,
+        process=ctx.process,
+        dataset_id=ctx.dataset_id,
+        identity_namespace="production_record",
+    )
+    membership = lin_reg.get_membership(
+        scope=scope, dataset_revision_id=manifest.dataset_revision_id
+    )
+    key = TrainingReuseKey.from_intent(
+        intent=intent,
+        dataset_content_sha256=art.reference.content_sha256,
+        contract_sha256=calculate_contract_fingerprint(contract),
+        split_sha256=calculate_split_fingerprint(manifest, membership),
+        training_configuration_sha256=trainer.configuration_fingerprint(train_cfg, policy),
+        implementation_sha256=trainer.implementation_sha256,
+    )
+    training_registry.register_result(factory_id=ctx.factory_id, key=key, result=run_res)
     selection = FrozenModelSelection(
         training_run=run_res,
         selected_candidate_id=run_res.results[1].candidate_id,
@@ -839,6 +886,8 @@ def test_e2e_pipeline_with_equal_predictors_trains_and_evaluates(tmp_path: Path)
         split_registry=split_reg,
         usage_registry=usage_reg,
         lineage_registry=lin_reg,
+        training_registry=training_registry,
+        dataset_registry=ds_reg,
     )
     test_provider = LocalProtectedTestDataProvider(
         partition_root=tmp_path / "e2e" / "test_partitions",

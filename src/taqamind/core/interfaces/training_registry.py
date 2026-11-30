@@ -86,6 +86,11 @@ class TrainingIntent(BaseModel):
         return self
 
 
+def canonical_record_fingerprint(record: BaseModel) -> str:
+    """Hash a typed record using canonical JSON serialization."""
+    return _hash_payload(record.model_dump(mode="json"))
+
+
 def calculate_contract_fingerprint(contract: DatasetContract) -> str:
     """Compute canonical SHA-256 fingerprint of a DatasetContract."""
     return _hash_payload(contract.model_dump(mode="json"))
@@ -586,3 +591,17 @@ class EvaluationRegistry(Protocol):
         factory_id: UUID,
         evaluation_id: UUID,
     ) -> FinalEvaluationResult: ...
+
+
+@runtime_checkable
+class AuthoritativeEvaluationReader(Protocol):
+    """WP08-facing verification/read interface for completed current evidence."""
+
+    def get_authoritative_evaluation(
+        self,
+        *,
+        factory_id: UUID,
+        evaluation_id: UUID,
+    ) -> FinalEvaluationResult:
+        """Require a verified completed evaluator operation bound to the factory."""
+        ...

@@ -56,6 +56,7 @@ from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 from taqamind.core.registry._json_store import safe_resolve
 from taqamind.core.splitting.partition_rules import (
     group_boundary_failure,
+    grouping_keys,
     temporal_boundary_failure,
 )
 
@@ -365,6 +366,19 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
             stream.close()
 
 
+class _ProjectionWriter(BytesIO):
+    def __init__(self, limit: int) -> None:
+        super().__init__()
+        self._limit = limit
+
+    def write(self, text: str | bytes) -> int:
+        data = text.encode("utf-8") if isinstance(text, str) else text
+        if self.tell() + len(data) > self._limit:
+            raise DataAccessDeniedError("Protected projection exceeds its byte limit.")
+        super().write(data)
+        return len(text)
+
+
 class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
     """Provides protected test partition only for registered reservations."""
 
@@ -381,8 +395,8 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         resource_policy: CsvResourcePolicy | None = None,
         identity_namespace: str = "production_record",
     ) -> None:
-        self._partition_root = Path(partition_root)
-        self._partition_root.mkdir(parents=True, exist_ok=True)
+        self._projections = {}
+
         self._storage = storage
         self._dataset_registry = dataset_registry
         self._lineage_registry = lineage_registry
@@ -392,9 +406,6 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         self._csv_reader = (csv_reader or SafeCsvReader()).bounded_by(self._resource_policy)
         self._identity_namespace = identity_namespace
 
-    def _partition_path(self, *, factory_id: UUID, partition_artifact_id: UUID) -> Path:
-        return safe_resolve(self._partition_root, f"{factory_id}/{partition_artifact_id}.csv")
-
     def prepare(
         self,
         *,
@@ -402,20 +413,19 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         selection: FrozenModelSelection,
         contract: DatasetContract,
     ) -> ProtectedTestDataAccess:
-        development = selection.training_run.development_split
-        context = development.context
-        factory_id = context.factory_id
-        manifest: SplitManifest = self._split_registry.get_split(
-            factory_id=factory_id,
-            split_id=development.split_id,
+        if reservation.scope.identity_namespace != self._identity_namespace:
+            raise DataAccessDeniedError("Protected reservation namespace mismatch.")
+        membership, dataset_artifact = self._evaluation_registry.authorize_materialization(
+            reservation,
+            selection,
+            contract,
         )
-        if set(manifest.test.record_ids) != set(reservation.test_record_ids):
-            raise DataAccessDeniedError("Reservation test records do not match split manifest.")
-
-        dataset_artifact = self._dataset_registry.get(
-            factory_id=factory_id,
-            dataset_revision_id=manifest.dataset_revision_id,
-        )
+        factory_id = reservation.scope.factory_id
+        if (
+            len(reservation.test_record_ids) > self._resource_policy.max_rows
+            or dataset_artifact.reference.size_bytes > self._resource_policy.max_bytes
+        ):
+            raise DataAccessDeniedError("Protected projection exceeds its CSV resource policy.")
         df = read_verified_csv(
             storage=self._storage,
             factory_id=factory_id,
@@ -424,10 +434,6 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
             policy=self._resource_policy,
         )
 
-        membership = self._lineage_registry.get_membership(
-            scope=reservation.scope,
-            dataset_revision_id=manifest.dataset_revision_id,
-        )
         if len(df) != membership.row_count or membership.has_repeated_record_ids:
             raise DataAccessDeniedError("Dataset rows do not match unique registered membership.")
         record_to_index = {item.record_id: item.row_position for item in membership.memberships}
@@ -436,29 +442,37 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         indices = [record_to_index[r] for r in reservation.test_record_ids]
         allowed = set(contract.predictor_names) | {contract.target.feature.name}
         selected_cols = tuple(col for col in df.columns if col in allowed)
-        sub_df = df.iloc[indices][list(selected_cols)].copy()
-        payload = sub_df.to_csv(index=False).encode("utf-8")
-        if len(payload) > self._resource_policy.max_bytes:
-            raise DataAccessDeniedError("Partition byte limit exceeded.")
-        sha256 = calculate_bytes_sha256(payload)
-
-        partition_artifact_id = uuid4()
-        path = self._partition_path(
-            factory_id=factory_id,
-            partition_artifact_id=partition_artifact_id,
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(payload)
-
+        source_rows = df.iloc[indices]
+        sub_df = source_rows.loc[:, list(selected_cols)]
+        if len(sub_df) * len(selected_cols) > self._resource_policy.max_cells:
+            raise DataAccessDeniedError("Protected projection exceeds its cell limit.")
+        with _ProjectionWriter(self._resource_policy.max_bytes) as stream:
+            sub_df.to_csv(stream, index=False)
+            payload = stream.getvalue()
+        groups = None
+        if contract.grouping_columns:
+            try:
+                groups = len(set(grouping_keys(source_rows, contract)))
+            except ValueError:
+                groups = None
+        start, end = None, None
+        if contract.time_column:
+            times = pd.to_datetime(
+                source_rows[contract.time_column], format="mixed", utc=True, errors="coerce"
+            )
+            if times.notna().all() and len(times) > 1:
+                start = times.min().normalize().to_pydatetime()
+                end = times.max().normalize().to_pydatetime()
+        digest = calculate_bytes_sha256(payload)
         test_ref = PartitionDataReference(
-            partition_artifact_id=partition_artifact_id,
+            partition_artifact_id=uuid4(),
             factory_id=factory_id,
-            dataset_revision_id=manifest.dataset_revision_id,
-            split_id=manifest.split_id,
+            dataset_revision_id=dataset_artifact.metadata.revision_id,
+            split_id=reservation.split_id,
             role=SplitRole.TEST,
             record_ids=reservation.test_record_ids,
             columns=selected_cols,
-            content_sha256=sha256,
+            content_sha256=digest,
             size_bytes=len(payload),
         )
         access = ProtectedTestDataAccess(
@@ -467,10 +481,16 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
             test=test_ref,
         )
         access.validate_contract(contract)
+        self._evaluation_registry.bind_projection(reservation, test_ref)
+        self._projections[reservation.reservation_id] = (access, payload, (groups, start, end))
         return access
 
     @contextmanager
     def open_test(self, *, access: ProtectedTestDataAccess) -> Iterator[BinaryIO]:
+        self._evaluation_registry.authorize_open(access)
+        stored, payload, _ = self._projections[access.reservation.reservation_id]
+        if stored != access or calculate_bytes_sha256(payload) != access.test.content_sha256:
+            raise DataAccessDeniedError("Protected projection integrity mismatch.")
         factory_id = access.test.factory_id
         run = access.selection.training_run
         manifest = self._split_registry.get_split(
@@ -516,16 +536,21 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         self._evaluation_registry.mark_test_exposed(
             factory_id=factory_id,
             reservation_id=access.reservation.reservation_id,
+            projection=access.test,
         )
-        path = self._partition_path(
-            factory_id=factory_id,
-            partition_artifact_id=access.test.partition_artifact_id,
-        )
-        stream = _read_partition_bytes(path, access.test, self._resource_policy)
-        try:
+        with BytesIO(payload) as stream:
             yield stream
-        finally:
-            stream.close()
+
+    def coverage_metadata(self, access):
+        stored, _, coverage = self._projections[access.reservation.reservation_id]
+        if stored != access:
+            raise DataAccessDeniedError("Protected projection ownership mismatch.")
+        return coverage
+
+    def discard(self, access):
+        stored = self._projections.get(access.reservation.reservation_id)
+        if stored is not None and stored[0] == access:
+            del self._projections[access.reservation.reservation_id]
 
 
 def read_partition_dataframe(

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.linear_model import LogisticRegression
 
-from taqamind.core.automl._metrics import compute_regression_metrics
+from taqamind.core.automl._metrics import METRIC_PROTOCOL, compute_regression_metrics
 from taqamind.core.automl.candidate_preprocessing import (
     PREPROCESSING_VERSION,
     CandidatePreprocessor,
@@ -68,6 +68,7 @@ from taqamind.core.interfaces.training import (
 from taqamind.core.interfaces.training_registry import (
     calculate_contract_fingerprint,
     calculate_current_configuration_fingerprint,
+    canonical_record_fingerprint,
 )
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 
@@ -720,6 +721,8 @@ class ControlledAutoMLTrainer(ModelTrainer):
                     dataset_revision_id=development_split.dataset_revision_id,
                     leakage_validation_id=authorization.leakage_validation_id,
                     contract_sha256=contract_hash,
+                    acceptance_policy_sha256=canonical_record_fingerprint(policy),
+                    metric_protocol=METRIC_PROTOCOL,
                     policy_minimum_improvement_pct=policy.minimum_improvement_pct,
                     policy_maximum_test_mae=policy.maximum_test_mae,
                     training_configuration_sha256=config_hash,

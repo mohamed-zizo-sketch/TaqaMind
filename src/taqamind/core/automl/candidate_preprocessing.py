@@ -64,7 +64,13 @@ def candidate_implementation_fingerprint(override: str | None = None) -> str:
     )
 
 
-def current_execution_fingerprint(override: str | None = None, *, xgboost: bool) -> str:
+def current_execution_fingerprint(
+    override: str | None = None,
+    *,
+    xgboost: bool,
+    stable_metrics: bool = True,
+    metric_protocol: str | None = None,
+) -> str:
     """Extend WP05 identity with supervised execution semantics and direct runtime dependencies."""
     from importlib.metadata import PackageNotFoundError, version
 
@@ -76,13 +82,16 @@ def current_execution_fingerprint(override: str | None = None, *, xgboost: bool)
             versions[dependency] = version(dependency)
         except PackageNotFoundError:
             versions[dependency] = "not_installed"
-    return calculate_core_implementation_fingerprint(
-        extra={
-            "wp05": candidate_implementation_fingerprint(override),
-            "execution_policy": policy_identity(xgboost=xgboost),
-            "monitoring_dependencies": versions,
-        }
-    )
+    identity = {
+        "wp05": candidate_implementation_fingerprint(override),
+        "execution_policy": policy_identity(xgboost=xgboost),
+        "monitoring_dependencies": versions,
+    }
+    if stable_metrics:
+        from taqamind.core.automl._metrics import METRIC_PROTOCOL
+
+        identity["regression_metrics"] = metric_protocol or METRIC_PROTOCOL
+    return calculate_core_implementation_fingerprint(extra=identity)
 
 
 def predictor_schema(contract: DatasetContract) -> tuple[FeatureContract, ...]:

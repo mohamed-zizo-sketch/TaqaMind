@@ -12,6 +12,7 @@ from sklearn.linear_model import ElasticNet, Ridge
 from taqamind.core.automl.candidate_preprocessing import (
     READABLE_PREPROCESSING_VERSIONS,
     CandidatePreprocessor,
+    _ValidatedPredictors,
     predictor_schema,
     preprocessing_identity,
 )
@@ -42,14 +43,13 @@ _NEW_FIELDS = frozenset(
 )
 
 
-def bundle_prediction(
+def validate_candidate_bundle(
     bundle: dict[str, Any],
-    frame: pd.DataFrame,
     *,
     contract: DatasetContract,
     family: ModelFamily,
-) -> np.ndarray:
-    """Use the candidate's saved fitted state; never fit or reinterpret a legacy state."""
+) -> tuple[CandidatePreprocessor, Any] | None:
+    """Validate trusted decoded fitted state without scoring protected data."""
     if not isinstance(bundle, dict) or not {"preprocessor", "estimator"} <= bundle.keys():
         raise DataAccessDeniedError("Model bundle is missing fitted components.")
     preprocessor = bundle["preprocessor"]
@@ -61,7 +61,7 @@ def bundle_prediction(
     )
     if not is_new:
         # Verified legacy domain/custom bundles predate the versioned Core schema.
-        return np.asarray(estimator.predict(preprocessor.transform(frame)), dtype=float)
+        return None
     if (
         type(bundle.get("bundle_version")) is not int
         or bundle["bundle_version"] != 1
@@ -123,7 +123,18 @@ def bundle_prediction(
     if family == ModelFamily.HURDLE_REGRESSION:
         estimator.validate_fitted_state(preprocessor.numerical_columns, width)
 
-    matrix = preprocessor.transform(frame)
+    return preprocessor, estimator
+
+
+def predict_validated_bundle(fitted, frame: pd.DataFrame | _ValidatedPredictors) -> np.ndarray:
+    """Transform against one previously verified fitted state."""
+    preprocessor, estimator = fitted
+    width = len(preprocessor.feature_names_out_)
+    matrix = (
+        preprocessor._transform_validated(frame)
+        if isinstance(frame, _ValidatedPredictors)
+        else preprocessor.transform(frame)
+    )
     is_csr = isspmatrix_csr(matrix)
     if (
         matrix.shape != (len(frame), width)
@@ -136,3 +147,19 @@ def bundle_prediction(
     if prediction.shape != (len(frame),) or not np.isfinite(prediction).all():
         raise DataAccessDeniedError("Versioned model predictions must be finite and row-aligned.")
     return prediction
+
+
+def bundle_prediction(
+    bundle: dict[str, Any],
+    frame: pd.DataFrame,
+    *,
+    contract: DatasetContract,
+    family: ModelFamily,
+) -> np.ndarray:
+    """Use the candidate's saved fitted state with the original compatibility path."""
+    fitted = validate_candidate_bundle(bundle, contract=contract, family=family)
+    if fitted is None:
+        return np.asarray(
+            bundle["estimator"].predict(bundle["preprocessor"].transform(frame)), dtype=float
+        )
+    return predict_validated_bundle(fitted, frame)
