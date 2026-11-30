@@ -45,8 +45,8 @@ from taqamind.core.interfaces.storage import DatasetArtifactStorage
 from taqamind.core.interfaces.training_registry import (
     EvaluationRegistry,
     EvaluationReservation,
+    GuardedRecordUsageRegistry,
     RecordUsage,
-    RecordUsageRegistry,
     RecordUsageRole,
     SplitRegistry,
 )
@@ -85,7 +85,7 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
         dataset_registry: DatasetRegistry,
         lineage_registry: RecordLineageRegistry,
         split_registry: SplitRegistry,
-        usage_registry: RecordUsageRegistry,
+        usage_registry: GuardedRecordUsageRegistry,
         csv_reader: SafeCsvReader | None = None,
         resource_policy: CsvResourcePolicy | None = None,
         identity_namespace: str = "production_record",
@@ -135,10 +135,8 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
             scope=self._scope_for(context),
             dataset_revision_id=dataset_revision_id,
         )
-        if len(df) != len(membership.memberships):
-            raise DataAccessDeniedError(
-                "Dataset row count does not match registered membership manifest."
-            )
+        if len(df) != membership.row_count or membership.has_repeated_record_ids:
+            raise DataAccessDeniedError("Dataset rows do not match unique registered membership.")
         return df, membership
 
     def _materialize_partition(
@@ -152,7 +150,7 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
         factory_id: UUID,
         contract: DatasetContract,
     ) -> PartitionDataReference:
-        record_to_index = {item.record_id: idx for idx, item in enumerate(membership.memberships)}
+        record_to_index = {item.record_id: item.row_position for item in membership.memberships}
         indices: list[int] = []
         for rec_id in partition.record_ids:
             if rec_id not in record_to_index:
@@ -236,10 +234,17 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
     def _record_and_open(
         self,
         *,
-        context: PipelineContext,
+        authorization: TrainingAuthorization,
         partition: PartitionDataReference,
         role: RecordUsageRole,
     ) -> BytesIO:
+        context = authorization.development_split.context
+        self._split_registry.verify_training_authorization(
+            factory_id=context.factory_id, authorization=authorization
+        )
+        manifest = self._split_registry.get_split(
+            factory_id=context.factory_id, split_id=authorization.development_split.split_id
+        )
         membership = self._lineage_registry.get_membership(
             scope=self._scope_for(context),
             dataset_revision_id=partition.dataset_revision_id,
@@ -257,7 +262,9 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
             )
             for rec_id in partition.record_ids
         )
-        self._usage_registry.record_usage(scope=scope, usages=usages)
+        self._usage_registry.record_usage_if_test_unexposed(
+            scope=scope, manifest=manifest, usages=usages
+        )
 
         path = self._partition_path(
             factory_id=partition.factory_id,
@@ -268,7 +275,7 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
     @contextmanager
     def open_train(self, *, access: DevelopmentDataAccess) -> Iterator[BinaryIO]:
         stream = self._record_and_open(
-            context=access.authorization.development_split.context,
+            authorization=access.authorization,
             partition=access.train,
             role=RecordUsageRole.TRAIN,
         )
@@ -280,7 +287,7 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
     @contextmanager
     def open_validation(self, *, access: DevelopmentDataAccess) -> Iterator[BinaryIO]:
         stream = self._record_and_open(
-            context=access.authorization.development_split.context,
+            authorization=access.authorization,
             partition=access.validation,
             role=RecordUsageRole.VALIDATION,
         )
@@ -353,7 +360,11 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
             scope=reservation.scope,
             dataset_revision_id=manifest.dataset_revision_id,
         )
-        record_to_index = {item.record_id: idx for idx, item in enumerate(membership.memberships)}
+        if len(df) != membership.row_count or membership.has_repeated_record_ids:
+            raise DataAccessDeniedError("Dataset rows do not match unique registered membership.")
+        record_to_index = {item.record_id: item.row_position for item in membership.memberships}
+        if any(record_id not in record_to_index for record_id in reservation.test_record_ids):
+            raise DataAccessDeniedError("Reservation includes a record missing from membership.")
         indices = [record_to_index[r] for r in reservation.test_record_ids]
         allowed = set(contract.predictor_names) | {contract.target.feature.name}
         selected_cols = tuple(col for col in df.columns if col in allowed)

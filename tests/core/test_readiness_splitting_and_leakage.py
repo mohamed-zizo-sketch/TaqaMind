@@ -46,11 +46,13 @@ from taqamind.core.interfaces import (
     SplitConfiguration,
     SplitStrategy,
 )
+from taqamind.core.interfaces.dataset_registry import RegistryConflictError
 from taqamind.core.lineage import LocalRecordLineageRegistry, RecordMembershipBuilder
 from taqamind.core.mapping import DeterministicColumnMapper
 from taqamind.core.preprocessing import ContractDataCleaner
 from taqamind.core.readiness import CoreTrainingReadinessChecker
 from taqamind.core.registry import LocalDatasetArtifactStorage, LocalDatasetRegistry
+from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
 from taqamind.core.splitting import (
     CoreDatasetSplitter,
     CoreLeakageValidator,
@@ -235,15 +237,19 @@ def _prepare_engineered(
     assert mapped is not None
     ds_reg.register(factory_id=factory_id, artifact=mapped)
 
-    cleaned = ContractDataCleaner(storage).clean(
-        context=ctx, artifact=mapped, contract=contract
-    ).output_artifact
+    cleaned = (
+        ContractDataCleaner(storage)
+        .clean(context=ctx, artifact=mapped, contract=contract)
+        .output_artifact
+    )
     assert cleaned is not None
     ds_reg.register(factory_id=factory_id, artifact=cleaned)
 
-    engineered = DeterministicFeatureEngineer(storage).engineer(
-        context=ctx, artifact=cleaned, contract=contract
-    ).output_artifact
+    engineered = (
+        DeterministicFeatureEngineer(storage)
+        .engineer(context=ctx, artifact=cleaned, contract=contract)
+        .output_artifact
+    )
     assert engineered is not None
     ds_reg.register(factory_id=factory_id, artifact=engineered)
 
@@ -261,9 +267,7 @@ def _prepare_engineered(
 
 
 def test_p16_readiness_blocks_unconfirmed_target(tmp_path: Path) -> None:
-    storage, _, lin_reg, contract, ctx, engineered = _prepare_engineered(
-        tmp_path, confirmed=False
-    )
+    storage, _, lin_reg, contract, ctx, engineered = _prepare_engineered(tmp_path, confirmed=False)
     checker = CoreTrainingReadinessChecker(storage, lin_reg)
     readiness = checker.assess(context=ctx, artifact=engineered, contract=contract)
     with pytest.raises(ValueError, match="not eligible"):
@@ -299,11 +303,51 @@ def test_p16_group_temporal_split_leakage_and_historical_test_exposure(tmp_path:
     validator = CoreLeakageValidator(storage, lin_reg, usage_reg)
     leakage = validator.validate(readiness=readiness, manifest=manifest)
     leakage.require_training_eligibility()
+    different_config = manifest.configuration.model_copy(
+        update={"random_seed": manifest.configuration.random_seed + 1}
+    )
+    different_manifest = manifest.model_copy(update={"configuration": different_config})
+    mismatched_validation = leakage.model_copy(update={"manifest": different_manifest})
+    with pytest.raises(RegistryConflictError, match="differs from the registered split"):
+        split_reg.register_leakage_validation(
+            factory_id=ctx.factory_id, validation=mismatched_validation
+        )
     split_reg.register_leakage_validation(factory_id=ctx.factory_id, validation=leakage)
     auth = split_reg.issue_training_authorization(
         factory_id=ctx.factory_id, validation_id=leakage.validation_id
     )
     split_reg.verify_training_authorization(factory_id=ctx.factory_id, authorization=auth)
+    changed_partition = auth.development_split.train.model_copy(
+        update={"record_ids": auth.development_split.train.record_ids[:-1]}
+    )
+    changed_authorization = auth.model_copy(
+        update={
+            "development_split": auth.development_split.model_copy(
+                update={"train": changed_partition}
+            )
+        }
+    )
+    with pytest.raises(RegistryConflictError, match="Authorization split mismatch"):
+        split_reg.verify_training_authorization(
+            factory_id=ctx.factory_id, authorization=changed_authorization
+        )
+
+    # An older registry may already contain a validation for different split contents.
+    validation_path = split_reg._validation_path(ctx.factory_id, leakage.validation_id)
+    atomic_write_text(validation_path, dump_json_model(mismatched_validation))
+    try:
+        with pytest.raises(RegistryConflictError, match="differs from the registered split"):
+            split_reg.issue_training_authorization(
+                factory_id=ctx.factory_id, validation_id=leakage.validation_id
+            )
+        with pytest.raises(RegistryConflictError, match="differs from the registered split"):
+            split_reg.verify_training_authorization(factory_id=ctx.factory_id, authorization=auth)
+        with pytest.raises(RegistryConflictError, match="differs from the registered split"):
+            split_reg.find_leakage_validation_for_split(
+                factory_id=ctx.factory_id, split_id=manifest.split_id
+            )
+    finally:
+        atomic_write_text(validation_path, dump_json_model(leakage))
 
     # Mark one test record as historically exposed -> subsequent validation must BLOCK it.
     scope = RecordScope(

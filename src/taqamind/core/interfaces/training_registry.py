@@ -450,6 +450,14 @@ class RecordUsageRegistry(Protocol):
     ) -> tuple[RecordUsage, ...]: ...
 
 
+class GuardedRecordUsageRegistry(RecordUsageRegistry, Protocol):
+    """Atomically check protected test history and persist a usage batch."""
+
+    def record_usage_if_test_unexposed(
+        self, *, scope: RecordScope, manifest: SplitManifest, usages: tuple[RecordUsage, ...]
+    ) -> None: ...
+
+
 @runtime_checkable
 class TrainingRegistry(Protocol):
     """Track training executions and equivalent completed results."""

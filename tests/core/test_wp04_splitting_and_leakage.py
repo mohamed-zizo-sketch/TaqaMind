@@ -405,3 +405,61 @@ class TestWP04SplittingAndLeakageHardening:
         result = validator.validate(readiness=readiness, manifest=manifest)
         assert not result.report.has_blocking_issues
         result.require_training_eligibility()
+
+    @pytest.mark.parametrize("separate_blocks", [True, False])
+    def test_group_temporal_keeps_overlapping_and_touching_intervals_together(
+        self, tmp_path: Path, separate_blocks: bool
+    ) -> None:
+        # A overlaps B, which touches C. All three groups share one temporal block.
+        groups_and_days = [("A", 1), ("B", 2), ("A", 4), ("B", 5), ("C", 5), ("C", 6)]
+        groups_and_days.extend([("D", 7), ("E", 9 if separate_blocks else 7)])
+        rows = [
+            {
+                "record_key": f"R{i:02d}",
+                "lot_id": group,
+                "run_ts": f"2026-01-{day:02d}T00:00:00+00:00",
+                "qty": 10.0 + i,
+                "waste": 1.0 + i,
+            }
+            for i, (group, day) in enumerate(sorted(groups_and_days * 2, key=lambda row: row[1]))
+        ]
+        storage, lineage, usage, _, readiness = _store_engineered_and_readiness(
+            tmp_path, pd.DataFrame(rows), _build_contract()
+        )
+        splitter = CoreDatasetSplitter(storage, lineage)
+        configuration = SplitConfiguration(
+            strategy=SplitStrategy.GROUP_TEMPORAL,
+            train_ratio=0.6,
+            validation_ratio=0.2,
+            test_ratio=0.2,
+            justification="Overlapping industrial lot intervals",
+        )
+        if not separate_blocks:
+            with pytest.raises(ValueError, match="at least 3 non-overlapping time blocks"):
+                splitter.split(readiness=readiness, configuration=configuration)
+            return
+
+        manifest = splitter.split(readiness=readiness, configuration=configuration)
+        original_get_membership = lineage.get_membership
+
+        def reversed_membership(**kwargs):
+            membership = original_get_membership(**kwargs)
+            return membership.model_copy(
+                update={"memberships": tuple(reversed(membership.memberships))}
+            )
+
+        with patch.object(lineage, "get_membership", side_effect=reversed_membership):
+            reordered = splitter.split(readiness=readiness, configuration=configuration)
+        assert (reordered.train, reordered.validation, reordered.test) == (
+            manifest.train,
+            manifest.validation,
+            manifest.test,
+        )
+        assert tuple(
+            len(partition.record_ids)
+            for partition in (manifest.train, manifest.validation, manifest.test)
+        ) == (12, 2, 2)
+        result = CoreLeakageValidator(storage, lineage, usage).validate(
+            readiness=readiness, manifest=manifest
+        )
+        result.require_training_eligibility()

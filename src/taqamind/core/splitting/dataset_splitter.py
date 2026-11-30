@@ -81,7 +81,10 @@ class CoreDatasetSplitter(DatasetSplitter):
             policy=self._resource_policy,
         )
 
-        row_record_ids = [item.record_id for item in membership.memberships]
+        if len(df) != membership.row_count:
+            raise ValueError("Dataset row count does not match registered membership manifest.")
+        ordered_memberships = sorted(membership.memberships, key=lambda item: item.row_position)
+        row_record_ids = [item.record_id for item in ordered_memberships]
 
         if configuration.strategy in {SplitStrategy.TEMPORAL, SplitStrategy.GROUP_TEMPORAL}:
             if contract.time_column is None:
@@ -230,8 +233,22 @@ class CoreDatasetSplitter(DatasetSplitter):
                 min_ts, max_ts, ids = groups[key]
                 ids.append(rid)
                 groups[key] = (min(min_ts, ts), max(max_ts, ts), ids)
-        ordered = sorted(groups.items(), key=lambda item: (item[1][0], item[1][1], item[0]))
-        ordered_blocks = [item[1][2] for item in ordered]
+        ordered_groups = sorted(groups.values(), key=lambda group: (group[0], group[1]))
+        ordered_blocks: list[list[UUID]] = []
+        block_end: pd.Timestamp | None = None
+        for start, end, ids in ordered_groups:
+            if block_end is None or start > block_end:
+                ordered_blocks.append(ids)
+                block_end = end
+            else:
+                # A partition boundary must fall strictly between group time intervals.
+                ordered_blocks[-1].extend(ids)
+                block_end = max(block_end, end)
+
+        if len(ordered_blocks) < 3:
+            raise ValueError(
+                "Group-temporal split requires at least 3 non-overlapping time blocks."
+            )
         return self._allocate_blocks(ordered_blocks, len(record_ids), configuration)
 
     def _split_random(

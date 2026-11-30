@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from taqamind.core.interfaces.data_access import DataAccessDeniedError
 from taqamind.core.interfaces.dataset_registry import (
     RegistryConflictError,
     RegistryConsistencyError,
@@ -21,10 +22,12 @@ from taqamind.core.interfaces.leakage import (
 )
 from taqamind.core.interfaces.lineage import RecordScope
 from taqamind.core.interfaces.splitting import SplitManifest
+from taqamind.core.interfaces.training import DevelopmentSplit
 from taqamind.core.interfaces.training_registry import (
+    GuardedRecordUsageRegistry,
     RecordUsage,
-    RecordUsageRegistry,
     SplitRegistry,
+    find_previously_exposed_test_records,
 )
 from taqamind.core.registry._concurrency import locked_path
 from taqamind.core.registry._json_store import (
@@ -104,7 +107,7 @@ class LocalSplitRegistry(SplitRegistry):
         if validation.manifest.context.factory_id != factory_id:
             raise RegistryScopeError("Leakage validation factory mismatch.")
         with locked_path(self._factory_lock(factory_id)):
-            self._get_split_unlocked(factory_id=factory_id, split_id=validation.manifest.split_id)
+            self._require_registered_manifest_unlocked(factory_id, validation.manifest)
             path = self._validation_path(factory_id, validation.validation_id)
             if path.is_file():
                 existing = load_json_model(path, LeakageValidationResult)
@@ -113,21 +116,38 @@ class LocalSplitRegistry(SplitRegistry):
                 raise RegistryConflictError("Conflicting leakage validation record.")
             atomic_write_text(path, dump_json_model(validation))
 
+    def _require_registered_manifest_unlocked(
+        self, factory_id: UUID, manifest: SplitManifest
+    ) -> None:
+        registered = self._get_split_unlocked(factory_id=factory_id, split_id=manifest.split_id)
+        if registered != manifest:
+            raise RegistryConflictError(
+                "Leakage validation manifest differs from the registered split."
+            )
+
+    def _get_leakage_validation_unlocked(
+        self, *, factory_id: UUID, validation_id: UUID
+    ) -> LeakageValidationResult:
+        path = self._validation_path(factory_id, validation_id)
+        if not path.is_file():
+            raise RegistryNotFoundError(f"Leakage validation '{validation_id}' not found.")
+        validation = load_json_model(path, LeakageValidationResult)
+        if validation.manifest.context.factory_id != factory_id:
+            raise RegistryScopeError("Stored leakage validation factory mismatch.")
+        if validation.validation_id != validation_id:
+            raise RegistryConsistencyError(
+                f"Stored leakage validation '{path.name}' validation_id mismatch."
+            )
+        self._require_registered_manifest_unlocked(factory_id, validation.manifest)
+        return validation
+
     def get_leakage_validation(
         self, *, factory_id: UUID, validation_id: UUID
     ) -> LeakageValidationResult:
         with locked_path(self._factory_lock(factory_id)):
-            path = self._validation_path(factory_id, validation_id)
-            if not path.is_file():
-                raise RegistryNotFoundError(f"Leakage validation '{validation_id}' not found.")
-            validation = load_json_model(path, LeakageValidationResult)
-            if validation.manifest.context.factory_id != factory_id:
-                raise RegistryScopeError("Stored leakage validation factory mismatch.")
-            if validation.validation_id != validation_id:
-                raise RegistryConsistencyError(
-                    f"Stored leakage validation '{path.name}' validation_id mismatch."
-                )
-            return validation
+            return self._get_leakage_validation_unlocked(
+                factory_id=factory_id, validation_id=validation_id
+            )
 
     def find_leakage_validation_for_split(
         self, *, factory_id: UUID, split_id: UUID
@@ -157,6 +177,11 @@ class LocalSplitRegistry(SplitRegistry):
                         f"Stored leakage validation '{path.name}' factory scope mismatch."
                     )
                 if validation.manifest.split_id == split_id:
+                    if path.name != f"{validation.validation_id}.json":
+                        raise RegistryConsistencyError(
+                            f"Stored leakage validation '{path.name}' validation_id mismatch."
+                        )
+                    self._require_registered_manifest_unlocked(factory_id, validation.manifest)
                     matches.append(validation)
             if not matches:
                 return None
@@ -176,12 +201,7 @@ class LocalSplitRegistry(SplitRegistry):
     def issue_training_authorization(
         self, *, factory_id: UUID, validation_id: UUID
     ) -> TrainingAuthorization:
-        path = self._validation_path(factory_id, validation_id)
-        if not path.is_file():
-            raise RegistryNotFoundError(f"Leakage validation '{validation_id}' not found.")
-        validation = load_json_model(path, LeakageValidationResult)
-        if validation.manifest.context.factory_id != factory_id:
-            raise RegistryScopeError("Validation factory mismatch.")
+        validation = self.get_leakage_validation(factory_id=factory_id, validation_id=validation_id)
         return TrainingAuthorization.from_validation(validation)
 
     def verify_training_authorization(
@@ -189,16 +209,15 @@ class LocalSplitRegistry(SplitRegistry):
     ) -> None:
         if authorization.development_split.context.factory_id != factory_id:
             raise RegistryScopeError("Authorization factory mismatch.")
-        path = self._validation_path(factory_id, authorization.leakage_validation_id)
-        if not path.is_file():
-            raise RegistryNotFoundError("Authorization references unregistered leakage validation.")
-        validation = load_json_model(path, LeakageValidationResult)
+        validation = self.get_leakage_validation(
+            factory_id=factory_id, validation_id=authorization.leakage_validation_id
+        )
         validation.require_training_eligibility()
-        if validation.manifest.split_id != authorization.development_split.split_id:
+        if authorization.development_split != DevelopmentSplit.from_manifest(validation.manifest):
             raise RegistryConflictError("Authorization split mismatch.")
 
 
-class LocalRecordUsageRegistry(RecordUsageRegistry):
+class LocalRecordUsageRegistry(GuardedRecordUsageRegistry):
     """Append-only local JSON persistence for historical ML record exposures."""
 
     def __init__(self, registry_dir: str | Path) -> None:
@@ -323,110 +342,128 @@ class LocalRecordUsageRegistry(RecordUsageRegistry):
     def record_usage(self, *, scope: RecordScope, usages: tuple[RecordUsage, ...]) -> None:
         if not usages:
             return
-        scope_dir = self._scope_dir(scope)
         with locked_path(self._scope_lock(scope)):
             self._reconcile_pending_locked(scope=scope)
+            self._record_usage_locked(scope=scope, usages=usages)
 
-            pending: list[tuple[Path, RecordUsage]] = []
-            seen_in_batch: dict[UUID, RecordUsage] = {}
-            for usage in usages:
-                if usage.scope != scope:
-                    raise RegistryScopeError("RecordUsage scope mismatch.")
-
-                prior_in_batch = seen_in_batch.get(usage.usage_id)
-                if prior_in_batch is not None:
-                    if prior_in_batch != usage:
-                        raise RegistryConflictError(
-                            "Conflicting RecordUsage entries with duplicate usage_id inside batch."
-                        )
-                    continue
-                seen_in_batch[usage.usage_id] = usage
-
-                path = safe_resolve(scope_dir, f"{usage.usage_id}.json")
-                if path.is_file():
-                    existing = self._validate_persisted_usage_unlocked(path=path, scope=scope)
-                    if existing != usage:
-                        raise RegistryConflictError(
-                            "Conflicting RecordUsage for existing usage_id."
-                        )
-                    continue
-                pending.append((path, usage))
-
-            if not pending:
-                return
-
-            op_id = uuid4()
-            descriptor = _PendingUsageBatchDescriptor(
-                operation_id=op_id,
-                scope=scope,
-                records=tuple(seen_in_batch.values()),
+    def record_usage_if_test_unexposed(
+        self, *, scope: RecordScope, manifest: SplitManifest, usages: tuple[RecordUsage, ...]
+    ) -> None:
+        with locked_path(self._scope_lock(scope)):
+            self._reconcile_pending_locked(scope=scope)
+            history = self._get_history_locked(scope=scope, record_ids=manifest.test.record_ids)
+            exposed = find_previously_exposed_test_records(
+                manifest=manifest, scope=scope, history=history
             )
-            desc_path = self._pending_descriptor_path(scope, op_id)
-            write_marker_text(desc_path, dump_json_model(descriptor))
+            if exposed:
+                raise DataAccessDeniedError(
+                    "Protected test records already exposed in prior ML history."
+                )
+            self._record_usage_locked(scope=scope, usages=usages)
 
-            created_paths: list[Path] = []
-            attempted_path: Path | None = None
-            try:
-                for path, usage in pending:
-                    attempted_path = path
-                    atomic_write_text(path, dump_json_model(usage))
-                    created_paths.append(path)
-                    attempted_path = None
-                for usage_id, expected_usage in seen_in_batch.items():
-                    verify_path = safe_resolve(scope_dir, f"{usage_id}.json")
-                    if not verify_path.is_file():
-                        raise RegistryConsistencyError(
-                            f"Usage publication verification failed: missing '{verify_path.name}'."
-                        )
-                    verified = self._validate_persisted_usage_unlocked(
-                        path=verify_path, scope=scope
+    def _record_usage_locked(self, *, scope: RecordScope, usages: tuple[RecordUsage, ...]) -> None:
+        scope_dir = self._scope_dir(scope)
+        pending: list[tuple[Path, RecordUsage]] = []
+        seen_in_batch: dict[UUID, RecordUsage] = {}
+        for usage in usages:
+            if usage.scope != scope:
+                raise RegistryScopeError("RecordUsage scope mismatch.")
+
+            prior_in_batch = seen_in_batch.get(usage.usage_id)
+            if prior_in_batch is not None:
+                if prior_in_batch != usage:
+                    raise RegistryConflictError(
+                        "Conflicting RecordUsage entries with duplicate usage_id inside batch."
                     )
-                    if verified != expected_usage:
-                        raise RegistryConsistencyError(
-                            f"Usage publication verification mismatch for '{verify_path.name}'."
-                        )
-            except BaseException:
-                # A failed directory flush can leave the replacement visible.
-                if attempted_path is not None and attempted_path.exists():
-                    raise
-                rollback_failed = False
-                for created in reversed(created_paths):
-                    try:
-                        created.unlink(missing_ok=True)
-                    except OSError:
-                        rollback_failed = True
-                if not rollback_failed:
-                    try:
-                        desc_path.unlink(missing_ok=True)
-                        fsync_directory(scope_dir)
-                    except OSError:
-                        pass
-                raise
+                continue
+            seen_in_batch[usage.usage_id] = usage
 
-            desc_path.unlink(missing_ok=True)
-            fsync_directory(scope_dir)
+            path = safe_resolve(scope_dir, f"{usage.usage_id}.json")
+            if path.is_file():
+                existing = self._validate_persisted_usage_unlocked(path=path, scope=scope)
+                if existing != usage:
+                    raise RegistryConflictError("Conflicting RecordUsage for existing usage_id.")
+                continue
+            pending.append((path, usage))
+
+        if not pending:
+            return
+
+        op_id = uuid4()
+        descriptor = _PendingUsageBatchDescriptor(
+            operation_id=op_id,
+            scope=scope,
+            records=tuple(seen_in_batch.values()),
+        )
+        desc_path = self._pending_descriptor_path(scope, op_id)
+        write_marker_text(desc_path, dump_json_model(descriptor))
+
+        created_paths: list[Path] = []
+        attempted_path: Path | None = None
+        try:
+            for path, usage in pending:
+                attempted_path = path
+                atomic_write_text(path, dump_json_model(usage))
+                created_paths.append(path)
+                attempted_path = None
+            for usage_id, expected_usage in seen_in_batch.items():
+                verify_path = safe_resolve(scope_dir, f"{usage_id}.json")
+                if not verify_path.is_file():
+                    raise RegistryConsistencyError(
+                        f"Usage publication verification failed: missing '{verify_path.name}'."
+                    )
+                verified = self._validate_persisted_usage_unlocked(path=verify_path, scope=scope)
+                if verified != expected_usage:
+                    raise RegistryConsistencyError(
+                        f"Usage publication verification mismatch for '{verify_path.name}'."
+                    )
+        except BaseException:
+            # A failed directory flush can leave the replacement visible.
+            if attempted_path is not None and attempted_path.exists():
+                raise
+            rollback_failed = False
+            for created in reversed(created_paths):
+                try:
+                    created.unlink(missing_ok=True)
+                except OSError:
+                    rollback_failed = True
+            if not rollback_failed:
+                try:
+                    desc_path.unlink(missing_ok=True)
+                    fsync_directory(scope_dir)
+                except OSError:
+                    pass
+            raise
+
+        desc_path.unlink(missing_ok=True)
+        fsync_directory(scope_dir)
 
     def get_history(
         self, *, scope: RecordScope, record_ids: tuple[UUID, ...]
     ) -> tuple[RecordUsage, ...]:
-        scope_dir = self._scope_dir(scope)
-        wanted = set(record_ids)
         with locked_path(self._scope_lock(scope)):
-            if not scope_dir.is_dir():
-                return ()
             self._reconcile_pending_locked(scope=scope)
-            paths = sorted(
-                path
-                for path in scope_dir.iterdir()
-                if path.is_file()
-                and path.suffix == ".json"
-                and not path.name.startswith(".tmp-")
-                and not path.name.startswith(".pending_")
-            )
-            matched: list[RecordUsage] = []
-            for path in paths:
-                usage = self._validate_persisted_usage_unlocked(path=path, scope=scope)
-                if usage.record_id in wanted:
-                    matched.append(usage)
-            matched.sort(key=lambda u: (u.exposed_at, str(u.usage_id)))
-            return tuple(matched)
+            return self._get_history_locked(scope=scope, record_ids=record_ids)
+
+    def _get_history_locked(
+        self, *, scope: RecordScope, record_ids: tuple[UUID, ...]
+    ) -> tuple[RecordUsage, ...]:
+        scope_dir = self._scope_dir(scope)
+        if not scope_dir.is_dir():
+            return ()
+        wanted = set(record_ids)
+        paths = sorted(
+            path
+            for path in scope_dir.iterdir()
+            if path.is_file()
+            and path.suffix == ".json"
+            and not path.name.startswith(".tmp-")
+            and not path.name.startswith(".pending_")
+        )
+        matched: list[RecordUsage] = []
+        for path in paths:
+            usage = self._validate_persisted_usage_unlocked(path=path, scope=scope)
+            if usage.record_id in wanted:
+                matched.append(usage)
+        matched.sort(key=lambda u: (u.exposed_at, str(u.usage_id)))
+        return tuple(matched)

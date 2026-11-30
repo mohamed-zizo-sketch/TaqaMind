@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 import pytest
 
 from taqamind.core.automl import (
@@ -65,6 +66,9 @@ from taqamind.core.interfaces.training import (
     TrainingConfiguration,
 )
 from taqamind.core.interfaces.training_registry import (
+    EvaluationReservation,
+    RecordUsage,
+    RecordUsageRole,
     TrainingIntent,
     TrainingMode,
     TrainingReuseKey,
@@ -388,7 +392,9 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
     )
 
 
-def test_p17_automl_all_families_and_protected_single_use_evaluation(tmp_path: Path) -> None:
+def test_p17_automl_all_families_and_protected_single_use_evaluation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     (
         contract,
         ctx,
@@ -422,6 +428,34 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(tmp_path: P
         split_registry=split_registry,
         evaluation_registry=eval_registry,
     )
+
+    reversed_manifest = membership_manifest.model_copy(
+        update={"memberships": tuple(reversed(membership_manifest.memberships))}
+    )
+    monkeypatch.setattr(lineage_registry, "get_membership", lambda **kwargs: reversed_manifest)
+    with ds_storage.open_verified(factory_id=ctx.factory_id, reference=ing.reference) as source:
+        source_frame = pd.read_csv(source)
+    row_positions = {item.record_id: item.row_position for item in membership_manifest.memberships}
+
+    def assert_partition(reference, root):
+        positions = [row_positions[record_id] for record_id in reference.record_ids]
+        expected = source_frame.iloc[positions][list(reference.columns)].reset_index(drop=True)
+        actual = pd.read_csv(
+            root / str(reference.factory_id) / f"{reference.partition_artifact_id}.csv"
+        )
+        pd.testing.assert_frame_equal(actual, expected)
+
+    development = dev_provider.prepare(authorization=auth, contract=contract)
+    assert_partition(development.train, tmp_path / "dev_partitions")
+    assert_partition(development.validation, tmp_path / "dev_partitions")
+    prepare_test = test_provider.prepare
+
+    def assert_prepared_test(**kwargs):
+        access = prepare_test(**kwargs)
+        assert_partition(access.test, tmp_path / "test_partitions")
+        return access
+
+    monkeypatch.setattr(test_provider, "prepare", assert_prepared_test)
 
     policy = AcceptancePolicy(
         minimum_improvement_pct=1.0,
@@ -501,3 +535,69 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(tmp_path: P
 
     with pytest.raises(DataAccessDeniedError):
         evaluator.evaluate(selection=selection, manifest=manifest)
+
+
+def test_late_test_exposure_blocks_development_streams_and_reserved_evaluation(
+    tmp_path: Path,
+) -> None:
+    (
+        contract,
+        ctx,
+        _,
+        membership,
+        manifest,
+        auth,
+        storage,
+        _,
+        dataset_registry,
+        lineage_registry,
+        split_registry,
+        usage_registry,
+        _,
+        evaluation_registry,
+    ) = _setup_split_and_registries(tmp_path)
+    provider = LocalDevelopmentDataProvider(
+        partition_root=tmp_path / "dev_partitions",
+        storage=storage,
+        dataset_registry=dataset_registry,
+        lineage_registry=lineage_registry,
+        split_registry=split_registry,
+        usage_registry=usage_registry,
+    )
+    access = provider.prepare(authorization=auth, contract=contract)
+    reservation = EvaluationReservation(
+        scope=membership.scope,
+        execution_id=ctx.execution_id,
+        split_id=manifest.split_id,
+        selection_id=uuid4(),
+        test_record_ids=manifest.test.record_ids,
+    )
+    evaluation_registry.reserve_test_access(factory_id=ctx.factory_id, reservation=reservation)
+    stale_record = next(
+        item for item in membership.memberships if item.record_id == manifest.test.record_ids[0]
+    )
+    previous_use = RecordUsage(
+        scope=membership.scope,
+        record_id=stale_record.record_id,
+        record_version_id=stale_record.record_version_id,
+        execution_id=uuid4(),
+        split_id=uuid4(),
+        role=RecordUsageRole.TRAIN,
+    )
+    usage_registry.record_usage(scope=membership.scope, usages=(previous_use,))
+
+    for open_partition in (provider.open_train, provider.open_validation):
+        with (
+            pytest.raises(DataAccessDeniedError, match="already exposed"),
+            open_partition(access=access),
+        ):
+            pytest.fail("Exposed test history must prevent opening the data stream.")
+    with pytest.raises(DataAccessDeniedError, match="already exposed"):
+        evaluation_registry.mark_test_exposed(
+            factory_id=ctx.factory_id, reservation_id=reservation.reservation_id
+        )
+
+    history = usage_registry.get_history(
+        scope=membership.scope, record_ids=tuple(item.record_id for item in membership.memberships)
+    )
+    assert history == (previous_use,)

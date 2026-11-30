@@ -35,8 +35,8 @@ from taqamind.core.interfaces.training import DevelopmentSplit
 from taqamind.core.interfaces.training_registry import (
     EvaluationRegistry,
     EvaluationReservation,
+    GuardedRecordUsageRegistry,
     RecordUsage,
-    RecordUsageRegistry,
     RecordUsageRole,
     SplitRegistry,
     TrainingIntent,
@@ -1145,7 +1145,7 @@ class LocalEvaluationRegistry(EvaluationRegistry):
         *,
         root_dir: Path,
         split_registry: SplitRegistry,
-        usage_registry: RecordUsageRegistry,
+        usage_registry: GuardedRecordUsageRegistry,
         lineage_registry: RecordLineageRegistry,
     ) -> None:
         self._root = Path(root_dir)
@@ -1280,7 +1280,9 @@ class LocalEvaluationRegistry(EvaluationRegistry):
             )
             # Persist conservative PROTECTED_TEST exposure BEFORE writing marker; never erase
             # exposure evidence if marker write or subsequent evaluation fails.
-            self._usage_registry.record_usage(scope=reservation.scope, usages=usages)
+            self._usage_registry.record_usage_if_test_unexposed(
+                scope=reservation.scope, manifest=manifest, usages=usages
+            )
             atomic_write_text(
                 marker,
                 json.dumps({"reservation_id": str(reservation_id), "exposed": True}),
