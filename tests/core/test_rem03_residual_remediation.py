@@ -428,7 +428,12 @@ def _build_full_training_fixture(
         reason="REM03 verification fixture.",
         previous_model_version_id=previous_model_version_id,
     )
-    effective_impl = impl_sha or _sha("rem03-core-impl")
+    trainer = ControlledAutoMLTrainer(
+        development_data_provider=svc.development_data_provider,
+        model_storage=svc.model_storage,
+        implementation_override_sha256=impl_sha or _sha("rem03-core-impl"),
+    )
+    effective_impl = trainer.implementation_sha256
     svc.training_registry.register_intent(
         factory_id=fid,
         intent=intent,
@@ -437,11 +442,6 @@ def _build_full_training_fixture(
         implementation_sha256=effective_impl,
     )
 
-    trainer = ControlledAutoMLTrainer(
-        development_data_provider=svc.development_data_provider,
-        model_storage=svc.model_storage,
-        implementation_sha256=effective_impl,
-    )
     run_result = trainer.train(
         authorization=auth,
         contract=contract,
@@ -1545,3 +1545,23 @@ def test_lineage_restores_marker_if_flush_after_removal_fails(tmp_path):
     fresh = LocalRecordLineageRegistry(tmp_path)
     assert fresh.rebuild_scope_index(**kwargs).is_consistent
     assert not marker.exists()
+
+
+def test_wp05_current_reuse_rejects_legacy_provenance_but_reads_result(tmp_path: Path) -> None:
+    fixture = _build_full_training_fixture(tmp_path)
+    registry = fixture["training_registry"]
+    result, key = fixture["run_result"], fixture["reuse_key"]
+    legacy_provenance = result.provenance.model_copy(
+        update={"preprocessing_version": None, "implementation_override_sha256": None}
+    )
+    legacy_result = result.model_copy(update={"provenance": legacy_provenance})
+    registry.register_result(factory_id=key.factory_id, key=key, result=legacy_result)
+    assert (
+        registry.get_result(factory_id=key.factory_id, training_run_id=result.training_run_id)
+        == legacy_result
+    )
+    assert registry.find_reusable_result(key=key) is None
+    standalone = LocalTrainingRegistry(
+        fixture["root_dir"] / "training_registry", model_storage=fixture["services"].model_storage
+    )
+    assert standalone.find_reusable_result(key=key) is None

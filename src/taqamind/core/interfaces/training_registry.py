@@ -93,7 +93,7 @@ def calculate_contract_fingerprint(contract: DatasetContract) -> str:
 
 def calculate_core_implementation_fingerprint(extra: dict[str, Any] | None = None) -> str:
     """Compute a deterministic fingerprint of Core training implementation and runtime deps."""
-    packages = ("numpy", "pandas", "pydantic", "scikit-learn", "xgboost")
+    packages = ("numpy", "pandas", "pydantic", "scikit-learn", "scipy", "xgboost")
     deps: dict[str, str] = {
         "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
     }
@@ -104,7 +104,7 @@ def calculate_core_implementation_fingerprint(extra: dict[str, Any] | None = Non
             deps[pkg] = "not_installed"
     payload: dict[str, Any] = {
         "component": "taqamind.core.automl.trainer",
-        "implementation_version": "1.0.0",
+        "implementation_version": "2.0.0",
         "dependencies": deps,
     }
     if extra:

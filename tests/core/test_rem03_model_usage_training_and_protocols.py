@@ -991,6 +991,7 @@ class TestTrainingRegistryReuseIntegrity:
             dataset_registry=ds_reg,
             lineage_registry=lin_reg,
             split_registry=split_reg,
+            require_current_preprocessing=False,
         )
 
         # 1) Mismatched key vs result provenance rejected.

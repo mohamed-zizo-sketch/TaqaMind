@@ -11,6 +11,7 @@ import pytest
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 
+from taqamind.core.automl.candidate_preprocessing import CandidatePreprocessor
 from taqamind.core.automl.trainer import ControlledAutoMLTrainer, TabularPreprocessor
 from taqamind.core.contracts import DatasetPurpose
 from taqamind.core.interfaces.artifacts import (
@@ -340,10 +341,13 @@ def test_p18_model_lifecycle_promotion_rollback_and_zero_retraining_prediction(
         )
     )
     assert promoted_v2.status == ModelStatus.ACTIVE
-    assert services.model_registry.get(
-        scope=scope,
-        model_version_id=v1.version.model_version_id,
-    ).status == ModelStatus.ARCHIVED
+    assert (
+        services.model_registry.get(
+            scope=scope,
+            model_version_id=v1.version.model_version_id,
+        ).status
+        == ModelStatus.ARCHIVED
+    )
 
     rolled_back_v1 = services.model_registry.transition(
         request=ModelTransitionRequest(
@@ -356,16 +360,21 @@ def test_p18_model_lifecycle_promotion_rollback_and_zero_retraining_prediction(
         )
     )
     assert rolled_back_v1.status == ModelStatus.ACTIVE
-    assert services.model_registry.get(
-        scope=scope,
-        model_version_id=v2.version.model_version_id,
-    ).status == ModelStatus.ARCHIVED
+    assert (
+        services.model_registry.get(
+            scope=scope,
+            model_version_id=v2.version.model_version_id,
+        ).status
+        == ModelStatus.ARCHIVED
+    )
 
     # Prepare 3 unseen prediction batches + zero-retraining spy!
     def _forbid_fit(*args, **kwargs):
         raise AssertionError("Training/fitting must NEVER run during prediction!")
 
     monkeypatch.setattr(TabularPreprocessor, "fit", _forbid_fit)
+    monkeypatch.setattr(CandidatePreprocessor, "fit", _forbid_fit)
+    monkeypatch.setattr(CandidatePreprocessor, "_fit_validated", _forbid_fit)
     monkeypatch.setattr(ControlledAutoMLTrainer, "train", _forbid_fit)
     monkeypatch.setattr(Ridge, "fit", _forbid_fit)
     monkeypatch.setattr(HistGradientBoostingRegressor, "fit", _forbid_fit)

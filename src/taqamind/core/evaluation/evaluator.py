@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from taqamind.core.automl._metrics import compute_regression_metrics
+from taqamind.core.automl.candidate_bundle import bundle_prediction
 from taqamind.core.automl.data_access import (
     convert_dataframe_by_contract,
     read_partition_dataframe,
@@ -26,6 +27,7 @@ from taqamind.core.interfaces.ml import FinalModelEvaluator
 from taqamind.core.interfaces.results import StageTiming
 from taqamind.core.interfaces.splitting import SplitManifest
 from taqamind.core.interfaces.storage import ModelArtifactStorage
+from taqamind.core.interfaces.training import ModelFamily
 from taqamind.core.interfaces.training_registry import (
     EvaluationRegistry,
     EvaluationReservation,
@@ -62,6 +64,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
         y_test: np.ndarray,
         test_record_ids: tuple,
         metrics: tuple,
+        family: ModelFamily,
     ) -> TestMetricResult:
         ref = candidate_result.model_reference
         if ref is None:
@@ -72,10 +75,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
         ) as stream:
             bundle = pickle.loads(stream.read())
 
-        preprocessor = bundle["preprocessor"]
-        estimator = bundle["estimator"]
-        X_test = preprocessor.transform(test_df)
-        y_pred = np.asarray(estimator.predict(X_test), dtype=float)
+        y_pred = bundle_prediction(bundle, test_df, contract=self._contract, family=family)
         if bundle.get("must_be_non_negative", False):
             y_pred = np.maximum(0.0, y_pred)
 
@@ -145,6 +145,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
         baseline_eval = self._score_candidate(
             factory_id=factory_id,
             candidate_result=results_by_id[selection.baseline_candidate_id],
+            family=run.configuration.get_candidate(selection.baseline_candidate_id).family,
             test_df=test_df,
             y_test=y_test,
             test_record_ids=reserved.test_record_ids,
@@ -153,6 +154,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
         selected_eval = self._score_candidate(
             factory_id=factory_id,
             candidate_result=results_by_id[selection.selected_candidate_id],
+            family=run.configuration.get_candidate(selection.selected_candidate_id).family,
             test_df=test_df,
             y_test=y_test,
             test_record_ids=reserved.test_record_ids,

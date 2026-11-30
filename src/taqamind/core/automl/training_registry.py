@@ -11,6 +11,10 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from taqamind.core.automl.candidate_preprocessing import (
+    PREPROCESSING_VERSION,
+    candidate_implementation_fingerprint,
+)
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.interfaces.artifacts import SHA256Digest
 from taqamind.core.interfaces.candidates import TrainingRunResult
@@ -109,6 +113,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         split_registry: SplitRegistry | None = None,
         model_registry: ModelRegistry | None = None,
         identity_namespace: str = "production_record",
+        require_current_preprocessing: bool = True,
     ) -> None:
         self._root = Path(root_dir)
         self._root.mkdir(parents=True, exist_ok=True)
@@ -118,6 +123,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         self._split_registry = split_registry
         self._model_registry = model_registry
         self._identity_namespace = identity_namespace
+        self._require_current_preprocessing = require_current_preprocessing
 
     def _factory_dir(self, factory_id: UUID) -> Path:
         return safe_resolve(self._root, str(factory_id))
@@ -916,6 +922,17 @@ class LocalTrainingRegistry(TrainingRegistry):
 
             # Always enforce full authoritative provenance on reuse lookups (fails closed on
             # unprovable legacy records).
+            if self._require_current_preprocessing:
+                provenance = result.provenance
+                if (
+                    provenance is None
+                    or provenance.preprocessing_version != PREPROCESSING_VERSION
+                    or candidate_implementation_fingerprint(
+                        provenance.implementation_override_sha256
+                    )
+                    != key.implementation_sha256
+                ):
+                    return None
             self._validate_reuse_key_matches_result(key=key, result=result)
             return result
 

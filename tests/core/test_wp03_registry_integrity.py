@@ -605,6 +605,7 @@ class TestUsageAndTrainingRegistryIntegrity:
             dataset_registry=ds_reg,
             lineage_registry=lin_reg,
             split_registry=split_reg,
+            require_current_preprocessing=False,
         )
         factory_id = uuid4()
         contract = _build_contract()

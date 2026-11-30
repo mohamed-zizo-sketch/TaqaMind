@@ -218,6 +218,10 @@ class TrainingExecutionProvenance(BaseModel):
 
     implementation_sha256: SHA256Digest
 
+    preprocessing_version: int | None = Field(default=None, ge=1)
+
+    implementation_override_sha256: SHA256Digest | None = None
+
 
 class TrainingRunResult(BaseModel):
     """Development results of a controlled training execution."""

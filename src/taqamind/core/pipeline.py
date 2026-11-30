@@ -103,6 +103,7 @@ class CorePlatformServices:
             lineage_registry=lineage_registry,
             split_registry=split_registry,
             model_registry=model_registry,
+            require_current_preprocessing=True,
         )
         evaluation_registry = LocalEvaluationRegistry(
             root_dir=root / "evaluation_registry",

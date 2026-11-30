@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+import pickle
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -17,6 +19,7 @@ from taqamind.core.automl import (
     LocalProtectedTestDataProvider,
     LocalTrainingRegistry,
 )
+from taqamind.core.automl.candidate_preprocessing import CandidatePreprocessor
 from taqamind.core.contracts import (
     ConfirmationStatus,
     DatasetContract,
@@ -44,6 +47,7 @@ from taqamind.core.interfaces.artifacts import (
     ArtifactReference,
     calculate_bytes_sha256,
 )
+from taqamind.core.interfaces.candidates import CandidateStatus
 from taqamind.core.interfaces.context import PipelineContext
 from taqamind.core.interfaces.data_access import DataAccessDeniedError
 from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetMetadata, DatasetState
@@ -392,8 +396,9 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
     )
 
 
+@pytest.mark.parametrize("use_override", [False, True])
 def test_p17_automl_all_families_and_protected_single_use_evaluation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_override: bool
 ) -> None:
     (
         contract,
@@ -528,16 +533,46 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
     trainer = ControlledAutoMLTrainer(
         development_data_provider=dev_provider,
         model_storage=model_storage,
-        implementation_sha256=impl_sha,
+        implementation_override_sha256=impl_sha if use_override else None,
     )
-    run_result = trainer.train(
-        authorization=auth,
-        contract=contract,
-        configuration=config,
-        policy=policy,
-    )
+    original_fit = CandidatePreprocessor._fit_validated
+    fitted_families = []
 
+    def fit_train_predictors(frame, **kwargs):
+        assert set(frame.columns) == set(contract.predictor_names)
+        assert len(frame) == len(manifest.train.record_ids)
+        fitted_families.append(kwargs["family"])
+        return original_fit(frame, **kwargs)
+
+    def deny_protected_access(*args, **kwargs):
+        pytest.fail("Protected test access during candidate training.")
+
+    with monkeypatch.context() as train_patch:
+        train_patch.setattr(test_provider, "open_test", deny_protected_access)
+        train_patch.setattr(CandidatePreprocessor, "_fit_validated", fit_train_predictors)
+        run_result = trainer.train(
+            authorization=auth,
+            contract=contract,
+            configuration=config,
+            policy=policy,
+        )
+
+    assert set(fitted_families) == set(ModelFamily)
     assert len(run_result.results) == 8
+    formats = {}
+    for result in run_result.successful_results:
+        cfg = config.get_candidate(result.candidate_id)
+        with model_storage.open_verified(
+            factory_id=ctx.factory_id, reference=result.model_reference
+        ) as stream:
+            fitted = pickle.load(stream)
+        assert fitted["preprocessor"].family == cfg.family
+        formats[cfg.family] = fitted["matrix_format"]
+        if cfg.family == ModelFamily.XGBOOST:
+            frame = pd.DataFrame({"planned_mass_kg": [0.0], "line_code": ["L1"]})
+            assert fitted["preprocessor"].transform(frame)[0, 0] == 0.0
+    assert formats[ModelFamily.RIDGE] == "csr"
+    assert formats[ModelFamily.RANDOM_FOREST] == "dense"
     assert run_result.eligible_for_final_evaluation
     assert run_result.best_challenger is not None
     assert run_result.best_baseline is not None
@@ -548,7 +583,7 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
         contract_sha256=calculate_contract_fingerprint(contract),
         split_sha256=calculate_split_fingerprint(manifest, membership_manifest),
         training_configuration_sha256=calculate_training_configuration_fingerprint(config, policy),
-        implementation_sha256=impl_sha,
+        implementation_sha256=trainer.implementation_sha256,
     )
     training_registry.register_result(factory_id=ctx.factory_id, key=reuse_key, result=run_result)
     reused = training_registry.find_reusable_result(key=reuse_key)
@@ -562,6 +597,12 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
         test_data_provider=test_provider,
         model_storage=model_storage,
     )
+
+    def deny_preprocessor_fit(*args, **kwargs):
+        pytest.fail("Protected evaluation attempted to fit preprocessing.")
+
+    monkeypatch.setattr(CandidatePreprocessor, "fit", deny_preprocessor_fit)
+    monkeypatch.setattr(CandidatePreprocessor, "_fit_validated", deny_preprocessor_fit)
     eval_result = evaluator.evaluate(selection=selection, manifest=manifest)
     assert eval_result.decision == EvaluationDecision.ACCEPTED
     assert eval_result.selected_mae < eval_result.baseline_mae
@@ -634,3 +675,72 @@ def test_late_test_exposure_blocks_development_streams_and_reserved_evaluation(
         scope=membership.scope, record_ids=tuple(item.record_id for item in membership.memberships)
     )
     assert history == (previous_use,)
+
+
+def test_wp05_candidate_resource_failure_and_optional_dependency_are_isolated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (
+        contract,
+        ctx,
+        _,
+        _,
+        _,
+        auth,
+        storage,
+        model_storage,
+        dataset_registry,
+        lineage_registry,
+        split_registry,
+        usage_registry,
+        _,
+        _,
+    ) = _setup_split_and_registries(tmp_path)
+    provider = LocalDevelopmentDataProvider(
+        partition_root=tmp_path / "dev",
+        storage=storage,
+        dataset_registry=dataset_registry,
+        lineage_registry=lineage_registry,
+        split_registry=split_registry,
+        usage_registry=usage_registry,
+    )
+    trainer = ControlledAutoMLTrainer(
+        development_data_provider=provider, model_storage=model_storage
+    )
+    config = TrainingConfiguration(
+        candidates=(
+            CandidateConfiguration(family=ModelFamily.DUMMY_REGRESSOR, role=CandidateRole.BASELINE),
+            CandidateConfiguration(family=ModelFamily.RANDOM_FOREST, role=CandidateRole.CHALLENGER),
+            CandidateConfiguration(family=ModelFamily.XGBOOST, role=CandidateRole.CHALLENGER),
+            CandidateConfiguration(family=ModelFamily.RIDGE, role=CandidateRole.CHALLENGER),
+        ),
+        justification="Check independent outcomes for candidate-specific preprocessing failures.",
+    )
+    fit = CandidatePreprocessor._fit_validated
+    import_module = builtins.__import__
+
+    def limit_forest(frame, **kwargs):
+        if kwargs["family"] == ModelFamily.RANDOM_FOREST:
+            kwargs["allocation_limit_bytes"] = 1
+        return fit(frame, **kwargs)
+
+    def missing_xgboost(name, *args, **kwargs):
+        if name == "xgboost":
+            raise ModuleNotFoundError("Test has no XGBoost", name="xgboost")
+        return import_module(name, *args, **kwargs)
+
+    monkeypatch.setattr(CandidatePreprocessor, "_fit_validated", limit_forest)
+    monkeypatch.setattr(builtins, "__import__", missing_xgboost)
+    result = trainer.train(
+        authorization=auth,
+        contract=contract,
+        configuration=config,
+        policy=AcceptancePolicy(minimum_improvement_pct=0.5, justification="Test only."),
+    )
+    assert [entry.status for entry in result.results] == [
+        CandidateStatus.SUCCEEDED,
+        CandidateStatus.FAILED,
+        CandidateStatus.SKIPPED,
+        CandidateStatus.SUCCEEDED,
+    ]
+    assert "allocation estimate" in result.results[1].error.message

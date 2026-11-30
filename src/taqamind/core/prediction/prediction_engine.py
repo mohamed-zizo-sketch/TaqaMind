@@ -12,6 +12,7 @@ from typing import BinaryIO
 import numpy as np
 import pandas as pd
 
+from taqamind.core.automl.candidate_bundle import bundle_prediction
 from taqamind.core.automl.data_access import convert_dataframe_by_contract
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.ingestion.resource_policy import CsvResourcePolicy, resolve_internal_csv_policy
@@ -318,10 +319,9 @@ class CorePredictionEngine(PredictionEngine):
             expected_row_count=row_count,
         )
 
-        preprocessor = bundle["preprocessor"]
-        estimator = bundle["estimator"]
-        X = preprocessor.transform(df)
-        y_pred = np.asarray(estimator.predict(X), dtype=float)
+        y_pred = bundle_prediction(
+            bundle, df, contract=contract, family=active.version.candidate.family
+        )
         if y_pred.ndim != 1 or len(y_pred) != row_count:
             raise DataAccessDeniedError(
                 f"Estimator output shape {y_pred.shape} does not match expected "
