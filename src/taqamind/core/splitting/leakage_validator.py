@@ -94,11 +94,8 @@ class CoreLeakageValidator(LeakageValidator):
         train_set = set(manifest.train.record_ids)
         val_set = set(manifest.validation.record_ids)
         test_set = set(manifest.test.record_ids)
-        if (
-            membership.has_repeated_record_ids
-            or (train_set & val_set)
-            | (train_set & test_set)
-            | (val_set & test_set)
+        if membership.has_repeated_record_ids or (train_set & val_set) | (train_set & test_set) | (
+            val_set & test_set
         ):
             checks.append(
                 LeakageCheckResult(
@@ -290,12 +287,12 @@ class CoreLeakageValidator(LeakageValidator):
                 val_min = min(ts.iloc[row_by_record[r]] for r in val_set)
                 val_max = max(ts.iloc[row_by_record[r]] for r in val_set)
                 test_min = min(ts.iloc[row_by_record[r]] for r in test_set)
-                if train_max > val_min or val_max > test_min:
+                if train_max >= val_min or val_max >= test_min:
                     checks.append(
                         LeakageCheckResult(
                             check=LeakageCheck.TEMPORAL_ORDER,
                             status=LeakageCheckStatus.FAILED,
-                            reason="Temporal look-ahead violation between partitions.",
+                            reason="Temporal partitions overlap or share a boundary timestamp.",
                         )
                     )
                     issues.append(

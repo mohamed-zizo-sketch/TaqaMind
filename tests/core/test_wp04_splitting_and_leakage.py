@@ -293,7 +293,14 @@ class TestWP04SplittingAndLeakageHardening:
         ):
             splitter.split(readiness=readiness, configuration=cfg)
 
-    def test_leakage_validator_fails_temporal_order_when_nat_present(self, tmp_path: Path):
+    @pytest.mark.parametrize(
+        ("row", "shared_with"),
+        [(0, None), (8, 9), (11, 12)],
+        ids=["missing-timestamp", "train-validation-tie", "validation-test-tie"],
+    )
+    def test_leakage_validator_requires_strict_temporal_order(
+        self, tmp_path: Path, row: int, shared_with: int | None
+    ) -> None:
         contract = _build_contract()
         rows = [
             {
@@ -310,7 +317,9 @@ class TestWP04SplittingAndLeakageHardening:
             tmp_path, df_valid, contract
         )
         df_bad = df_valid.copy()
-        df_bad.loc[0, "run_ts"] = None
+        df_bad.loc[row, "run_ts"] = (
+            None if shared_with is None else df_valid.loc[shared_with, "run_ts"]
+        )
         rids = [m.record_id for m in summary.manifest.memberships]
         manifest = SplitManifest(
             context=readiness.result.context,
@@ -320,7 +329,7 @@ class TestWP04SplittingAndLeakageHardening:
                 train_ratio=0.6,
                 validation_ratio=0.2,
                 test_ratio=0.2,
-                justification="Temporal split with NaT",
+                justification="Check invalid temporal boundaries.",
             ),
             train=SplitPartition(role=SplitRole.TRAIN, record_ids=tuple(rids[:9])),
             validation=SplitPartition(role=SplitRole.VALIDATION, record_ids=tuple(rids[9:12])),
