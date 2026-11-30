@@ -448,11 +448,44 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
     development = dev_provider.prepare(authorization=auth, contract=contract)
     assert_partition(development.train, tmp_path / "dev_partitions")
     assert_partition(development.validation, tmp_path / "dev_partitions")
+    invalid_group_frame = source_frame.copy()
+    invalid_group_frame.loc[row_positions[manifest.validation.record_ids[0]], "lot_id"] = (
+        source_frame.loc[row_positions[manifest.train.record_ids[0]], "lot_id"]
+    )
+    with monkeypatch.context() as open_patch:
+        open_patch.setattr(
+            "taqamind.core.automl.data_access.read_verified_csv",
+            lambda **kwargs: invalid_group_frame,
+        )
+        for open_partition in (dev_provider.open_train, dev_provider.open_validation):
+            with (
+                pytest.raises(DataAccessDeniedError, match="keys overlap"),
+                open_partition(access=development),
+            ):
+                pytest.fail("A split with overlapping groups must not expose a stream.")
+
     prepare_test = test_provider.prepare
 
     def assert_prepared_test(**kwargs):
         access = prepare_test(**kwargs)
         assert_partition(access.test, tmp_path / "test_partitions")
+        invalid_time_frame = source_frame.copy()
+        last_validation = source_frame.loc[
+            [row_positions[r] for r in manifest.validation.record_ids], "run_ts"
+        ].max()
+        invalid_time_frame.loc[row_positions[manifest.test.record_ids[0]], "run_ts"] = (
+            last_validation
+        )
+        with monkeypatch.context() as open_patch:
+            open_patch.setattr(
+                "taqamind.core.automl.data_access.read_verified_csv",
+                lambda **kwargs: invalid_time_frame,
+            )
+            with (
+                pytest.raises(DataAccessDeniedError, match="boundary timestamp"),
+                test_provider.open_test(access=access),
+            ):
+                pytest.fail("A split with a shared timestamp must not expose a test stream.")
         return access
 
     monkeypatch.setattr(test_provider, "prepare", assert_prepared_test)

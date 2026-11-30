@@ -26,7 +26,7 @@ from taqamind.core.interfaces.training import DevelopmentSplit
 from taqamind.core.interfaces.training_registry import (
     GuardedRecordUsageRegistry,
     RecordUsage,
-    SplitRegistry,
+    ValidatedSplitRegistry,
     find_previously_exposed_test_records,
 )
 from taqamind.core.registry._concurrency import locked_path
@@ -53,7 +53,7 @@ class _PendingUsageBatchDescriptor(BaseModel):
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class LocalSplitRegistry(SplitRegistry):
+class LocalSplitRegistry(ValidatedSplitRegistry):
     """Persist immutable SplitManifest, LeakageValidationResult, and TrainingAuthorization."""
 
     def __init__(self, registry_dir: str | Path) -> None:

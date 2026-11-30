@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from uuid import UUID
 
-import pandas as pd
-
 from taqamind.core.contracts.enums import (
     IssueImpact,
     PipelineStage,
@@ -28,11 +26,15 @@ from taqamind.core.interfaces.leakage import (
 from taqamind.core.interfaces.lineage import RecordScope
 from taqamind.core.interfaces.ml import LeakageValidator
 from taqamind.core.interfaces.readiness import TrainingReadinessResult
-from taqamind.core.interfaces.splitting import SplitManifest, SplitStrategy
+from taqamind.core.interfaces.splitting import SplitManifest
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
 from taqamind.core.interfaces.training_registry import (
     RecordUsageRegistry,
     find_previously_exposed_test_records,
+)
+from taqamind.core.splitting.partition_rules import (
+    group_boundary_failure,
+    temporal_boundary_failure,
 )
 
 
@@ -190,130 +192,43 @@ class CoreLeakageValidator(LeakageValidator):
                 )
             )
 
-        # 5. GROUP_OVERLAP
-        if contract.grouping_columns:
-            part_groups: dict[str, set[tuple[str, ...]]] = {
-                "train": set(),
-                "val": set(),
-                "test": set(),
-            }
-            missing_group_key = False
-            for pname, rids in (("train", train_set), ("val", val_set), ("test", test_set)):
-                for rid in rids:
-                    r_idx = row_by_record[rid]
-                    parts: list[str] = []
-                    for col in contract.grouping_columns:
-                        val = df.iloc[r_idx][col]
-                        if bool(pd.isna(val)):
-                            missing_group_key = True
-                            break
-                        parts.append(str(val).strip())
-                    if missing_group_key:
-                        break
-                    part_groups[pname].add(tuple(parts))
-                if missing_group_key:
-                    break
-            if missing_group_key:
+        if not (train_set | val_set | test_set).issubset(row_by_record):
+            for check in (LeakageCheck.GROUP_OVERLAP, LeakageCheck.TEMPORAL_ORDER):
                 checks.append(
                     LeakageCheckResult(
-                        check=LeakageCheck.GROUP_OVERLAP,
-                        status=LeakageCheckStatus.FAILED,
-                        reason="Grouping column contains missing values.",
-                    )
-                )
-                issues.append(
-                    self._blocking_issue(
-                        "LEAKAGE_GROUP_OVERLAP", "Grouping column contains missing values."
-                    )
-                )
-            elif (
-                (part_groups["train"] & part_groups["val"])
-                | (part_groups["train"] & part_groups["test"])
-                | (part_groups["val"] & part_groups["test"])
-            ):
-                checks.append(
-                    LeakageCheckResult(
-                        check=LeakageCheck.GROUP_OVERLAP,
-                        status=LeakageCheckStatus.FAILED,
-                        reason="Grouping column keys overlap across partitions.",
-                    )
-                )
-                issues.append(
-                    self._blocking_issue(
-                        "LEAKAGE_GROUP_OVERLAP", "Group overlap across partitions."
-                    )
-                )
-            else:
-                checks.append(
-                    LeakageCheckResult(
-                        check=LeakageCheck.GROUP_OVERLAP, status=LeakageCheckStatus.PASSED
+                        check=check,
+                        status=LeakageCheckStatus.NOT_VERIFIED,
+                        reason="Split contains records missing from dataset membership.",
                     )
                 )
         else:
-            checks.append(
-                LeakageCheckResult(
-                    check=LeakageCheck.GROUP_OVERLAP,
-                    status=LeakageCheckStatus.NOT_APPLICABLE,
-                    reason="DatasetContract defines no grouping columns.",
-                )
-            )
-
-        # 6. TEMPORAL_ORDER
-        if manifest.configuration.strategy in {
-            SplitStrategy.TEMPORAL,
-            SplitStrategy.GROUP_TEMPORAL,
-        }:
-            assert contract.time_column is not None
-            try:
-                ts = pd.to_datetime(df[contract.time_column], format="mixed", utc=True)
-            except Exception:
-                ts = pd.Series([pd.NaT] * len(df))
-            if bool(ts.isna().any()):
-                checks.append(
-                    LeakageCheckResult(
-                        check=LeakageCheck.TEMPORAL_ORDER,
-                        status=LeakageCheckStatus.FAILED,
-                        reason="Time column contains missing or unparseable timestamps.",
-                    )
-                )
-                issues.append(
-                    self._blocking_issue(
-                        "LEAKAGE_TEMPORAL_ORDER",
-                        "Time column contains missing or unparseable timestamps.",
-                    )
-                )
-            else:
-                train_max = max(ts.iloc[row_by_record[r]] for r in train_set)
-                val_min = min(ts.iloc[row_by_record[r]] for r in val_set)
-                val_max = max(ts.iloc[row_by_record[r]] for r in val_set)
-                test_min = min(ts.iloc[row_by_record[r]] for r in test_set)
-                if train_max >= val_min or val_max >= test_min:
+            for check, failure in (
+                (
+                    LeakageCheck.GROUP_OVERLAP,
+                    group_boundary_failure(df, contract, manifest, row_by_record),
+                ),
+                (
+                    LeakageCheck.TEMPORAL_ORDER,
+                    temporal_boundary_failure(df, contract.time_column, manifest, row_by_record),
+                ),
+            ):
+                if failure is None:
+                    checks.append(LeakageCheckResult(check=check, status=LeakageCheckStatus.PASSED))
+                elif not failure:
                     checks.append(
                         LeakageCheckResult(
-                            check=LeakageCheck.TEMPORAL_ORDER,
-                            status=LeakageCheckStatus.FAILED,
-                            reason="Temporal partitions overlap or share a boundary timestamp.",
-                        )
-                    )
-                    issues.append(
-                        self._blocking_issue(
-                            "LEAKAGE_TEMPORAL_ORDER", "Temporal ordering violated."
+                            check=check,
+                            status=LeakageCheckStatus.NOT_APPLICABLE,
+                            reason="Split does not require this boundary check.",
                         )
                     )
                 else:
                     checks.append(
                         LeakageCheckResult(
-                            check=LeakageCheck.TEMPORAL_ORDER, status=LeakageCheckStatus.PASSED
+                            check=check, status=LeakageCheckStatus.FAILED, reason=failure
                         )
                     )
-        else:
-            checks.append(
-                LeakageCheckResult(
-                    check=LeakageCheck.TEMPORAL_ORDER,
-                    status=LeakageCheckStatus.NOT_APPLICABLE,
-                    reason="Non-temporal split strategy selected.",
-                )
-            )
+                    issues.append(self._blocking_issue(f"LEAKAGE_{check.name}", failure))
 
         # 7. HISTORICAL_USAGE
         all_ids = tuple(

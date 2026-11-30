@@ -57,6 +57,7 @@ from taqamind.core.splitting import (
     CoreLeakageValidator,
     LocalRecordUsageRegistry,
 )
+from taqamind.core.splitting.partition_rules import grouping_keys
 
 
 def _build_contract() -> DatasetContract:
@@ -472,3 +473,20 @@ class TestWP04SplittingAndLeakageHardening:
             readiness=readiness, manifest=manifest
         )
         result.require_training_eligibility()
+
+
+def test_group_keys_follow_contract_types_without_collapsing_lexical_ids() -> None:
+    contract = _build_contract()
+    string_feature = contract.get_feature("lot_id")
+    integer_feature = string_feature.model_copy(update={"data_type": DataType.INTEGER})
+    integer_contract = contract.model_copy(
+        update={
+            "features": tuple(
+                integer_feature if feature.name == "lot_id" else feature
+                for feature in contract.features
+            )
+        }
+    )
+    frame = pd.DataFrame({"lot_id": ["001", "1", "2"]})
+    assert grouping_keys(frame, integer_contract) == [(1,), (1,), (2,)]
+    assert grouping_keys(frame, contract) == [("001",), ("1",), ("2",)]

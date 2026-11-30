@@ -25,6 +25,7 @@ from taqamind.core.interfaces.splitting import (
     SplitStrategy,
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.core.splitting.partition_rules import grouping_keys
 
 
 class CoreDatasetSplitter(DatasetSplitter):
@@ -95,7 +96,7 @@ class CoreDatasetSplitter(DatasetSplitter):
 
         if configuration.strategy == SplitStrategy.GROUP:
             train_ids, val_ids, test_ids = self._split_group(
-                df, row_record_ids, contract.grouping_columns, configuration
+                row_record_ids, grouping_keys(df, contract), configuration
             )
         elif configuration.strategy == SplitStrategy.TEMPORAL:
             assert contract.time_column is not None
@@ -107,7 +108,7 @@ class CoreDatasetSplitter(DatasetSplitter):
             train_ids, val_ids, test_ids = self._split_group_temporal(
                 df,
                 row_record_ids,
-                contract.grouping_columns,
+                grouping_keys(df, contract),
                 contract.time_column,
                 configuration,
             )
@@ -169,28 +170,15 @@ class CoreDatasetSplitter(DatasetSplitter):
             )
         return timestamps
 
-    @staticmethod
-    def _group_key(
-        df: pd.DataFrame, idx: int, grouping_columns: tuple[str, ...]
-    ) -> tuple[str, ...]:
-        parts: list[str] = []
-        for col in grouping_columns:
-            val = df.iloc[idx][col]
-            if bool(pd.isna(val)):
-                raise ValueError(f"Grouping column '{col}' contains missing values.")
-            parts.append(str(val).strip())
-        return tuple(parts)
-
     def _split_group(
         self,
-        df: pd.DataFrame,
         record_ids: list[UUID],
-        grouping_columns: tuple[str, ...],
+        group_keys: list[tuple[object, ...]],
         configuration: SplitConfiguration,
     ) -> tuple[list[UUID], list[UUID], list[UUID]]:
-        groups: dict[tuple[str, ...], list[UUID]] = {}
+        groups: dict[tuple[object, ...], list[UUID]] = {}
         for idx, rid in enumerate(record_ids):
-            key = self._group_key(df, idx, grouping_columns)
+            key = group_keys[idx]
             groups.setdefault(key, []).append(rid)
 
         sorted_keys = sorted(groups.keys())
@@ -218,14 +206,14 @@ class CoreDatasetSplitter(DatasetSplitter):
         self,
         df: pd.DataFrame,
         record_ids: list[UUID],
-        grouping_columns: tuple[str, ...],
+        group_keys: list[tuple[object, ...]],
         time_column: str,
         configuration: SplitConfiguration,
     ) -> tuple[list[UUID], list[UUID], list[UUID]]:
         timestamps = self._parse_timestamps(df, time_column)
-        groups: dict[tuple[str, ...], tuple[pd.Timestamp, pd.Timestamp, list[UUID]]] = {}
+        groups: dict[tuple[object, ...], tuple[pd.Timestamp, pd.Timestamp, list[UUID]]] = {}
         for idx, rid in enumerate(record_ids):
-            key = self._group_key(df, idx, grouping_columns)
+            key = group_keys[idx]
             ts = timestamps.iloc[idx]
             if key not in groups:
                 groups[key] = (ts, ts, [rid])

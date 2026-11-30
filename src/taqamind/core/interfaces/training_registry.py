@@ -429,6 +429,18 @@ class SplitRegistry(Protocol):
         ...
 
 
+class ValidatedSplitRegistry(SplitRegistry, Protocol):
+    """Read authoritative leakage validation metadata for a registered split."""
+
+    def get_leakage_validation(
+        self, *, factory_id: UUID, validation_id: UUID
+    ) -> LeakageValidationResult: ...
+
+    def find_leakage_validation_for_split(
+        self, *, factory_id: UUID, split_id: UUID
+    ) -> LeakageValidationResult | None: ...
+
+
 @runtime_checkable
 class RecordUsageRegistry(Protocol):
     """Track historical record exposure."""

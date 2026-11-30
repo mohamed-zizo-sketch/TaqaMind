@@ -36,22 +36,28 @@ from taqamind.core.interfaces.dataset_registry import (
     DatasetMembershipManifest,
     DatasetRegistry,
     RecordLineageRegistry,
+    RegistryNotFoundError,
 )
 from taqamind.core.interfaces.evaluation import FrozenModelSelection
-from taqamind.core.interfaces.leakage import TrainingAuthorization
+from taqamind.core.interfaces.leakage import LeakageValidationResult, TrainingAuthorization
 from taqamind.core.interfaces.lineage import RecordScope
 from taqamind.core.interfaces.splitting import SplitManifest, SplitPartition, SplitRole
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.core.interfaces.training import DevelopmentSplit
 from taqamind.core.interfaces.training_registry import (
     EvaluationRegistry,
     EvaluationReservation,
     GuardedRecordUsageRegistry,
     RecordUsage,
     RecordUsageRole,
-    SplitRegistry,
+    ValidatedSplitRegistry,
 )
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 from taqamind.core.registry._json_store import safe_resolve
+from taqamind.core.splitting.partition_rules import (
+    group_boundary_failure,
+    temporal_boundary_failure,
+)
 
 
 def _read_partition_bytes(
@@ -74,6 +80,49 @@ def _read_partition_bytes(
     return buffer
 
 
+def _require_current_split_rules(
+    *,
+    validation: LeakageValidationResult,
+    manifest: SplitManifest,
+    membership: DatasetMembershipManifest,
+    storage: DatasetArtifactStorage,
+    dataset_registry: DatasetRegistry,
+    reader: SafeCsvReader,
+    policy: CsvResourcePolicy,
+) -> None:
+    if validation.manifest != manifest or not validation.eligible_for_training:
+        raise DataAccessDeniedError("No eligible leakage validation for the registered split.")
+    factory_id = manifest.context.factory_id
+    artifact = dataset_registry.get(
+        factory_id=factory_id, dataset_revision_id=manifest.dataset_revision_id
+    )
+    if artifact != validation.readiness.result.input_artifact:
+        raise DataAccessDeniedError("Registered dataset differs from the leakage validation.")
+    row_by_record = {item.record_id: item.row_position for item in membership.memberships}
+    try:
+        membership.validate_artifact(artifact)
+        manifest.validate_record_coverage(tuple(row_by_record))
+    except ValueError as exc:
+        raise DataAccessDeniedError(str(exc)) from exc
+    if membership.has_repeated_record_ids:
+        raise DataAccessDeniedError("Registered membership contains repeated record identities.")
+    df = read_verified_csv(
+        storage=storage,
+        factory_id=factory_id,
+        reference=artifact.reference,
+        reader=reader,
+        policy=policy,
+    )
+    if len(df) != membership.row_count:
+        raise DataAccessDeniedError("Dataset rows do not match registered membership.")
+    contract = validation.readiness.contract
+    failure = group_boundary_failure(df, contract, manifest, row_by_record)
+    if not failure:
+        failure = temporal_boundary_failure(df, contract.time_column, manifest, row_by_record)
+    if failure:
+        raise DataAccessDeniedError(failure)
+
+
 class LocalDevelopmentDataProvider(DevelopmentDataProvider):
     """Materializes only approved train/validation partitions from trusted registries."""
 
@@ -84,7 +133,7 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
         storage: DatasetArtifactStorage,
         dataset_registry: DatasetRegistry,
         lineage_registry: RecordLineageRegistry,
-        split_registry: SplitRegistry,
+        split_registry: ValidatedSplitRegistry,
         usage_registry: GuardedRecordUsageRegistry,
         csv_reader: SafeCsvReader | None = None,
         resource_policy: CsvResourcePolicy | None = None,
@@ -245,9 +294,28 @@ class LocalDevelopmentDataProvider(DevelopmentDataProvider):
         manifest = self._split_registry.get_split(
             factory_id=context.factory_id, split_id=authorization.development_split.split_id
         )
+        expected_role = SplitRole.TRAIN if role == RecordUsageRole.TRAIN else SplitRole.VALIDATION
+        partition.validate_partition(
+            context=context,
+            split_id=manifest.split_id,
+            dataset_revision_id=manifest.dataset_revision_id,
+            partition=manifest.get_partition(expected_role),
+        )
         membership = self._lineage_registry.get_membership(
             scope=self._scope_for(context),
             dataset_revision_id=partition.dataset_revision_id,
+        )
+        validation = self._split_registry.get_leakage_validation(
+            factory_id=context.factory_id, validation_id=authorization.leakage_validation_id
+        )
+        _require_current_split_rules(
+            validation=validation,
+            manifest=manifest,
+            membership=membership,
+            storage=self._storage,
+            dataset_registry=self._dataset_registry,
+            reader=self._csv_reader,
+            policy=self._resource_policy,
         )
         versions = {item.record_id: item.record_version_id for item in membership.memberships}
         scope = self._scope_for(context)
@@ -307,7 +375,7 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
         storage: DatasetArtifactStorage,
         dataset_registry: DatasetRegistry,
         lineage_registry: RecordLineageRegistry,
-        split_registry: SplitRegistry,
+        split_registry: ValidatedSplitRegistry,
         evaluation_registry: EvaluationRegistry,
         csv_reader: SafeCsvReader | None = None,
         resource_policy: CsvResourcePolicy | None = None,
@@ -404,6 +472,47 @@ class LocalProtectedTestDataProvider(ProtectedTestDataProvider):
     @contextmanager
     def open_test(self, *, access: ProtectedTestDataAccess) -> Iterator[BinaryIO]:
         factory_id = access.test.factory_id
+        run = access.selection.training_run
+        manifest = self._split_registry.get_split(
+            factory_id=factory_id, split_id=access.reservation.split_id
+        )
+        if run.development_split != DevelopmentSplit.from_manifest(manifest):
+            raise DataAccessDeniedError("Training split differs from the registered split.")
+        if set(access.reservation.test_record_ids) != set(manifest.test.record_ids):
+            raise DataAccessDeniedError("Reservation test records do not match split manifest.")
+        access.test.validate_partition(
+            context=manifest.context,
+            split_id=manifest.split_id,
+            dataset_revision_id=manifest.dataset_revision_id,
+            partition=manifest.test,
+        )
+        if run.provenance is None:
+            validation = self._split_registry.find_leakage_validation_for_split(
+                factory_id=factory_id, split_id=manifest.split_id
+            )
+        else:
+            try:
+                validation = self._split_registry.get_leakage_validation(
+                    factory_id=factory_id, validation_id=run.provenance.leakage_validation_id
+                )
+            except RegistryNotFoundError as exc:
+                raise DataAccessDeniedError(
+                    "No registered leakage validation for the run."
+                ) from exc
+        if validation is None:
+            raise DataAccessDeniedError("No registered leakage validation for the split.")
+        membership = self._lineage_registry.get_membership(
+            scope=access.reservation.scope, dataset_revision_id=manifest.dataset_revision_id
+        )
+        _require_current_split_rules(
+            validation=validation,
+            manifest=manifest,
+            membership=membership,
+            storage=self._storage,
+            dataset_registry=self._dataset_registry,
+            reader=self._csv_reader,
+            policy=self._resource_policy,
+        )
         self._evaluation_registry.mark_test_exposed(
             factory_id=factory_id,
             reservation_id=access.reservation.reservation_id,
