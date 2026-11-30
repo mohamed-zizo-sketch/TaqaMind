@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
 import pandas as pd
@@ -42,9 +42,7 @@ from taqamind.core.interfaces import (
     PredictionBatchResult,
     PredictionModelIdentity,
     ProfilingResult,
-    PromotionComparison,
     RecordScope,
-    RegressionMetric,
     SplitConfiguration,
     SplitManifest,
     SplitStrategy,
@@ -53,8 +51,8 @@ from taqamind.core.interfaces import (
     TrainingMode,
     TrainingReuseKey,
     TrainingRunResult,
-    calculate_bytes_sha256,
     calculate_file_sha256,
+    calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
 )
 from taqamind.core.lineage import MembershipBuildSummary
@@ -62,7 +60,24 @@ from taqamind.core.pipeline import CorePlatformServices
 from taqamind.core.registry import DomainRegistry
 from taqamind.domains.food_beverage.adapters.unit_mapper import UnitAwareColumnMapperAdapter
 from taqamind.domains.food_beverage.config import DOMAIN_ID, FoodBeverageStorageConfig
+from taqamind.domains.food_beverage.core_compat import (
+    compute_contract_sha256,
+    detect_core_baseline_profile,
+    register_or_resolve_lineage,
+    resolve_trainer_implementation_sha256,
+)
 from taqamind.domains.food_beverage.domain import register_food_beverage
+
+
+@runtime_checkable
+class PredictionObservationSummary(Protocol):
+    """Minimal structural contract for WP05 prediction observation batches."""
+
+    @property
+    def prediction_dataset_revision_id(self) -> UUID: ...
+
+    @property
+    def row_count(self) -> int: ...
 
 
 @dataclass
@@ -73,7 +88,7 @@ class PreparedDatasetBundle:
     contract: DatasetContract
     engineered_artifact: DatasetArtifact
     profiling: ProfilingResult
-    lineage: MembershipBuildSummary
+    lineage: MembershipBuildSummary | PredictionObservationSummary | None
 
 
 @dataclass
@@ -285,7 +300,8 @@ class FoodBeveragePipeline:
                 *(a.casefold() for a in contract.target.feature.aliases),
             }
             leaked_targets = [
-                c.name for c in ingest_res.output_artifact.metadata.columns
+                c.name
+                for c in ingest_res.output_artifact.metadata.columns
                 if c.name.casefold() in target_tokens
             ]
             if leaked_targets:
@@ -354,9 +370,7 @@ class FoodBeveragePipeline:
 
         bkey_cols = list(contract.business_keys)
         if bkey_cols and eng_df.duplicated(subset=bkey_cols).any():
-            raise ValueError(
-                f"Duplicate business key detected in dataset for columns {bkey_cols}."
-            )
+            raise ValueError(f"Duplicate business key detected in dataset for columns {bkey_cols}.")
 
         rec_scope = RecordScope(
             factory_id=factory_id,
@@ -365,10 +379,15 @@ class FoodBeveragePipeline:
             dataset_id=contract.dataset_id,
             identity_namespace="production_record",
         )
-        lineage = self.membership_builder.build_and_register(
+        profile = detect_core_baseline_profile()
+        lineage = register_or_resolve_lineage(
+            membership_builder=self.membership_builder,
             scope=rec_scope,
             artifact=eng_res.output_artifact,
             contract=contract,
+            context=context,
+            purpose=purpose,
+            profile=profile,
             confirm_updates_by="food_beverage_pipeline",
         )
 
@@ -460,11 +479,16 @@ class FoodBeveragePipeline:
             validation_id=leakage.validation_id,
         )
 
-        contract_sha = calculate_bytes_sha256(
-            prepared.contract.model_dump_json().encode("utf-8")
+        if not isinstance(prepared.lineage, MembershipBuildSummary):
+            raise ValueError("Training requires historical MembershipBuildSummary lineage.")
+        profile = detect_core_baseline_profile()
+        contract_sha = compute_contract_sha256(prepared.contract, profile=profile)
+        impl_sha = resolve_trainer_implementation_sha256(
+            self.trainer,
+            legacy_version_bytes=self.IMPLEMENTATION_VERSION.encode("utf-8"),
+            profile=profile,
         )
-        impl_sha = calculate_bytes_sha256(self.IMPLEMENTATION_VERSION.encode("utf-8"))
-        split_sha = calculate_bytes_sha256(manifest.model_dump_json().encode("utf-8"))
+        split_sha = calculate_split_fingerprint(manifest, prepared.lineage.manifest)
         model_scope = ModelScope(
             factory_id=factory_id,
             domain=DOMAIN_ID,
@@ -630,6 +654,7 @@ class FoodBeveragePipeline:
         factory_id: UUID,
         process_id: str,
         challenger_result: TrainingWorkflowResult,
+        active_model_mae: float | None = None,
         minimum_improvement_pct: float = 1.0,
         requested_by: str = "food_beverage_pipeline",
         reason: str = "Challenger outperformed active model on protected test data.",
@@ -643,31 +668,16 @@ class FoodBeveragePipeline:
             raise ValueError(
                 f"No ACTIVE model exists for scope={scope}; use FIRST_ACTIVATION instead."
             )
-        comparison = PromotionComparison(
-            scope=scope,
-            active_model_version_id=active.version.model_version_id,
-            challenger_model_version_id=challenger_result.registry_entry.version.model_version_id,
-            evaluation_dataset_revision_id=(
-                challenger_result.prepared.engineered_artifact.metadata.revision_id
-            ),
-            evaluation_record_ids=challenger_result.split_manifest.test.record_ids,
-            metric=RegressionMetric.MAE,
-            active_mae=challenger_result.evaluation.baseline_mae,
-            challenger_mae=challenger_result.evaluation.selected_mae,
-            minimum_improvement_pct=minimum_improvement_pct,
-        )
-        return self.model_registry.transition(
-            request=ModelTransitionRequest(
-                scope=scope,
-                action=ModelTransitionAction.PROMOTION,
-                target_model_version_id=(
-                    challenger_result.registry_entry.version.model_version_id
-                ),
-                expected_active_model_version_id=active.version.model_version_id,
-                requested_by=requested_by,
-                reason=reason,
-                comparison=comparison,
+        if active_model_mae is not None:
+            raise ValueError(
+                "PROMOTION_COMPARISON_UNAVAILABLE: Caller-supplied active_model_mae scalars are "
+                "rejected; replacement promotion requires authorized WP07/WP08 active-model "
+                "protected evaluation (CIR-FB-002)."
             )
+        raise ValueError(
+            "PROMOTION_COMPARISON_UNAVAILABLE: Replacement promotion is blocked until "
+            "WP07/WP08 provides authorized active-model protected evaluation (CIR-FB-002); "
+            "Dummy baseline MAE must not be substituted."
         )
 
     def predict(
@@ -738,9 +748,7 @@ class FoodBeveragePipeline:
             "factory_id": str(factory_id),
             "process_id": process_id,
             "dataset_id": contract.dataset_id,
-            "active_model_version_id": (
-                str(active.version.model_version_id) if active else None
-            ),
+            "active_model_version_id": (str(active.version.model_version_id) if active else None),
             "active_version_number": active.version.version_number if active else None,
             "registered_versions": [
                 {

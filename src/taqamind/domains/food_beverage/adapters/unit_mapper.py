@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from io import BytesIO
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 
 from taqamind.core.contracts import DatasetContract
@@ -24,6 +26,90 @@ from taqamind.core.interfaces import (
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
 from taqamind.core.mapping import DeterministicColumnMapper
 from taqamind.domains.food_beverage.config import UNIT_CONVERSION_FACTORS
+
+_MISSING_TEXT_TOKENS = frozenset({"", "na", "n/a", "null", "none", "nan"})
+
+
+def _coerce_numeric_series_for_unit_conversion(
+    series: pd.Series,
+    *,
+    column: str,
+    factor: float,
+) -> pd.Series:
+    """Safely coerce a raw column to finite floats and apply unit scaling.
+
+    Rejects booleans, non-numeric strings, huge integers overflowing float64,
+    invalid conversion factors, and non-finite values (before or after scaling)
+    while preserving approved missing-text tokens, row order, and index.
+    """
+    if (
+        not isinstance(factor, (int, float))
+        or isinstance(factor, bool)
+        or not math.isfinite(factor)
+        or factor <= 0.0
+    ):
+        raise ValueError(
+            f"INVALID_UNIT_CONVERSION_FACTOR: Factor {factor!r} for '{column}' "
+            "must be a positive finite number."
+        )
+    if pd.api.types.is_bool_dtype(series.dtype):
+        raise ValueError(
+            f"INVALID_UNIT_CONVERSION_VALUE: Boolean column '{column}' cannot be unit-converted."
+        )
+
+    out_values: list[float] = []
+    for raw_val in series.tolist():
+        if (
+            raw_val is None
+            or raw_val is pd.NA
+            or (isinstance(raw_val, float) and math.isnan(raw_val))
+        ):
+            out_values.append(float("nan"))
+            continue
+        if isinstance(raw_val, (bool, np.bool_)):
+            raise ValueError(
+                f"INVALID_UNIT_CONVERSION_VALUE: Boolean value {raw_val!r} in '{column}' "
+                "cannot be unit-converted."
+            )
+        if isinstance(raw_val, str):
+            stripped = raw_val.strip()
+            if stripped.casefold() in _MISSING_TEXT_TOKENS:
+                out_values.append(float("nan"))
+                continue
+            try:
+                num = float(stripped)
+            except (ValueError, OverflowError) as exc:
+                raise ValueError(
+                    f"INVALID_UNIT_CONVERSION_VALUE: Non-numeric or overflowing token "
+                    f"{raw_val!r} in '{column}'."
+                ) from exc
+        elif isinstance(raw_val, (int, float, np.integer, np.floating)):
+            try:
+                num = float(raw_val)
+            except OverflowError as exc:
+                raise ValueError(
+                    f"INVALID_UNIT_CONVERSION_VALUE: Integer overflow converting {raw_val!r} "
+                    f"in '{column}' to float64."
+                ) from exc
+        else:
+            raise ValueError(
+                f"INVALID_UNIT_CONVERSION_VALUE: Unsupported value {raw_val!r} "
+                f"({type(raw_val).__name__}) in '{column}'."
+            )
+
+        if not math.isfinite(num):
+            raise ValueError(
+                f"INVALID_UNIT_CONVERSION_VALUE: Non-finite value {raw_val!r} in '{column}'."
+            )
+        scaled = num * factor
+        if not math.isfinite(scaled):
+            raise ValueError(
+                f"UNIT_CONVERSION_OVERFLOW: Scaling '{column}' value {num} by {factor} "
+                "overflowed to non-finite."
+            )
+        out_values.append(scaled)
+
+    return pd.Series(out_values, index=series.index, dtype="float64", name=series.name)
 
 
 class UnitAwareColumnMapperAdapter(ColumnMapper):
@@ -129,7 +215,9 @@ class UnitAwareColumnMapperAdapter(ColumnMapper):
 
         for col, factor in conversions.items():
             if col in df.columns:
-                df[col] = df[col].astype(float) * factor
+                df[col] = _coerce_numeric_series_for_unit_conversion(
+                    df[col], column=col, factor=factor
+                )
 
         csv_bytes = df.to_csv(index=False).encode("utf-8")
         new_sha = calculate_bytes_sha256(csv_bytes)
@@ -147,8 +235,7 @@ class UnitAwareColumnMapperAdapter(ColumnMapper):
             stream=BytesIO(csv_bytes),
         )
         col_schemas = tuple(
-            DatasetColumnSchema(name=str(c), physical_dtype=str(df[c].dtype))
-            for c in df.columns
+            DatasetColumnSchema(name=str(c), physical_dtype=str(df[c].dtype)) for c in df.columns
         )
         new_meta = out_art.metadata.model_copy(
             update={

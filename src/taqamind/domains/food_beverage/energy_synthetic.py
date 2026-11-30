@@ -169,9 +169,7 @@ def _build_beverage_energy_base(
             if include_target:
                 blow_air = 12.0 * duration_hr if line_type == "pet_bottling" else 0.0
                 load_factor = (
-                    0.64
-                    + 0.000012 * (speed_bph - 6000.0)
-                    + 0.004 * max(0.0, ambient_c - 24.0)
+                    0.64 + 0.000012 * (speed_bph - 6000.0) + 0.004 * max(0.0, ambient_c - 24.0)
                 )
                 base_kwh = rated_kw * duration_hr * (util_pct / 100.0) * load_factor + blow_air
                 noise = float(rng.normal(0.0, 1.2))

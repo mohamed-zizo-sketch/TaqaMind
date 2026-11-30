@@ -32,9 +32,7 @@ from taqamind.core.interfaces import (
     PipelineContext,
     PredictionBatchResult,
     PredictionModelIdentity,
-    PromotionComparison,
     RecordScope,
-    RegressionMetric,
     SplitConfiguration,
     SplitManifest,
     SplitStrategy,
@@ -43,7 +41,6 @@ from taqamind.core.interfaces import (
     TrainingMode,
     TrainingReuseKey,
     TrainingRunResult,
-    calculate_bytes_sha256,
     calculate_file_sha256,
     calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
@@ -51,6 +48,13 @@ from taqamind.core.interfaces import (
 from taqamind.core.pipeline import CorePlatformServices
 from taqamind.core.registry import DomainRegistry
 from taqamind.domains.food_beverage.config import DOMAIN_ID as FOOD_BEVERAGE_DOMAIN_ID
+from taqamind.domains.food_beverage.core_compat import (
+    CoreBaselineProfile,
+    compute_contract_sha256,
+    detect_core_baseline_profile,
+    register_or_resolve_lineage,
+    resolve_trainer_implementation_sha256,
+)
 from taqamind.domains.food_beverage.domain import register_food_beverage
 from taqamind.domains.food_beverage.energy_contracts import (
     BAKERY_ENERGY_DATASET_ID,
@@ -234,9 +238,7 @@ class FoodBeverageEnergyPipelineService:
         unit_overrides = explicit_source_units or {}
         entries = tuple(
             e.model_copy(
-                update={
-                    "source_unit": unit_overrides.get(e.source_column, e.canonical_unit)
-                }
+                update={"source_unit": unit_overrides.get(e.source_column, e.canonical_unit)}
             )
             if e.canonical_unit is not None and e.source_unit is None
             else e
@@ -276,6 +278,29 @@ class FoodBeverageEnergyPipelineService:
             raise ValueError(f"Cleaning failed: {cleaned.report}")
         self.core.dataset_registry.register(factory_id=factory_id, artifact=cleaned.output_artifact)
 
+        profile = detect_core_baseline_profile()
+        if profile == CoreBaselineProfile.WP05_27CCE63:
+            from taqamind.core.ingestion.artifact_csv import read_verified_csv
+            from taqamind.core.ingestion.resource_policy import resolve_internal_csv_policy
+            from taqamind.core.ingestion.safe_csv import SafeCsvReader
+
+            policy = resolve_internal_csv_policy()
+            cleaned_df = read_verified_csv(
+                storage=self.core.dataset_storage,
+                factory_id=factory_id,
+                reference=cleaned.output_artifact.reference,
+                reader=SafeCsvReader(resource_policy=policy),
+                policy=policy,
+            )
+            if "planned_utilization_pct" not in cleaned_df.columns or bool(
+                cleaned_df["planned_utilization_pct"].isna().any()
+            ):
+                raise ValueError(
+                    "WP05_NULL_UTILIZATION_BLOCKED: planned_utilization_pct is missing or "
+                    "absent; WP05 RowLocalExpr lacks null-fallback capability (CIR-FB-001) "
+                    "and will not silently impute a physical denominator."
+                )
+
         feature_engineer = DeterministicFeatureEngineer(
             self.core.dataset_storage,
             derived_specs=self._derived_specs_for(process_id),
@@ -299,10 +324,15 @@ class FoodBeverageEnergyPipelineService:
             dataset_id=ctx.dataset_id,
             identity_namespace="production_record",
         )
-        self.core.membership_builder.build_and_register(
+        profile = detect_core_baseline_profile()
+        register_or_resolve_lineage(
+            membership_builder=self.core.membership_builder,
             scope=rec_scope,
             artifact=engineered.output_artifact,
             contract=contract,
+            context=ctx,
+            purpose=purpose,
+            profile=profile,
         )
         return PreparedEnergyDataset(context=ctx, artifact=engineered.output_artifact)
 
@@ -318,7 +348,14 @@ class FoodBeverageEnergyPipelineService:
         mode: TrainingMode = TrainingMode.INITIAL,
         previous_model_version_id: UUID | None = None,
         auto_activate: bool = True,
+        active_model_mae: float | None = None,
     ) -> EnergyTrainingOutcome:
+        if active_model_mae is not None:
+            raise ValueError(
+                "PROMOTION_COMPARISON_UNAVAILABLE: Caller-supplied active_model_mae scalars are "
+                "rejected before training/evaluation/registration; replacement promotion requires "
+                "authorized WP07/WP08 active-model protected evaluation (CIR-FB-002)."
+            )
         ctx = prepared.context
         artifact = prepared.artifact
         cfg = training_config or self.default_training_config()
@@ -372,15 +409,22 @@ class FoodBeverageEnergyPipelineService:
             scope=rec_scope,
             dataset_revision_id=artifact.metadata.revision_id,
         )
+        profile = detect_core_baseline_profile()
+        contract_sha = compute_contract_sha256(contract, profile=profile)
+        impl_sha = resolve_trainer_implementation_sha256(
+            self.core.trainer,
+            legacy_version_bytes=b"core-automl-v1",
+            profile=profile,
+        )
         reuse_key = TrainingReuseKey.from_intent(
             intent=intent,
             dataset_content_sha256=artifact.reference.content_sha256,
-            contract_sha256=calculate_bytes_sha256(contract.model_dump_json().encode("utf-8")),
+            contract_sha256=contract_sha,
             split_sha256=calculate_split_fingerprint(manifest, membership),
             training_configuration_sha256=calculate_training_configuration_fingerprint(
                 cfg, acc_policy
             ),
-            implementation_sha256=calculate_bytes_sha256(b"core-automl-v1"),
+            implementation_sha256=impl_sha,
         )
         reused = self.core.training_registry.find_reusable_result(key=reuse_key)
         if reused is not None:
@@ -430,8 +474,8 @@ class FoodBeverageEnergyPipelineService:
             selection_id=selection.selection_id,
             split_id=manifest.split_id,
             training_dataset_revision_id=artifact.metadata.revision_id,
-            contract_sha256=calculate_bytes_sha256(contract.model_dump_json().encode("utf-8")),
-            implementation_sha256=calculate_bytes_sha256(b"core-automl-v1"),
+            contract_sha256=contract_sha,
+            implementation_sha256=impl_sha,
             candidate=challenger_cfg,
             artifact=challenger_res.model_reference,
             feature_specification=ModelFeatureSpecification(
@@ -463,29 +507,7 @@ class FoodBeverageEnergyPipelineService:
                         reason="Initial V2 energy model activation.",
                     )
                 )
-            else:
-                entry = self.core.model_registry.transition(
-                    request=ModelTransitionRequest(
-                        scope=scope,
-                        action=ModelTransitionAction.PROMOTION,
-                        target_model_version_id=version.model_version_id,
-                        expected_active_model_version_id=current_active.version.model_version_id,
-                        comparison=PromotionComparison(
-                            scope=scope,
-                            active_model_version_id=current_active.version.model_version_id,
-                            challenger_model_version_id=version.model_version_id,
-                            evaluation_dataset_revision_id=artifact.metadata.revision_id,
-                            evaluation_record_ids=manifest.test.record_ids,
-                            metric=RegressionMetric.MAE,
-                            active_mae=evaluation.baseline_mae,
-                            challenger_mae=evaluation.selected_mae,
-                            minimum_improvement_pct=acc_policy.minimum_improvement_pct,
-                        ),
-                        requested_by="food_beverage_energy_v2",
-                        reason="Promote retrained V2 energy model.",
-                    )
-                )
-            activated = True
+                activated = True
 
         return EnergyTrainingOutcome(
             training_run=run_result,

@@ -67,7 +67,11 @@ def compute_theoretical_nameplate_energy_kwh(
 ) -> pd.Series:
     """Compute deterministic nameplate baseline electrical energy (kWh)."""
     util = (
-        planned_utilization_pct.fillna(100.0) / 100.0
+        pd.to_numeric(planned_utilization_pct, errors="raise")
+        .astype("Float64")
+        .fillna(100.0)
+        .astype(float)
+        / 100.0
         if planned_utilization_pct is not None
         else 1.0
     )
@@ -75,7 +79,45 @@ def compute_theoretical_nameplate_energy_kwh(
 
 
 def build_energy_derived_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Return leakage-safe derived feature specs for Food & Beverage Energy V2."""
+    """Return leakage-safe derived feature specs for Food & Beverage Energy V2.
+
+    On WP05+ (`CoreBaselineProfile.WP05_27CCE63`), emits a restricted `RowLocalExpr`
+    (`BinaryExpr` + `UnitScaleExpr`). Note that `RowLocalExpr` propagates `pd.NA` when
+    `planned_utilization_pct` is missing (see CIR-FB-001), whereas the legacy `develop`
+    (`5455cc8`) callback substitutes `100.0`%.
+    """
+    from taqamind.domains.food_beverage.core_compat import (
+        CoreBaselineProfile,
+        detect_core_baseline_profile,
+    )
+
+    profile = detect_core_baseline_profile()
+    if profile == CoreBaselineProfile.WP05_27CCE63:
+        from taqamind.core.feature_engineering import (
+            BinaryExpr,
+            BinaryOperator,
+            ColumnRef,
+            UnitScaleExpr,
+        )
+
+        return (
+            DerivedFeatureSpec(
+                feature_name="theoretical_nameplate_energy_kwh",
+                transform=BinaryExpr(
+                    op=BinaryOperator.MUL,
+                    left=BinaryExpr(
+                        op=BinaryOperator.MUL,
+                        left=ColumnRef(name="machine_rated_power_kw"),
+                        right=ColumnRef(name="planned_operating_duration_hr"),
+                    ),
+                    right=UnitScaleExpr(
+                        operand=ColumnRef(name="planned_utilization_pct"),
+                        factor=0.01,
+                    ),
+                ),
+            ),
+        )
+
     return (
         DerivedFeatureSpec(
             feature_name="theoretical_nameplate_energy_kwh",

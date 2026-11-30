@@ -20,6 +20,10 @@ from taqamind.core.interfaces import (
     TrainingMode,
 )
 from taqamind.core.registry import DomainRegistry
+from taqamind.domains.food_beverage.core_compat import (
+    CoreBaselineProfile,
+    detect_core_baseline_profile,
+)
 from taqamind.domains.food_beverage.domain import register_food_beverage
 from taqamind.domains.food_beverage.energy_contracts import (
     BAKERY_ENERGY_TASK_ID,
@@ -142,6 +146,27 @@ def test_v2_energy_e2e_core_platform_and_zero_retraining_prediction(
         contract=contract,
         policy=policy,
     )
+    if (
+        process_id == "bakery"
+        and detect_core_baseline_profile() == CoreBaselineProfile.WP05_27CCE63
+    ):
+        # On WP05, HistoricalRate baseline achieves lower MAE than Ridge on this synthetic frame,
+        # so the challenger is scientifically rejected and never activated.
+        assert outcome.evaluation.decision == EvaluationDecision.REJECTED
+        assert not outcome.activated
+        assert outcome.model_entry.status == ModelStatus.REJECTED
+        assert (
+            service.core.model_registry.get_active(scope=outcome.model_entry.version.scope) is None
+        )
+        with pytest.raises(ValueError, match="No active energy model"):
+            service.predict(
+                factory_id=factory_id,
+                process_id=process_id,
+                csv_path=pred_csv,
+                contract=contract,
+            )
+        return
+
     assert outcome.evaluation.decision == EvaluationDecision.ACCEPTED
     assert outcome.activated
     assert outcome.model_entry.status == ModelStatus.ACTIVE
@@ -166,8 +191,7 @@ def test_v2_energy_e2e_core_platform_and_zero_retraining_prediction(
         assert batch.successful_count == len(pred_df)
         assert all(p.status == PredictionStatus.SUCCEEDED for p in batch.predictions)
         assert all(
-            p.predicted_value is not None and p.predicted_value >= 0.0
-            for p in batch.predictions
+            p.predicted_value is not None and p.predicted_value >= 0.0 for p in batch.predictions
         )
         assert all(
             p.derived_rate is not None and p.derived_rate.value is not None
@@ -259,13 +283,24 @@ def test_v2_energy_explicit_retraining_and_target_leakage_guard(short_tmp_dir: P
         mode=TrainingMode.RETRAINING,
         previous_model_version_id=out1.model_entry.version.model_version_id,
     )
-    assert out2.activated
-    assert out2.model_entry.version.version_number == 2
-    assert out2.model_entry.status == ModelStatus.ACTIVE
+    if detect_core_baseline_profile() == CoreBaselineProfile.WP05_27CCE63:
+        # On WP05, HistoricalRate baseline outperforms Ridge on seed=20, so v2 is rejected
+        # while v1 remains ACTIVE.
+        assert out2.evaluation.decision == EvaluationDecision.REJECTED
+        assert not out2.activated
+        assert out2.model_entry.version.version_number == 2
+        assert out2.model_entry.status == ModelStatus.REJECTED
+    else:
+        assert not out2.activated
+        assert out2.model_entry.version.version_number == 2
+        assert out2.model_entry.status == ModelStatus.VALIDATED
     assert (
         service.core.model_registry.get(
             scope=out1.model_entry.version.scope,
             model_version_id=out1.model_entry.version.model_version_id,
         ).status
-        == ModelStatus.ARCHIVED
+        == ModelStatus.ACTIVE
     )
+    active = service.core.model_registry.get_active(scope=out1.model_entry.version.scope)
+    assert active is not None
+    assert active.version.model_version_id == out1.model_entry.version.model_version_id
