@@ -64,6 +64,27 @@ def candidate_implementation_fingerprint(override: str | None = None) -> str:
     )
 
 
+def current_execution_fingerprint(override: str | None = None, *, xgboost: bool) -> str:
+    """Extend WP05 identity with supervised execution semantics and direct runtime dependencies."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    from taqamind.core.interfaces.execution_policy import policy_identity
+
+    versions = {}
+    for dependency in ("psutil", "threadpoolctl"):
+        try:
+            versions[dependency] = version(dependency)
+        except PackageNotFoundError:
+            versions[dependency] = "not_installed"
+    return calculate_core_implementation_fingerprint(
+        extra={
+            "wp05": candidate_implementation_fingerprint(override),
+            "execution_policy": policy_identity(xgboost=xgboost),
+            "monitoring_dependencies": versions,
+        }
+    )
+
+
 def predictor_schema(contract: DatasetContract) -> tuple[FeatureContract, ...]:
     return tuple(contract.get_feature(name) for name in contract.predictor_names)
 

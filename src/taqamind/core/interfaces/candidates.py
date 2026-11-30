@@ -1,7 +1,8 @@
 """Model candidate results for controlled regression training."""
 
 from enum import StrEnum
-from typing import Self
+from math import isfinite
+from typing import Literal, Self
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -104,6 +105,68 @@ class CandidateModelReference(BaseModel):
         )
 
 
+class CandidateExecutionEvidence(BaseModel):
+    """Bounded, nondeterministic execution observations excluded from reuse identity."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    schedule_position: int = Field(ge=0)
+    effective_parameters: dict[str, str | int | float] = Field(max_length=8)
+    reason: (
+        Literal[
+            "CANDIDATE_TIMEOUT",
+            "MEMORY_LIMIT",
+            "MONITORING_UNAVAILABLE",
+            "WORKER_STARTUP_FAILED",
+            "WORKER_EXIT",
+            "WORKER_PROTOCOL_ERROR",
+            "OPTIONAL_DEPENDENCY_UNAVAILABLE",
+            "RUN_BUDGET_EXHAUSTED",
+            "CANDIDATE_TRAINING_FAILED",
+        ]
+        | None
+    ) = None
+    elapsed_seconds: float = Field(ge=0)
+    phases: dict[str, float] = Field(default_factory=dict, max_length=20)
+    native_pools: tuple[tuple[str, Literal[1]], ...] = Field(default=(), max_length=32)
+    worker_pid: int | None = Field(default=None, gt=0)
+    peak_worker_rss: int = Field(default=0, ge=0)
+    monitoring_samples: int = Field(default=0, ge=0)
+    descendant_count: int = Field(default=0, ge=0)
+    parent_rss_before: int = Field(default=0, ge=0)
+    parent_rss_after: int = Field(default=0, ge=0)
+    worker_exit_code: int | None = None
+    termination_requested: bool = False
+    unreferenced_artifact: CandidateModelReference | None = None
+
+    @model_validator(mode="after")
+    def validate_candidate_execution(self) -> Self:
+        if any(not isfinite(val) or val < 0 for val in self.phases.values()):
+            raise ValueError("Candidate phase durations must be finite and non-negative.")
+        return self
+
+
+class RunExecutionEvidence(BaseModel):
+    """Execution-wide WP06 settings and preparation measurements."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    policy_version: Literal[1] = 1
+    xgboost_available: bool
+    memory_mode: Literal["sampled_tree_rss"] = "sampled_tree_rss"
+    threshold_bytes: int = Field(gt=0)
+    sample_seconds: float = Field(gt=0)
+    elapsed_seconds: float = Field(ge=0)
+    phases: dict[str, float] = Field(default_factory=dict, max_length=12)
+    staged_bytes: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_run_execution(self) -> Self:
+        if any(not isfinite(val) or val < 0 for val in self.phases.values()):
+            raise ValueError("Run phase durations must be finite and non-negative.")
+        return self
+
+
 class CandidateResult(BaseModel):
     """Outcome of a single model training trial."""
 
@@ -132,6 +195,7 @@ class CandidateResult(BaseModel):
     error: ExecutionError | None = None
 
     skip_reason: NonEmptyString | None = None
+    execution: CandidateExecutionEvidence | None = None
 
     def get_metric(
         self,
@@ -221,6 +285,7 @@ class TrainingExecutionProvenance(BaseModel):
     preprocessing_version: int | None = Field(default=None, ge=1)
 
     implementation_override_sha256: SHA256Digest | None = None
+    execution_policy_version: Literal[1] | None = None
 
 
 class TrainingRunResult(BaseModel):
@@ -240,6 +305,29 @@ class TrainingRunResult(BaseModel):
     results: tuple[CandidateResult, ...]
 
     provenance: TrainingExecutionProvenance | None = None
+    execution: RunExecutionEvidence | None = None
+
+    @property
+    def execution_complete(self) -> bool:
+        if (
+            self.execution is None
+            or self.execution.elapsed_seconds >= self.configuration.budget.max_training_seconds
+        ):
+            return False
+        return bool(self.best_baseline and self.best_challenger) and all(
+            result.status == CandidateStatus.SUCCEEDED
+            or (
+                result.status == CandidateStatus.SKIPPED
+                and not self.execution.xgboost_available
+                and result.execution.reason == "OPTIONAL_DEPENDENCY_UNAVAILABLE"
+                and self.configuration.get_candidate(result.candidate_id).family.value == "xgboost"
+            )
+            for result in self.results
+        )
+
+    @property
+    def eligible_for_reuse(self) -> bool:
+        return self.execution_complete if self.execution else bool(self.successful_results)
 
     @property
     def successful_results(self) -> tuple[CandidateResult, ...]:
@@ -266,7 +354,9 @@ class TrainingRunResult(BaseModel):
             if value is None:
                 raise ValueError("Successful candidate has no primary metric.")
 
-            return value, str(result.candidate_id)
+            return value, str(result.execution.schedule_position).zfill(
+                20
+            ) if self.execution else str(result.candidate_id)
 
         return min(
             candidates,
@@ -303,6 +393,8 @@ class TrainingRunResult(BaseModel):
 
     @property
     def eligible_for_final_evaluation(self) -> bool:
+        if self.execution is not None and not self.execution_complete:
+            return False
         baseline = self.best_baseline
         challenger = self.best_challenger
 
@@ -339,7 +431,77 @@ class TrainingRunResult(BaseModel):
         if set(actual_ids) != expected_ids:
             raise ValueError("Training results must account for every candidate.")
 
+        current = (
+            self.provenance is not None and self.provenance.execution_policy_version is not None
+        )
+        if current != (self.execution is not None) or any(
+            (result.execution is not None) != current for result in self.results
+        ):
+            raise ValueError("Current training result requires complete execution evidence")
         context = self.development_split.context
+
+        if current:
+            from taqamind.core.interfaces.execution_policy import SAMPLE_SECONDS, execution_plan
+
+            if (
+                self.execution.threshold_bytes != self.configuration.budget.max_memory_mb * 1024**2
+                or self.execution.sample_seconds != SAMPLE_SECONDS
+            ):
+                raise ValueError("Training resource evidence disagrees with configuration.")
+            skip_only_reasons = {"OPTIONAL_DEPENDENCY_UNAVAILABLE", "RUN_BUDGET_EXHAUSTED"}
+            by_candidate = {result.candidate_id: result for result in self.results}
+            for position, planned in enumerate(execution_plan(self.configuration)):
+                result = by_candidate[planned.requested.candidate_id]
+                evidence = result.execution
+                expected_params = dict(planned.parameters)
+                actual_params = evidence.effective_parameters
+                params_exact = len(actual_params) == len(expected_params) and all(
+                    key in actual_params
+                    and type(actual_params[key]) is type(val)
+                    and actual_params[key] == val
+                    for key, val in expected_params.items()
+                )
+                if (
+                    evidence.schedule_position != position
+                    or not params_exact
+                    or (evidence.reason is None) != (result.status == CandidateStatus.SUCCEEDED)
+                ):
+                    raise ValueError(
+                        "Candidate execution evidence disagrees with its plan or outcome."
+                    )
+                if result.status == CandidateStatus.FAILED and evidence.reason in skip_only_reasons:
+                    raise ValueError("Failed candidate cannot carry a skip-only reason.")
+                if (
+                    result.status == CandidateStatus.SKIPPED
+                    and evidence.reason not in skip_only_reasons
+                ):
+                    raise ValueError("Skipped candidate cannot carry a failure-only reason.")
+                if evidence.reason == "OPTIONAL_DEPENDENCY_UNAVAILABLE" and (
+                    self.execution.xgboost_available or planned.requested.family.value != "xgboost"
+                ):
+                    raise ValueError(
+                        "Optional dependency absence reason disagrees with capability or family."
+                    )
+                if result.status == CandidateStatus.SUCCEEDED and (
+                    evidence.worker_pid is None
+                    or evidence.worker_exit_code != 0
+                    or evidence.termination_requested
+                    or evidence.unreferenced_artifact is not None
+                    or evidence.peak_worker_rss > self.execution.threshold_bytes
+                ):
+                    raise ValueError("Successful training requires a verified completed worker.")
+                if evidence.unreferenced_artifact is not None:
+                    unref = evidence.unreferenced_artifact
+                    if (
+                        unref.factory_id != context.factory_id
+                        or unref.execution_id != context.execution_id
+                        or unref.candidate_id != result.candidate_id
+                    ):
+                        raise ValueError(
+                            "Unreferenced candidate artifact does not match run/candidate scope."
+                        )
+                if result.error is not None and result.error.code != evidence.reason:
+                    raise ValueError("Candidate error disagrees with its execution reason.")
 
         expected_rows = self.development_split.validation.row_count
 

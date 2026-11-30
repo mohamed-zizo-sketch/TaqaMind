@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from taqamind.core.automl.candidate_preprocessing import (
     PREPROCESSING_VERSION,
     candidate_implementation_fingerprint,
+    current_execution_fingerprint,
 )
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.interfaces.artifacts import SHA256Digest
@@ -32,6 +34,7 @@ from taqamind.core.interfaces.evaluation import (
     FinalEvaluationResult,
     FrozenModelSelection,
 )
+from taqamind.core.interfaces.execution_policy import xgboost_available
 from taqamind.core.interfaces.lineage import RecordScope
 from taqamind.core.interfaces.model_registry import ModelRegistry, ModelScope
 from taqamind.core.interfaces.storage import ModelArtifactStorage, StorageError
@@ -48,6 +51,7 @@ from taqamind.core.interfaces.training_registry import (
     TrainingRegistry,
     TrainingReuseKey,
     calculate_contract_fingerprint,
+    calculate_current_configuration_fingerprint,
     calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
     find_previously_exposed_test_records,
@@ -163,6 +167,13 @@ class LocalTrainingRegistry(TrainingRegistry):
         }
 
     @staticmethod
+    def _publication_fingerprint(key: TrainingReuseKey, result: TrainingRunResult) -> str:
+        if result.execution is None or result.eligible_for_reuse:
+            return key.fingerprint
+        execution_id = result.development_split.context.execution_id
+        return sha256(f"wp06-incomplete:{key.fingerprint}:{execution_id}".encode()).hexdigest()
+
+    @staticmethod
     def _build_reuse_payload(
         *,
         key: TrainingReuseKey,
@@ -171,8 +182,8 @@ class LocalTrainingRegistry(TrainingRegistry):
         return {
             "training_run_id": str(result.training_run_id),
             "execution_id": str(result.development_split.context.execution_id),
-            "fingerprint": key.fingerprint,
-            "reusable": bool(result.successful_results),
+            "fingerprint": LocalTrainingRegistry._publication_fingerprint(key, result),
+            "reusable": result.eligible_for_reuse,
             "key": key.model_dump(mode="json"),
         }
 
@@ -490,10 +501,27 @@ class LocalTrainingRegistry(TrainingRegistry):
                 "to verify training_configuration_sha256."
             )
 
-        expected_cfg_sha256 = calculate_training_configuration_fingerprint(
-            result.configuration,
-            authoritative_policy,  # type: ignore[arg-type]
-        )
+        if result.execution is not None:
+            expected_cfg_sha256 = calculate_current_configuration_fingerprint(
+                result.configuration,
+                authoritative_policy,  # type: ignore[arg-type]
+                xgboost=result.execution.xgboost_available,
+            )
+        else:
+            expected_cfg_sha256 = calculate_training_configuration_fingerprint(
+                result.configuration,
+                authoritative_policy,  # type: ignore[arg-type]
+            )
+            if run_prov is not None and run_prov.implementation_sha256 in {
+                current_execution_fingerprint(
+                    run_prov.implementation_override_sha256,
+                    xgboost=xgb_cap,
+                )
+                for xgb_cap in (False, True)
+            }:
+                raise RegistryConflictError(
+                    "Current training result is missing WP06 execution evidence."
+                )
         if run_prov is not None and run_prov.training_configuration_sha256 != expected_cfg_sha256:
             raise RegistryConflictError(
                 "TrainingRunResult provenance training_configuration_sha256 does not match "
@@ -626,7 +654,11 @@ class LocalTrainingRegistry(TrainingRegistry):
                 diagnostics=(str(exc),),
             ) from exc
 
-        if r_run_id != result.training_run_id or r_fp != stored_key.fingerprint or r_fp != reuse_fp:
+        if (
+            r_run_id != result.training_run_id
+            or r_fp != self._publication_fingerprint(stored_key, result)
+            or r_fp != reuse_fp
+        ):
             raise RegistryConsistencyError(
                 f"Training reuse pointer '{reuse_fp}' mismatches training run "
                 f"'{result.training_run_id}'."
@@ -635,7 +667,7 @@ class LocalTrainingRegistry(TrainingRegistry):
             raise RegistryConsistencyError(
                 f"Training reuse pointer '{reuse_fp}' execution_id mismatch."
             )
-        if bool(reuse_payload.get("reusable")) != bool(result.successful_results):
+        if bool(reuse_payload.get("reusable")) != result.eligible_for_reuse:
             raise RegistryConsistencyError(
                 f"Training reuse pointer '{reuse_fp}' reusable flag disagrees with result status."
             )
@@ -671,10 +703,10 @@ class LocalTrainingRegistry(TrainingRegistry):
                 journal.schema_version != 1
                 or journal.factory_id != factory_id
                 or f".pending_result_{journal.operation_id}.json" != journal_path.name
-                or journal.fingerprint != journal.key.fingerprint
+                or journal.fingerprint != self._publication_fingerprint(journal.key, journal.result)
                 or journal.training_run_id != journal.result.training_run_id
                 or journal.execution_id != journal.result.development_split.context.execution_id
-                or journal.reusable != bool(journal.result.successful_results)
+                or journal.reusable != journal.result.eligible_for_reuse
             ):
                 raise RegistryConsistencyError(
                     f"TRAINING_RECOVERY_FAILED: Journal '{journal_path.name}' failed internal "
@@ -917,21 +949,28 @@ class LocalTrainingRegistry(TrainingRegistry):
             )
 
             # Never return incomplete or all-failed training runs as completed reusable results.
-            if not payload.get("reusable", False) or not result.successful_results:
+            if not payload.get("reusable", False) or not result.eligible_for_reuse:
                 return None
 
             # Always enforce full authoritative provenance on reuse lookups (fails closed on
             # unprovable legacy records).
             if self._require_current_preprocessing:
                 provenance = result.provenance
-                if (
-                    provenance is None
-                    or provenance.preprocessing_version != PREPROCESSING_VERSION
-                    or candidate_implementation_fingerprint(
-                        provenance.implementation_override_sha256
+                if provenance is None or provenance.preprocessing_version != PREPROCESSING_VERSION:
+                    return None
+                if result.execution is not None:
+                    capability = xgboost_available()
+                    if result.execution.xgboost_available != capability:
+                        return None
+                    expected_impl = current_execution_fingerprint(
+                        provenance.implementation_override_sha256,
+                        xgboost=capability,
                     )
-                    != key.implementation_sha256
-                ):
+                else:
+                    expected_impl = candidate_implementation_fingerprint(
+                        provenance.implementation_override_sha256,
+                    )
+                if expected_impl != key.implementation_sha256:
                     return None
             self._validate_reuse_key_matches_result(key=key, result=result)
             return result
@@ -958,7 +997,8 @@ class LocalTrainingRegistry(TrainingRegistry):
             factory_id=factory_id,
             execution_id=execution_id,
         )
-        reuse_path = self._reuse_path(factory_id=factory_id, fingerprint=key.fingerprint)
+        fingerprint = self._publication_fingerprint(key, result)
+        reuse_path = self._reuse_path(factory_id=factory_id, fingerprint=fingerprint)
 
         with locked_path(self._factory_lock(factory_id)):
             self._reconcile_pending_results_locked(factory_id=factory_id)
@@ -982,7 +1022,7 @@ class LocalTrainingRegistry(TrainingRegistry):
                         "Conflicting training result for existing execution_id."
                     )
                 ex_fp = existing_exec.get("reuse_fingerprint")
-                if ex_fp is not None and ex_fp != key.fingerprint:
+                if ex_fp is not None and ex_fp != fingerprint:
                     raise RegistryConflictError(
                         "Conflicting reuse fingerprint for existing execution_id."
                     )
@@ -993,7 +1033,7 @@ class LocalTrainingRegistry(TrainingRegistry):
                     raise RegistryConflictError(
                         "TrainingReuseKey already bound to a different training_run_id."
                     )
-                if existing_reuse.get("fingerprint") != key.fingerprint:
+                if existing_reuse.get("fingerprint") != fingerprint:
                     raise RegistryConflictError("Stored TrainingReuseKey fingerprint mismatch.")
                 existing_stored_key = existing_reuse.get("key")
                 if existing_stored_key is None or (
@@ -1022,8 +1062,8 @@ class LocalTrainingRegistry(TrainingRegistry):
                 factory_id=factory_id,
                 training_run_id=result.training_run_id,
                 execution_id=execution_id,
-                fingerprint=key.fingerprint,
-                reusable=bool(result.successful_results),
+                fingerprint=fingerprint,
+                reusable=result.eligible_for_reuse,
                 key=key,
                 result=result,
             )
@@ -1041,7 +1081,7 @@ class LocalTrainingRegistry(TrainingRegistry):
                     self._build_execution_payload(
                         execution_id=execution_id,
                         training_run_id=result.training_run_id,
-                        reuse_fingerprint=key.fingerprint,
+                        reuse_fingerprint=fingerprint,
                     ),
                     indent=2,
                 )

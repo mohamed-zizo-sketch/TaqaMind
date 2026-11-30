@@ -53,7 +53,6 @@ from taqamind.core.interfaces import (
     TrainingRunResult,
     calculate_contract_fingerprint,
     calculate_split_fingerprint,
-    calculate_training_configuration_fingerprint,
 )
 from taqamind.core.lineage import LocalRecordLineageRegistry
 from taqamind.core.pipeline import CorePlatformServices
@@ -454,7 +453,7 @@ def _build_full_training_fixture(
         dataset_content_sha256=engineered.reference.content_sha256,
         contract_sha256=calculate_contract_fingerprint(contract),
         split_sha256=calculate_split_fingerprint(manifest, membership),
-        training_configuration_sha256=calculate_training_configuration_fingerprint(config, policy),
+        training_configuration_sha256=trainer.configuration_fingerprint(config, policy),
         implementation_sha256=effective_impl,
     )
     return {

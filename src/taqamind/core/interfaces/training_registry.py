@@ -122,6 +122,7 @@ def calculate_training_configuration_fingerprint(
         mode="json",
         exclude={
             "configuration_id": True,
+            "budget": {"memory_mode"},
             "justification": True,
             "candidates": {
                 "__all__": {"candidate_id": True},
@@ -141,6 +142,32 @@ def calculate_training_configuration_fingerprint(
     }
 
     return _hash_payload(payload)
+
+
+def calculate_current_configuration_fingerprint(
+    configuration: TrainingConfiguration,
+    policy: AcceptancePolicy,
+    *,
+    xgboost: bool,
+) -> str:
+    """Hash the WP06 effective execution plan without altering historical fingerprints."""
+    from taqamind.core.interfaces.execution_policy import execution_plan, policy_identity
+
+    return _hash_payload(
+        {
+            "policy": policy_identity(xgboost=xgboost),
+            "budget": configuration.budget.model_dump(mode="json"),
+            "task": configuration.task_type,
+            "seed": configuration.random_seed,
+            "primary_metric": configuration.primary_metric,
+            "secondary_metrics": configuration.secondary_metrics,
+            "acceptance": [policy.minimum_improvement_pct, policy.maximum_test_mae],
+            "schedule": [
+                [item.requested.family, item.requested.role, item.parameters]
+                for item in execution_plan(configuration)
+            ],
+        }
+    )
 
 
 def calculate_split_fingerprint(

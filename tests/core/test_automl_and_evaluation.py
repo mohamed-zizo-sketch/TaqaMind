@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import builtins
 import pickle
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -18,7 +18,9 @@ from taqamind.core.automl import (
     LocalEvaluationRegistry,
     LocalProtectedTestDataProvider,
     LocalTrainingRegistry,
+    _candidate_supervisor,
 )
+from taqamind.core.automl import trainer as trainer_module
 from taqamind.core.automl.candidate_preprocessing import CandidatePreprocessor
 from taqamind.core.contracts import (
     ConfirmationStatus,
@@ -78,7 +80,6 @@ from taqamind.core.interfaces.training_registry import (
     TrainingReuseKey,
     calculate_contract_fingerprint,
     calculate_split_fingerprint,
-    calculate_training_configuration_fingerprint,
 )
 from taqamind.core.lineage import LocalRecordLineageRegistry, RecordMembershipBuilder
 from taqamind.core.mapping import DeterministicColumnMapper
@@ -95,6 +96,7 @@ from taqamind.core.splitting import (
     LocalRecordUsageRegistry,
     LocalSplitRegistry,
 )
+from tests.core.wp06_worker_fixtures import guarded_worker
 
 
 def _build_contract() -> DatasetContract:
@@ -535,21 +537,13 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
         model_storage=model_storage,
         implementation_override_sha256=impl_sha if use_override else None,
     )
-    original_fit = CandidatePreprocessor._fit_validated
-    fitted_families = []
-
-    def fit_train_predictors(frame, **kwargs):
-        assert set(frame.columns) == set(contract.predictor_names)
-        assert len(frame) == len(manifest.train.record_ids)
-        fitted_families.append(kwargs["family"])
-        return original_fit(frame, **kwargs)
 
     def deny_protected_access(*args, **kwargs):
         pytest.fail("Protected test access during candidate training.")
 
     with monkeypatch.context() as train_patch:
         train_patch.setattr(test_provider, "open_test", deny_protected_access)
-        train_patch.setattr(CandidatePreprocessor, "_fit_validated", fit_train_predictors)
+        train_patch.setattr(_candidate_supervisor, "candidate_worker", guarded_worker)
         run_result = trainer.train(
             authorization=auth,
             contract=contract,
@@ -557,7 +551,9 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
             policy=policy,
         )
 
-    assert set(fitted_families) == set(ModelFamily)
+    assert {
+        config.get_candidate(item.candidate_id).family for item in run_result.successful_results
+    } == set(ModelFamily)
     assert len(run_result.results) == 8
     formats = {}
     for result in run_result.successful_results:
@@ -582,7 +578,7 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(
         dataset_content_sha256=ing.reference.content_sha256,
         contract_sha256=calculate_contract_fingerprint(contract),
         split_sha256=calculate_split_fingerprint(manifest, membership_manifest),
-        training_configuration_sha256=calculate_training_configuration_fingerprint(config, policy),
+        training_configuration_sha256=trainer.configuration_fingerprint(config, policy),
         implementation_sha256=trainer.implementation_sha256,
     )
     training_registry.register_result(factory_id=ctx.factory_id, key=reuse_key, result=run_result)
@@ -716,21 +712,13 @@ def test_wp05_candidate_resource_failure_and_optional_dependency_are_isolated(
         ),
         justification="Check independent outcomes for candidate-specific preprocessing failures.",
     )
-    fit = CandidatePreprocessor._fit_validated
-    import_module = builtins.__import__
-
-    def limit_forest(frame, **kwargs):
-        if kwargs["family"] == ModelFamily.RANDOM_FOREST:
-            kwargs["allocation_limit_bytes"] = 1
-        return fit(frame, **kwargs)
-
-    def missing_xgboost(name, *args, **kwargs):
-        if name == "xgboost":
-            raise ModuleNotFoundError("Test has no XGBoost", name="xgboost")
-        return import_module(name, *args, **kwargs)
-
-    monkeypatch.setattr(CandidatePreprocessor, "_fit_validated", limit_forest)
-    monkeypatch.setattr(builtins, "__import__", missing_xgboost)
+    monkeypatch.setattr(trainer_module, "xgboost_available", lambda: False)
+    trainer = ControlledAutoMLTrainer(
+        development_data_provider=provider, model_storage=model_storage
+    )
+    monkeypatch.setattr(
+        _candidate_supervisor, "candidate_worker", partial(guarded_worker, fault="forest_guard")
+    )
     result = trainer.train(
         authorization=auth,
         contract=contract,

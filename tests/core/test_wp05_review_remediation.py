@@ -1,8 +1,8 @@
 """Focused regressions for the WP05 independent review."""
 
 import pickle
-import weakref
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -10,7 +10,11 @@ import pytest
 from pydantic import ValidationError
 from sklearn.linear_model import Ridge
 
-from taqamind.core.automl import ControlledAutoMLTrainer, LocalDevelopmentDataProvider
+from taqamind.core.automl import (
+    ControlledAutoMLTrainer,
+    LocalDevelopmentDataProvider,
+    _candidate_supervisor,
+)
 from taqamind.core.automl import trainer as trainer_module
 from taqamind.core.automl.candidate_bundle import bundle_prediction
 from taqamind.core.automl.candidate_preprocessing import (
@@ -18,13 +22,14 @@ from taqamind.core.automl.candidate_preprocessing import (
     CandidatePreprocessor,
     PreprocessingError,
     apply_scale,
-    candidate_implementation_fingerprint,
+    current_execution_fingerprint,
     stable_scale,
 )
 from taqamind.core.contracts.enums import MissingValuePolicy
 from taqamind.core.contracts.feature import FeatureContract
 from taqamind.core.interfaces.candidates import CandidateStatus
 from taqamind.core.interfaces.evaluation import AcceptancePolicy
+from taqamind.core.interfaces.execution_policy import xgboost_available
 from taqamind.core.interfaces.storage import ArtifactIntegrityError
 from taqamind.core.interfaces.training import (
     CandidateConfiguration,
@@ -35,6 +40,7 @@ from taqamind.core.interfaces.training import (
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 from tests.core.test_automl_and_evaluation import _setup_split_and_registries
 from tests.core.test_wp05_candidate_preprocessing import BUDGET, LINE, MASS, _build_contract
+from tests.core.wp06_worker_fixtures import guarded_worker
 
 
 def _with_feature(name, **updates):
@@ -125,15 +131,10 @@ def test_xgboost_import_error_after_resolution_propagates(flow, monkeypatch):
     pytest.importorskip("xgboost")
     _, _, _, provider, storage = flow
     trainer = ControlledAutoMLTrainer(development_data_provider=provider, model_storage=storage)
-    original = trainer._build_estimator
-
-    def build(**kwargs):
-        if kwargs["candidate"].family == ModelFamily.XGBOOST:
-            raise ImportError("fixture estimator initialization")
-        return original(**kwargs)
-
-    monkeypatch.setattr(trainer, "_build_estimator", build)
-    with pytest.raises(ImportError, match="fixture estimator initialization"):
+    monkeypatch.setattr(
+        _candidate_supervisor, "candidate_worker", partial(guarded_worker, fault="import_error")
+    )
+    with pytest.raises(ImportError, match="estimator initialization"):
         _train(flow, trainer, ModelFamily.XGBOOST)
 
 
@@ -141,35 +142,15 @@ def test_xgboost_import_error_after_resolution_propagates(flow, monkeypatch):
 def test_failed_candidate_releases_estimator_before_next_candidate(flow, monkeypatch, failure):
     _, _, _, provider, storage = flow
     trainer = ControlledAutoMLTrainer(development_data_provider=provider, model_storage=storage)
-    original = trainer._build_estimator
-    original_dump = pickle.dump
-    failed_state = None
-
-    def build(**kwargs):
-        nonlocal failed_state
-        if failed_state is not None:
-            assert failed_state() is None
-        estimator = original(**kwargs)
-        if kwargs["candidate"].family == ModelFamily.DUMMY_REGRESSOR and failure != "serialization":
-            failed_state = weakref.ref(estimator)
-
-            def fail(*args, **kwargs):
-                raise PreprocessingError(f"fixture {failure} failure")
-
-            setattr(estimator, failure, fail)
-        return estimator
-
-    def dump(bundle, stream):
-        nonlocal failed_state
-        if failure == "serialization" and bundle["family"] == "dummy_regressor":
-            failed_state = weakref.ref(bundle["estimator"])
-            raise PreprocessingError("fixture serialization budget rejection")
-        return original_dump(bundle, stream)
-
-    monkeypatch.setattr(trainer, "_build_estimator", build)
-    monkeypatch.setattr(trainer_module.pickle, "dump", dump)
+    monkeypatch.setattr(
+        _candidate_supervisor, "candidate_worker", partial(guarded_worker, fault=failure)
+    )
     result = _train(flow, trainer)
     assert [r.status for r in result.results] == [CandidateStatus.FAILED, CandidateStatus.SUCCEEDED]
+    failed, succeeded = result.results
+    assert failed.execution.worker_pid != succeeded.execution.worker_pid
+    assert failed.execution.worker_exit_code == 0
+    assert succeeded.execution.worker_exit_code == 0
 
 
 def _bundle(prep, estimator, contract):
@@ -211,7 +192,7 @@ def test_malformed_numeric_fitted_state_is_rejected_with_controlled_error(change
 
 
 def test_effective_fingerprint_is_not_double_namespaced():
-    effective = candidate_implementation_fingerprint()
+    effective = current_execution_fingerprint(xgboost=xgboost_available())
     trainer = ControlledAutoMLTrainer(
         development_data_provider=None, model_storage=None, implementation_sha256=effective
     )
@@ -357,7 +338,7 @@ def test_versioned_bundle_rejects_profile_specific_invalid_state(family):
 
 def test_explicit_effective_and_raw_override_are_distinguished():
     raw = "f" * 64
-    effective = candidate_implementation_fingerprint(raw)
+    effective = current_execution_fingerprint(raw, xgboost=xgboost_available())
     with pytest.raises(ValueError, match="Effective implementation fingerprint"):
         ControlledAutoMLTrainer(
             development_data_provider=None, model_storage=None, implementation_sha256=raw
