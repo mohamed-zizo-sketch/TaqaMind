@@ -25,7 +25,7 @@ from taqamind.core.mapping import DeterministicColumnMapper
 from taqamind.core.prediction import CorePredictionEngine, LocalActiveModelProvider
 from taqamind.core.preprocessing import ContractDataCleaner
 from taqamind.core.profiling import PandasDataProfiler
-from taqamind.core.readiness import CoreTrainingReadinessChecker
+from taqamind.core.readiness import CoreTrainingReadinessChecker, TrainingReadinessPolicy
 from taqamind.core.registry import (
     LocalDatasetArtifactStorage,
     LocalDatasetRegistry,
@@ -79,6 +79,7 @@ class CorePlatformServices:
         *,
         raw_csv_policy: CsvResourcePolicy = DEFAULT_RAW_CSV_POLICY,
         internal_csv_policy: CsvResourcePolicy = DEFAULT_INTERNAL_CSV_POLICY,
+        readiness_policy: TrainingReadinessPolicy | None = None,
     ) -> CorePlatformServices:
         """Construct a complete factory-isolated local Core platform stack under root_dir."""
         root = Path(root_dir)
@@ -160,7 +161,10 @@ class CorePlatformServices:
             ),
             membership_builder=membership_builder,
             readiness_checker=CoreTrainingReadinessChecker(
-                dataset_storage, lineage_registry, resource_policy=internal_csv_policy
+                dataset_storage,
+                lineage_registry,
+                policy=readiness_policy,
+                resource_policy=internal_csv_policy,
             ),
             splitter=CoreDatasetSplitter(
                 dataset_storage, lineage_registry, resource_policy=internal_csv_policy
@@ -169,6 +173,7 @@ class CorePlatformServices:
                 dataset_storage,
                 lineage_registry,
                 usage_registry,
+                readiness_policy=readiness_policy,
                 resource_policy=internal_csv_policy,
             ),
             development_data_provider=development_data_provider,
