@@ -52,16 +52,12 @@ class ValidationMetric(BaseModel):
     def validate_metric(self) -> Self:
         if self.value is None:
             if self.undefined_reason is None:
-                raise ValueError(
-                    "Undefined metrics require a reason."
-                )
+                raise ValueError("Undefined metrics require a reason.")
 
             return self
 
         if self.undefined_reason is not None:
-            raise ValueError(
-                "Defined metrics cannot have an undefined reason."
-            )
+            raise ValueError("Defined metrics cannot have an undefined reason.")
 
         if self.metric in {
             RegressionMetric.MAE,
@@ -69,15 +65,11 @@ class ValidationMetric(BaseModel):
             RegressionMetric.WAPE,
         }:
             if self.value < 0:
-                raise ValueError(
-                    "Error metrics cannot be negative."
-                )
+                raise ValueError("Error metrics cannot be negative.")
 
         if self.metric == RegressionMetric.R2:
             if self.value > 1:
-                raise ValueError(
-                    "R2 cannot exceed one."
-                )
+                raise ValueError("R2 cannot exceed one.")
 
         return self
 
@@ -153,41 +145,26 @@ class CandidateResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_result(self) -> Self:
-        metrics = [
-            item.metric
-            for item in self.validation_metrics
-        ]
+        metrics = [item.metric for item in self.validation_metrics]
 
         if len(metrics) != len(set(metrics)):
-            raise ValueError(
-                "Validation metrics must be unique."
-            )
+            raise ValueError("Validation metrics must be unique.")
 
         if self.status == CandidateStatus.SUCCEEDED:
             if self.model_reference is None:
-                raise ValueError(
-                    "Successful candidates require a model reference."
-                )
+                raise ValueError("Successful candidates require a model reference.")
 
             if self.model_reference.candidate_id != self.candidate_id:
-                raise ValueError(
-                    "Candidate model reference mismatch."
-                )
+                raise ValueError("Candidate model reference mismatch.")
 
             if self.evaluated_row_count is None:
-                raise ValueError(
-                    "Successful candidates require evaluation row count."
-                )
+                raise ValueError("Successful candidates require evaluation row count.")
 
             if self.get_metric(RegressionMetric.MAE) is None:
-                raise ValueError(
-                    "Successful candidates require a defined MAE."
-                )
+                raise ValueError("Successful candidates require a defined MAE.")
 
             if self.error is not None or self.skip_reason is not None:
-                raise ValueError(
-                    "Successful candidate cannot contain failure information."
-                )
+                raise ValueError("Successful candidate cannot contain failure information.")
 
         else:
             if (
@@ -195,33 +172,51 @@ class CandidateResult(BaseModel):
                 or self.validation_metrics
                 or self.evaluated_row_count is not None
             ):
-                raise ValueError(
-                    "Unsuccessful candidates cannot expose usable model results."
-                )
+                raise ValueError("Unsuccessful candidates cannot expose usable model results.")
 
             if self.status == CandidateStatus.FAILED:
                 if self.error is None:
-                    raise ValueError(
-                        "Failed candidates require error information."
-                    )
+                    raise ValueError("Failed candidates require error information.")
 
                 if self.skip_reason is not None:
-                    raise ValueError(
-                        "Failed candidates cannot contain a skip reason."
-                    )
+                    raise ValueError("Failed candidates cannot contain a skip reason.")
 
             elif self.status == CandidateStatus.SKIPPED:
                 if self.skip_reason is None:
-                    raise ValueError(
-                        "Skipped candidates require a reason."
-                    )
+                    raise ValueError("Skipped candidates require a reason.")
 
                 if self.error is not None:
-                    raise ValueError(
-                        "Skipped candidates cannot contain execution errors."
-                    )
+                    raise ValueError("Skipped candidates cannot contain execution errors.")
 
         return self
+
+
+class TrainingExecutionProvenance(BaseModel):
+    """Authoritative execution provenance captured during controlled training."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        allow_inf_nan=False,
+    )
+
+    execution_id: UUID
+
+    split_id: UUID
+
+    dataset_revision_id: UUID
+
+    leakage_validation_id: UUID
+
+    contract_sha256: SHA256Digest
+
+    policy_minimum_improvement_pct: float = Field(gt=0, le=100)
+
+    policy_maximum_test_mae: float | None = Field(default=None, gt=0)
+
+    training_configuration_sha256: SHA256Digest
+
+    implementation_sha256: SHA256Digest
 
 
 class TrainingRunResult(BaseModel):
@@ -240,12 +235,12 @@ class TrainingRunResult(BaseModel):
 
     results: tuple[CandidateResult, ...]
 
+    provenance: TrainingExecutionProvenance | None = None
+
     @property
     def successful_results(self) -> tuple[CandidateResult, ...]:
         return tuple(
-            result
-            for result in self.results
-            if result.status == CandidateStatus.SUCCEEDED
+            result for result in self.results if result.status == CandidateStatus.SUCCEEDED
         )
 
     def get_best_result(
@@ -255,23 +250,17 @@ class TrainingRunResult(BaseModel):
         candidates = [
             result
             for result in self.successful_results
-            if self.configuration.get_candidate(
-                result.candidate_id
-            ).role == role
+            if self.configuration.get_candidate(result.candidate_id).role == role
         ]
 
         if not candidates:
             return None
 
         def ranking_key(result: CandidateResult) -> tuple[float, str]:
-            value = result.get_metric(
-                self.configuration.primary_metric
-            )
+            value = result.get_metric(self.configuration.primary_metric)
 
             if value is None:
-                raise ValueError(
-                    "Successful candidate has no primary metric."
-                )
+                raise ValueError("Successful candidate has no primary metric.")
 
             return value, str(result.candidate_id)
 
@@ -282,15 +271,11 @@ class TrainingRunResult(BaseModel):
 
     @property
     def best_baseline(self) -> CandidateResult | None:
-        return self.get_best_result(
-            CandidateRole.BASELINE
-        )
+        return self.get_best_result(CandidateRole.BASELINE)
 
     @property
     def best_challenger(self) -> CandidateResult | None:
-        return self.get_best_result(
-            CandidateRole.CHALLENGER
-        )
+        return self.get_best_result(CandidateRole.CHALLENGER)
 
     @property
     def validation_improvement_pct(self) -> float | None:
@@ -300,13 +285,9 @@ class TrainingRunResult(BaseModel):
         if baseline is None or challenger is None:
             return None
 
-        baseline_mae = baseline.get_metric(
-            RegressionMetric.MAE
-        )
+        baseline_mae = baseline.get_metric(RegressionMetric.MAE)
 
-        challenger_mae = challenger.get_metric(
-            RegressionMetric.MAE
-        )
+        challenger_mae = challenger.get_metric(RegressionMetric.MAE)
 
         if baseline_mae is None or challenger_mae is None:
             return None
@@ -314,10 +295,7 @@ class TrainingRunResult(BaseModel):
         if baseline_mae == 0:
             return None
 
-        return (
-            (baseline_mae - challenger_mae)
-            / baseline_mae
-        ) * 100
+        return ((baseline_mae - challenger_mae) / baseline_mae) * 100
 
     @property
     def eligible_for_final_evaluation(self) -> bool:
@@ -328,22 +306,16 @@ class TrainingRunResult(BaseModel):
             return False
 
         dummy_succeeded = any(
-            self.configuration.get_candidate(
-                result.candidate_id
-            ).family.value == "dummy_regressor"
+            self.configuration.get_candidate(result.candidate_id).family.value == "dummy_regressor"
             for result in self.successful_results
         )
 
         if not dummy_succeeded:
             return False
 
-        baseline_mae = baseline.get_metric(
-            RegressionMetric.MAE
-        )
+        baseline_mae = baseline.get_metric(RegressionMetric.MAE)
 
-        challenger_mae = challenger.get_metric(
-            RegressionMetric.MAE
-        )
+        challenger_mae = challenger.get_metric(RegressionMetric.MAE)
 
         return (
             baseline_mae is not None
@@ -353,31 +325,19 @@ class TrainingRunResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_training_run(self) -> Self:
-        expected_ids = {
-            candidate.candidate_id
-            for candidate in self.configuration.candidates
-        }
+        expected_ids = {candidate.candidate_id for candidate in self.configuration.candidates}
 
-        actual_ids = [
-            result.candidate_id
-            for result in self.results
-        ]
+        actual_ids = [result.candidate_id for result in self.results]
 
         if len(actual_ids) != len(set(actual_ids)):
-            raise ValueError(
-                "Candidate results must be unique."
-            )
+            raise ValueError("Candidate results must be unique.")
 
         if set(actual_ids) != expected_ids:
-            raise ValueError(
-                "Training results must account for every candidate."
-            )
+            raise ValueError("Training results must account for every candidate.")
 
         context = self.development_split.context
 
-        expected_rows = (
-            self.development_split.validation.row_count
-        )
+        expected_rows = self.development_split.validation.row_count
 
         expected_metrics = {
             self.configuration.primary_metric,
@@ -388,50 +348,41 @@ class TrainingRunResult(BaseModel):
 
         for result in self.results:
             if result.timing.started_at < context.created_at:
-                raise ValueError(
-                    "Candidate training precedes execution creation."
-                )
+                raise ValueError("Candidate training precedes execution creation.")
 
             if result.status != CandidateStatus.SUCCEEDED:
                 continue
 
             if result.evaluated_row_count != expected_rows:
-                raise ValueError(
-                    "Candidate validation row count mismatch."
-                )
+                raise ValueError("Candidate validation row count mismatch.")
 
-            actual_metrics = {
-                metric.metric
-                for metric in result.validation_metrics
-            }
+            actual_metrics = {metric.metric for metric in result.validation_metrics}
 
             if actual_metrics != expected_metrics:
-                raise ValueError(
-                    "Candidate evaluation metrics do not match configuration."
-                )
+                raise ValueError("Candidate evaluation metrics do not match configuration.")
 
             reference = result.model_reference
 
             if reference is None:
-                raise ValueError(
-                    "Missing candidate model reference."
-                )
+                raise ValueError("Missing candidate model reference.")
 
             if reference.factory_id != context.factory_id:
-                raise ValueError(
-                    "Candidate model factory mismatch."
-                )
+                raise ValueError("Candidate model factory mismatch.")
 
             if reference.execution_id != context.execution_id:
-                raise ValueError(
-                    "Candidate model execution mismatch."
-                )
+                raise ValueError("Candidate model execution mismatch.")
 
             if reference.artifact_id in artifact_ids:
-                raise ValueError(
-                    "Candidate model artifacts must be unique."
-                )
+                raise ValueError("Candidate model artifacts must be unique.")
 
             artifact_ids.add(reference.artifact_id)
+
+        if self.provenance is not None:
+            if self.provenance.execution_id != context.execution_id:
+                raise ValueError("Training execution provenance execution_id mismatch.")
+            if self.provenance.split_id != self.development_split.split_id:
+                raise ValueError("Training execution provenance split_id mismatch.")
+            if self.provenance.dataset_revision_id != self.development_split.dataset_revision_id:
+                raise ValueError("Training execution provenance dataset_revision_id mismatch.")
 
         return self

@@ -392,10 +392,36 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     )
                 conn.commit()
             os.replace(tmp_db, self._index_db_path(scope))
-            fsync_directory(scope_dir)
         except BaseException:
             tmp_db.unlink(missing_ok=True)
             raise
+
+        try:
+            fsync_directory(scope_dir)
+        except OSError as exc:
+            self._invalidate_scope_verified(scope)
+            pending_path = self._pending_mutation_path(scope)
+            if not pending_path.is_file():
+                try:
+                    write_marker_text(
+                        pending_path,
+                        json.dumps(
+                            {
+                                "operation": "index_rebuild",
+                                "status": "reconciliation_required",
+                                "error": str(exc),
+                                "started_at": datetime.now(UTC).isoformat(),
+                            },
+                            indent=2,
+                        ),
+                    )
+                except OSError:
+                    pass
+            raise RegistryConsistencyError(
+                "INDEX_POST_REPLACE_FSYNC_FAILED: index.sqlite3 replacement succeeded but "
+                f"directory fsync failed; reconciliation against disk is required: {exc}",
+                diagnostics=(str(exc),),
+            ) from exc
 
     def _ensure_scope_verified_locked(
         self,
@@ -517,6 +543,14 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
 
     def inspect_scope_inventory(self, *, scope: RecordScope) -> ScopeLineageInventory:
         """Inspect persisted scope metadata read-only without creating files or SQLite DBs."""
+        return self._inspect_scope_inventory_internal(scope=scope, ignore_pending_marker=False)
+
+    def _inspect_scope_inventory_internal(
+        self,
+        *,
+        scope: RecordScope,
+        ignore_pending_marker: bool = False,
+    ) -> ScopeLineageInventory:
         namespace_dir = self._namespace_dir(scope)
         sibling_versions: list[str] = []
         if namespace_dir.is_dir():
@@ -545,7 +579,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
         json_versions: dict[str, RecordVersion] = {}
         confirmed_bks: dict[str, str] = {}
 
-        if self._pending_mutation_path(scope).is_file():
+        if not ignore_pending_marker and self._pending_mutation_path(scope).is_file():
             errors.append(
                 "REGISTRY_RECOVERY_REQUIRED: Incomplete historical registration marker "
                 "'.pending_mutation.json' exists in scope."
@@ -796,9 +830,65 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
             index_version_count=index_ver_count,
             inventory_errors=tuple(errors),
         )
-        if inventory.is_consistent and scope_dir in self._active_locked_scopes():
+        if (
+            not ignore_pending_marker
+            and inventory.is_consistent
+            and scope_dir in self._active_locked_scopes()
+        ):
             self._mark_scope_verified(scope, is_empty=inventory.is_empty)
         return inventory
+
+    def _validate_pending_marker_for_clear(self, scope: RecordScope, pending_path: Path) -> None:
+        """Verify whether the pending operation in .pending_mutation.json is resolvable."""
+        try:
+            raw = pending_path.read_text(encoding="utf-8")
+            marker = json.loads(raw)
+        except (OSError, ValueError) as exc:
+            raise RegistryConsistencyError(
+                "REGISTRY_RECOVERY_REQUIRED: Corrupt pending mutation marker "
+                f"'{pending_path.name}': {exc}",
+                diagnostics=(str(exc),),
+            ) from exc
+
+        if not isinstance(marker, dict):
+            raise RegistryConsistencyError(
+                "REGISTRY_RECOVERY_REQUIRED: Pending mutation marker must be a JSON object."
+            )
+
+        status = marker.get("status")
+        if status == "rollback_incomplete":
+            raise RegistryConsistencyError(
+                "REGISTRY_RECOVERY_REQUIRED: Prior operation rollback failed; manual audit "
+                "required before clearing pending marker.",
+                diagnostics=tuple(str(err) for err in marker.get("rollback_errors", ())),
+            )
+
+        operation = marker.get("operation")
+        if operation == "register_batch":
+            has_expected_targets = any(
+                key in marker for key in ("identities", "versions", "manifest_revision_id")
+            )
+            if has_expected_targets:
+                expected_ids = marker.get("identities") or ()
+                expected_vers = marker.get("versions") or ()
+                expected_manifest = marker.get("manifest_revision_id")
+                target_paths: list[Path] = []
+                for rid in expected_ids:
+                    target_paths.append(self._identity_path(scope, UUID(str(rid))))
+                for vid in expected_vers:
+                    target_paths.append(self._version_path(scope, UUID(str(vid))))
+                if expected_manifest is not None:
+                    target_paths.append(self._membership_path(scope, UUID(str(expected_manifest))))
+                if target_paths:
+                    present_count = sum(1 for p in target_paths if p.is_file())
+                    if 0 < present_count < len(target_paths):
+                        missing = [p.name for p in target_paths if not p.is_file()]
+                        raise RegistryConsistencyError(
+                            "INCOMPLETE_BATCH_OPERATION: Interrupted register_batch left a "
+                            "partial multi-file publication on disk; index rebuild alone cannot "
+                            "restore missing batch records.",
+                            diagnostics=tuple(missing[:20]),
+                        )
 
     def rebuild_scope_index(
         self,
@@ -810,9 +900,9 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
     ) -> ScopeLineageInventory:
         """Explicitly authorized recovery operation to rebuild index.sqlite3 from valid JSON.
 
-        Never deletes, re-keys, or modifies authoritative JSON files. Refuses to rebuild
-        if authoritative JSON files contain corruption, duplicate confirmed keys, orphan
-        versions, broken version chains, or invalid membership references.
+        Never deletes, re-keys, or modifies authoritative JSON files. Preserves the
+        pending recovery marker until index build, publication, and verification complete,
+        and refuses to clear markers representing unresolvable partial batch operations.
         """
         if not authorized_by or not authorized_by.strip():
             raise ValueError("rebuild_scope_index requires a non-empty authorized_by actor.")
@@ -820,23 +910,28 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
             raise ValueError("rebuild_scope_index requires a non-empty audit reason.")
 
         with self.scope_registration_lock(scope):
+            self._invalidate_scope_verified(scope)
             pending_path = self._pending_mutation_path(scope)
-            if pending_path.is_file() and not clear_pending_marker:
-                raise RegistryConsistencyError(
-                    "REGISTRY_RECOVERY_REQUIRED: Pending mutation marker exists; pass "
-                    "clear_pending_marker=True only after auditing authoritative JSON files."
-                )
+            if pending_path.is_file():
+                if not clear_pending_marker:
+                    raise RegistryConsistencyError(
+                        "REGISTRY_RECOVERY_REQUIRED: Pending mutation marker exists; pass "
+                        "clear_pending_marker=True only after auditing authoritative JSON files."
+                    )
+                self._validate_pending_marker_for_clear(scope, pending_path)
 
-            # Inspect JSON state by temporarily ignoring index.sqlite3 divergence.
+            # Inspect JSON integrity before building replacement index.
             db_path = self._index_db_path(scope)
-            inv_before = self.inspect_scope_inventory(scope=scope)
+            inv_before = self._inspect_scope_inventory_internal(
+                scope=scope, ignore_pending_marker=True
+            )
             json_errors = tuple(
                 err
                 for err in inv_before.inventory_errors
                 if not err.startswith("SQLite ")
                 and not err.startswith("Unreadable SQLite ")
                 and not err.startswith("Corrupt SQLite ")
-                and not (clear_pending_marker and err.startswith("REGISTRY_RECOVERY_REQUIRED"))
+                and not err.startswith("INDEX_POST_REPLACE_FSYNC_FAILED")
             )
             if json_errors:
                 raise RegistryConsistencyError(
@@ -845,23 +940,40 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     diagnostics=json_errors,
                 )
 
-            if clear_pending_marker and pending_path.is_file():
-                pending_path.unlink(missing_ok=True)
-                fsync_directory(self._scope_dir(scope))
+            cleared_marker: str | None = None
+            try:
+                if inv_before.is_empty:
+                    db_path.unlink(missing_ok=True)
+                    fsync_directory(self._scope_dir(scope))
+                else:
+                    self._build_index_from_validated_json(scope)
 
-            if inv_before.is_empty:
-                db_path.unlink(missing_ok=True)
-                fsync_directory(self._scope_dir(scope))
-            else:
-                self._build_index_from_validated_json(scope)
-
-            inv_after = self.inspect_scope_inventory(scope=scope)
-            if not inv_after.is_consistent:
-                self._invalidate_scope_verified(scope)
-                raise RegistryConsistencyError(
-                    "Index rebuild completed but post-rebuild verification failed.",
-                    diagnostics=inv_after.inventory_errors,
+                inv_pre_clear = self._inspect_scope_inventory_internal(
+                    scope=scope, ignore_pending_marker=True
                 )
+                if not inv_pre_clear.is_consistent:
+                    raise RegistryConsistencyError(
+                        "Index rebuild completed but pre-clear SQLite/JSON verification failed.",
+                        diagnostics=inv_pre_clear.inventory_errors,
+                    )
+
+                if clear_pending_marker and pending_path.is_file():
+                    cleared_marker = pending_path.read_text(encoding="utf-8")
+                    pending_path.unlink()
+                    fsync_directory(self._scope_dir(scope))
+
+                inv_after = self.inspect_scope_inventory(scope=scope)
+                if not inv_after.is_consistent:
+                    raise RegistryConsistencyError(
+                        "Index rebuild completed but post-rebuild verification failed.",
+                        diagnostics=inv_after.inventory_errors,
+                    )
+            except BaseException:
+                self._invalidate_scope_verified(scope)
+                if cleared_marker is not None and not pending_path.exists():
+                    write_marker_text(pending_path, cleared_marker)
+                raise
+
             self._mark_scope_verified(scope, is_empty=inv_after.is_empty)
             return inv_after
 
@@ -1105,6 +1217,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                             "Business key fingerprint already belongs to a confirmed identity."
                         )
 
+            self._invalidate_scope_verified(scope)
             marker_path = self._pending_mutation_path(scope)
             write_marker_text(
                 marker_path,
@@ -1150,12 +1263,19 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     except OSError:
                         rollback_failed = True
                 if not rollback_failed:
-                    marker_path.unlink(missing_ok=True)
-                    fsync_directory(self._scope_dir(scope))
+                    try:
+                        marker_path.unlink(missing_ok=True)
+                        fsync_directory(self._scope_dir(scope))
+                    except OSError:
+                        pass
                 raise
 
-            marker_path.unlink(missing_ok=True)
-            fsync_directory(self._scope_dir(scope))
+            try:
+                marker_path.unlink(missing_ok=True)
+                fsync_directory(self._scope_dir(scope))
+            except BaseException:
+                self._invalidate_scope_verified(scope)
+                raise
             self._mark_scope_verified(scope)
             return identity
 
@@ -1228,6 +1348,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                 except ValueError as exc:
                     raise RegistryConflictError(str(exc)) from exc
 
+            self._invalidate_scope_verified(scope)
             marker_path = self._pending_mutation_path(scope)
             write_marker_text(
                 marker_path,
@@ -1275,12 +1396,19 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     except OSError:
                         rollback_failed = True
                 if not rollback_failed:
-                    marker_path.unlink(missing_ok=True)
-                    fsync_directory(self._scope_dir(scope))
+                    try:
+                        marker_path.unlink(missing_ok=True)
+                        fsync_directory(self._scope_dir(scope))
+                    except OSError:
+                        pass
                 raise
 
-            marker_path.unlink(missing_ok=True)
-            fsync_directory(self._scope_dir(scope))
+            try:
+                marker_path.unlink(missing_ok=True)
+                fsync_directory(self._scope_dir(scope))
+            except BaseException:
+                self._invalidate_scope_verified(scope)
+                raise
             self._mark_scope_verified(scope)
             return version
 
@@ -1606,6 +1734,7 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                     return canonical_manifest
 
                 # Phase 2: Durable marker + filesystem writes + SQLite commit.
+                self._invalidate_scope_verified(scope)
                 marker_path = self._pending_mutation_path(scope)
                 write_marker_text(
                     marker_path,
@@ -1706,8 +1835,12 @@ class LocalRecordLineageRegistry(RecordLineageRegistry):
                         ) from exc
                     raise
 
-                marker_path.unlink(missing_ok=True)
-                fsync_directory(self._scope_dir(scope))
+                try:
+                    marker_path.unlink(missing_ok=True)
+                    fsync_directory(self._scope_dir(scope))
+                except BaseException:
+                    self._invalidate_scope_verified(scope)
+                    raise
                 self._mark_scope_verified(scope)
                 return canonical_manifest
 

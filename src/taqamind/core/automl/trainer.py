@@ -27,6 +27,7 @@ from taqamind.core.interfaces.candidates import (
     CandidateModelReference,
     CandidateResult,
     CandidateStatus,
+    TrainingExecutionProvenance,
     TrainingRunResult,
 )
 from taqamind.core.interfaces.data_access import DevelopmentDataProvider
@@ -40,6 +41,11 @@ from taqamind.core.interfaces.training import (
     DevelopmentSplit,
     ModelFamily,
     TrainingConfiguration,
+)
+from taqamind.core.interfaces.training_registry import (
+    calculate_contract_fingerprint,
+    calculate_core_implementation_fingerprint,
+    calculate_training_configuration_fingerprint,
 )
 from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
 
@@ -206,11 +212,20 @@ class ControlledAutoMLTrainer(ModelTrainer):
         model_storage: ModelArtifactStorage,
         type_converter: ContractTypeConverter | None = None,
         resource_policy: CsvResourcePolicy | None = None,
+        implementation_sha256: str | None = None,
     ) -> None:
         self._data_provider = development_data_provider
         self._model_storage = model_storage
         self._converter = type_converter or ContractTypeConverter()
         self._resource_policy = resolve_internal_csv_policy(resource_policy)
+        self._implementation_sha256 = (
+            implementation_sha256 or calculate_core_implementation_fingerprint()
+        )
+
+    @property
+    def implementation_sha256(self) -> str:
+        """Return the authoritative implementation fingerprint for this trainer."""
+        return self._implementation_sha256
 
     def _build_estimator(
         self,
@@ -405,6 +420,19 @@ class ControlledAutoMLTrainer(ModelTrainer):
                 validation=access.authorization.development_split.validation,
             ),
             results=tuple(candidate_results),
+            provenance=TrainingExecutionProvenance(
+                execution_id=context.execution_id,
+                split_id=access.authorization.development_split.split_id,
+                dataset_revision_id=access.train.dataset_revision_id,
+                leakage_validation_id=authorization.leakage_validation_id,
+                contract_sha256=calculate_contract_fingerprint(contract),
+                policy_minimum_improvement_pct=policy.minimum_improvement_pct,
+                policy_maximum_test_mae=policy.maximum_test_mae,
+                training_configuration_sha256=calculate_training_configuration_fingerprint(
+                    configuration, policy
+                ),
+                implementation_sha256=self._implementation_sha256,
+            ),
         )
 
 

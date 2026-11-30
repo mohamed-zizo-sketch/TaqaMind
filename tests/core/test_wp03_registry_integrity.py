@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -43,6 +43,7 @@ from taqamind.core.interfaces import (
     DevelopmentSplit,
     ExecutionError,
     FingerprintField,
+    FingerprintFormat,
     ModelFeatureSpecification,
     ModelScope,
     ModelStatus,
@@ -73,7 +74,10 @@ from taqamind.core.interfaces import (
     TrainingRunResult,
     TransformationRecord,
     calculate_bytes_sha256,
+    calculate_contract_fingerprint,
     calculate_record_fingerprint,
+    calculate_split_fingerprint,
+    calculate_training_configuration_fingerprint,
 )
 from taqamind.core.interfaces.lineage import (
     PredictionIdentityStatus,
@@ -87,7 +91,7 @@ from taqamind.core.registry import (
     LocalModelArtifactStorage,
     LocalModelRegistry,
 )
-from taqamind.core.splitting.split_registry import LocalRecordUsageRegistry
+from taqamind.core.splitting.split_registry import LocalRecordUsageRegistry, LocalSplitRegistry
 
 
 def _scope(factory_id=None) -> RecordScope:
@@ -589,21 +593,149 @@ class TestUsageAndTrainingRegistryIntegrity:
             reg.record_usage(scope=scope_a, usages=(u1_conflict,))
 
     def test_training_registry_rejects_conflicting_reuse_key(self, tmp_path: Path):
-        reg = LocalTrainingRegistry(tmp_path / "train")
+        from taqamind.core.interfaces import AcceptancePolicy, TrainingIntent
+        from tests.core.test_automl_and_evaluation import _build_contract
+
+        ds_storage = LocalDatasetArtifactStorage(tmp_path / "ds_blobs")
+        ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", ds_storage)
+        lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
+        split_reg = LocalSplitRegistry(tmp_path / "split_reg")
+        reg = LocalTrainingRegistry(
+            tmp_path / "train",
+            dataset_registry=ds_reg,
+            lineage_registry=lin_reg,
+            split_registry=split_reg,
+        )
         factory_id = uuid4()
+        contract = _build_contract()
         ctx = PipelineContext(
             factory_id=factory_id,
             dataset_revision_id=uuid4(),
-            domain="textile",
-            process="weaving",
-            dataset_id="wp03_ds",
-            contract_version="1.0.0",
-            task_id="waste_target",
+            domain=contract.domain,
+            process=contract.process,
+            dataset_id=contract.dataset_id,
+            contract_version=contract.version,
+            task_id=contract.target.target_id,
             task_version="1.0.0",
-            target_version="1.0.0",
+            target_version=contract.target.version,
             purpose=DatasetPurpose.TRAINING,
         )
+        ds_bytes = (
+            b"run_id,lot_id,run_ts,planned_mass_kg,line_code,scrap_kg\n"
+            b"R1,L1,2026-01-01T00:00:00Z,10,A,1\n"
+        )
+        ref = ArtifactReference(
+            factory_id=factory_id,
+            format=ArtifactFormat.CSV,
+            content_sha256=calculate_bytes_sha256(ds_bytes),
+            size_bytes=len(ds_bytes),
+        )
+        ds_storage.put(factory_id=factory_id, reference=ref, stream=BytesIO(ds_bytes))
+        raw_rev = uuid4()
+        raw_ref = ArtifactReference(
+            factory_id=factory_id,
+            format=ArtifactFormat.CSV,
+            content_sha256=calculate_bytes_sha256(ds_bytes),
+            size_bytes=len(ds_bytes),
+        )
+        ds_storage.put(factory_id=factory_id, reference=raw_ref, stream=BytesIO(ds_bytes))
+        raw_artifact = DatasetArtifact(
+            metadata=DatasetMetadata(
+                revision_id=raw_rev,
+                root_revision_id=raw_rev,
+                factory_id=factory_id,
+                domain=ctx.domain,
+                process=ctx.process,
+                dataset_id=ctx.dataset_id,
+                contract_version=ctx.contract_version,
+                task_id=ctx.task_id,
+                task_version=ctx.task_version,
+                target_version=ctx.target_version,
+                source_file_sha256=raw_ref.content_sha256,
+                state=DatasetState.RAW,
+            ),
+            reference=raw_ref,
+        )
+        ds_reg.register(factory_id=factory_id, artifact=raw_artifact)
+        artifact = DatasetArtifact(
+            metadata=DatasetMetadata(
+                revision_id=ctx.dataset_revision_id,
+                root_revision_id=raw_rev,
+                factory_id=factory_id,
+                domain=ctx.domain,
+                process=ctx.process,
+                dataset_id=ctx.dataset_id,
+                contract_version=ctx.contract_version,
+                task_id=ctx.task_id,
+                task_version=ctx.task_version,
+                target_version=ctx.target_version,
+                source_file_sha256=ref.content_sha256,
+                state=DatasetState.INGESTED,
+                row_count=3,
+                columns=(DatasetColumnSchema(name="run_id", physical_dtype="string"),),
+                transformation=TransformationRecord(
+                    execution_id=ctx.execution_id,
+                    parent_revision_id=raw_rev,
+                    stage=PipelineStage.INGESTION,
+                    operation="test_ingest",
+                    implementation_version="1.0.0",
+                    configuration_sha256=_sha("ing-cfg"),
+                    description="Test dataset ingestion",
+                ),
+            ),
+            reference=ref,
+        )
+        ds_reg.register(factory_id=factory_id, artifact=artifact)
+
+        lin_scope = RecordScope(
+            factory_id=factory_id,
+            domain=ctx.domain,
+            process=ctx.process,
+            dataset_id=ctx.dataset_id,
+            identity_namespace="production_record",
+        )
         r1, r2, r3 = uuid4(), uuid4(), uuid4()
+        identities = tuple(
+            RecordIdentity(
+                record_id=rid,
+                scope=lin_scope,
+                business_key_sha256=_sha(f"bk-{i}"),
+                business_key_fingerprint_version="3.0.0",
+                business_key_fingerprint_format=FingerprintFormat.CANONICAL_V3,
+                status=RecordIdentityStatus.CONFIRMED,
+            )
+            for i, rid in enumerate((r1, r2, r3))
+        )
+        versions = tuple(
+            RecordVersion(
+                identity=ident,
+                content_sha256=_sha(f"c-{i}"),
+                content_fingerprint_version="3.0.0",
+                source_dataset_revision_id=ctx.dataset_revision_id,
+            )
+            for i, ident in enumerate(identities)
+        )
+        membership = DatasetMembershipManifest(
+            dataset_revision_id=ctx.dataset_revision_id,
+            scope=lin_scope,
+            memberships=tuple(
+                DatasetRecordMembership(
+                    dataset_revision_id=ctx.dataset_revision_id,
+                    scope=lin_scope,
+                    row_position=idx,
+                    record_id=identities[idx].record_id,
+                    record_version_id=versions[idx].record_version_id,
+                )
+                for idx in range(3)
+            ),
+        )
+        lin_reg.register_batch(
+            scope=lin_scope,
+            identities=identities,
+            versions=versions,
+            manifest=membership,
+        )
+
         manifest = SplitManifest(
             context=ctx,
             dataset_revision_id=ctx.dataset_revision_id,
@@ -627,6 +759,7 @@ class TestUsageAndTrainingRegistryIntegrity:
                 record_ids=(r3,),
             ),
         )
+        split_reg.register_split(factory_id=factory_id, manifest=manifest)
         cfg = TrainingConfiguration(
             random_seed=42,
             candidates=(
@@ -641,6 +774,25 @@ class TestUsageAndTrainingRegistryIntegrity:
             ),
             primary_metric=RegressionMetric.MAE,
             justification="WP03 training reuse conflict test",
+        )
+        policy = AcceptancePolicy(
+            minimum_improvement_pct=1.0,
+            justification="WP03 policy",
+            created_at=ctx.created_at - timedelta(minutes=1),
+        )
+        impl_sha = _sha("impl")
+        intent = TrainingIntent(
+            context=ctx,
+            mode=TrainingMode.INITIAL,
+            requested_by="wp03-test",
+            reason="WP03 reuse test",
+        )
+        reg.register_intent(
+            factory_id=factory_id,
+            intent=intent,
+            contract=contract,
+            policy=policy,
+            implementation_sha256=impl_sha,
         )
         now = datetime.now(UTC)
         res1 = TrainingRunResult(
@@ -662,21 +814,13 @@ class TestUsageAndTrainingRegistryIntegrity:
             ),
         )
         res2 = res1.model_copy(update={"training_run_id": uuid4()})
-        key = TrainingReuseKey(
-            factory_id=factory_id,
-            domain="textile",
-            process="weaving",
-            task_id="waste_target",
-            dataset_id="wp03_ds",
-            contract_version="1.0.0",
-            task_version="1.0.0",
-            target_version="1.0.0",
-            mode=TrainingMode.INITIAL,
-            dataset_content_sha256=_sha("ds"),
-            contract_sha256=_sha("contract"),
-            split_sha256=_sha("split"),
-            training_configuration_sha256=_sha("cfg"),
-            implementation_sha256=_sha("impl"),
+        key = TrainingReuseKey.from_intent(
+            intent=intent,
+            dataset_content_sha256=ref.content_sha256,
+            contract_sha256=calculate_contract_fingerprint(contract),
+            split_sha256=calculate_split_fingerprint(manifest, membership),
+            training_configuration_sha256=calculate_training_configuration_fingerprint(cfg, policy),
+            implementation_sha256=impl_sha,
         )
         reg.register_result(factory_id=factory_id, key=key, result=res1)
         with pytest.raises(RegistryConflictError):

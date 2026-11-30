@@ -1,13 +1,17 @@
 """Training, split and protected evaluation registry contracts."""
 
 import json
+import sys
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Protocol, Self, runtime_checkable
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _package_version
+from typing import Any, Protocol, Self, runtime_checkable
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.contracts.enums import DatasetPurpose
 from taqamind.core.contracts.feature import FeatureName, NonEmptyString
 from taqamind.core.contracts.target import ContractVersion
@@ -71,27 +75,41 @@ class TrainingIntent(BaseModel):
     @model_validator(mode="after")
     def validate_intent(self) -> Self:
         if self.context.purpose != DatasetPurpose.TRAINING:
-            raise ValueError(
-                "Training intent requires a training context."
-            )
+            raise ValueError("Training intent requires a training context.")
 
-        if (
-            self.mode == TrainingMode.INITIAL
-            and self.previous_model_version_id is not None
-        ):
-            raise ValueError(
-                "Initial training cannot reference a previous model."
-            )
+        if self.mode == TrainingMode.INITIAL and self.previous_model_version_id is not None:
+            raise ValueError("Initial training cannot reference a previous model.")
 
-        if (
-            self.mode == TrainingMode.RETRAINING
-            and self.previous_model_version_id is None
-        ):
-            raise ValueError(
-                "Retraining requires a previous model version."
-            )
+        if self.mode == TrainingMode.RETRAINING and self.previous_model_version_id is None:
+            raise ValueError("Retraining requires a previous model version.")
 
         return self
+
+
+def calculate_contract_fingerprint(contract: DatasetContract) -> str:
+    """Compute canonical SHA-256 fingerprint of a DatasetContract."""
+    return _hash_payload(contract.model_dump(mode="json"))
+
+
+def calculate_core_implementation_fingerprint(extra: dict[str, Any] | None = None) -> str:
+    """Compute a deterministic fingerprint of Core training implementation and runtime deps."""
+    packages = ("numpy", "pandas", "pydantic", "scikit-learn", "xgboost")
+    deps: dict[str, str] = {
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+    }
+    for pkg in packages:
+        try:
+            deps[pkg] = _package_version(pkg)
+        except PackageNotFoundError:
+            deps[pkg] = "not_installed"
+    payload: dict[str, Any] = {
+        "component": "taqamind.core.automl.trainer",
+        "implementation_version": "1.0.0",
+        "dependencies": deps,
+    }
+    if extra:
+        payload["extra"] = extra
+    return _hash_payload(payload)
 
 
 def calculate_training_configuration_fingerprint(
@@ -132,29 +150,19 @@ def calculate_split_fingerprint(
     """Hash exact split assignments and immutable record versions."""
 
     if membership.dataset_revision_id != manifest.dataset_revision_id:
-        raise ValueError(
-            "Membership and split dataset revisions must match."
-        )
+        raise ValueError("Membership and split dataset revisions must match.")
 
     membership.scope.validate_context(manifest.context)
 
     if membership.has_repeated_record_ids:
-        raise ValueError(
-            "Training membership contains repeated record identities."
-        )
+        raise ValueError("Training membership contains repeated record identities.")
 
-    versions = {
-        item.record_id: item.record_version_id
-        for item in membership.memberships
-    }
+    versions = {item.record_id: item.record_version_id for item in membership.memberships}
 
     manifest.validate_record_coverage(tuple(versions))
 
     def encode_records(record_ids):
-        return sorted(
-            (str(record_id), str(versions[record_id]))
-            for record_id in record_ids
-        )
+        return sorted((str(record_id), str(versions[record_id])) for record_id in record_ids)
 
     payload = {
         "configuration": manifest.configuration.model_dump(
@@ -243,16 +251,10 @@ class TrainingReuseKey(BaseModel):
 
     @model_validator(mode="after")
     def validate_mode(self) -> Self:
-        if (
-            self.mode == TrainingMode.INITIAL
-            and self.previous_model_version_id is not None
-        ):
+        if self.mode == TrainingMode.INITIAL and self.previous_model_version_id is not None:
             raise ValueError("Initial training cannot have a previous model.")
 
-        if (
-            self.mode == TrainingMode.RETRAINING
-            and self.previous_model_version_id is None
-        ):
+        if self.mode == TrainingMode.RETRAINING and self.previous_model_version_id is None:
             raise ValueError("Retraining requires a previous model.")
 
         return self
@@ -285,16 +287,12 @@ class RecordUsage(BaseModel):
 
     role: RecordUsageRole
 
-    exposed_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    exposed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @model_validator(mode="after")
     def validate_timestamp(self) -> Self:
         if self.exposed_at.utcoffset() is None:
-            raise ValueError(
-                "Record usage timestamp must be timezone-aware."
-            )
+            raise ValueError("Record usage timestamp must be timezone-aware.")
 
         return self
 
@@ -316,9 +314,7 @@ class EvaluationReservation(BaseModel):
 
     test_record_ids: tuple[UUID, ...] = Field(min_length=1)
 
-    reserved_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC)
-    )
+    reserved_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod
     def from_selection(
@@ -341,10 +337,7 @@ class EvaluationReservation(BaseModel):
         if development.dataset_revision_id != manifest.dataset_revision_id:
             raise ValueError("Evaluation dataset revision mismatch.")
 
-        if (
-            development.train != manifest.train
-            or development.validation != manifest.validation
-        ):
+        if development.train != manifest.train or development.validation != manifest.validation:
             raise ValueError("Evaluation development partition mismatch.")
 
         return cls(
@@ -382,9 +375,7 @@ def find_previously_exposed_test_records(
 
     for usage in history:
         if usage.scope != scope:
-            raise ValueError(
-                "Record usage history contains an incompatible scope."
-            )
+            raise ValueError("Record usage history contains an incompatible scope.")
 
         if usage.record_id in test_ids:
             exposed_ids.add(usage.record_id)
@@ -410,16 +401,14 @@ class SplitRegistry(Protocol):
         *,
         factory_id: UUID,
         split_id: UUID,
-    ) -> SplitManifest:
-        ...
+    ) -> SplitManifest: ...
 
     def register_leakage_validation(
         self,
         *,
         factory_id: UUID,
         validation: LeakageValidationResult,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def issue_training_authorization(
         self,
@@ -458,8 +447,7 @@ class RecordUsageRegistry(Protocol):
         *,
         scope: RecordScope,
         record_ids: tuple[UUID, ...],
-    ) -> tuple[RecordUsage, ...]:
-        ...
+    ) -> tuple[RecordUsage, ...]: ...
 
 
 @runtime_checkable
@@ -498,8 +486,7 @@ class TrainingRegistry(Protocol):
         *,
         factory_id: UUID,
         training_run_id: UUID,
-    ) -> TrainingRunResult:
-        ...
+    ) -> TrainingRunResult: ...
 
 
 @runtime_checkable
@@ -511,8 +498,7 @@ class EvaluationRegistry(Protocol):
         *,
         factory_id: UUID,
         selection: FrozenModelSelection,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def reserve_test_access(
         self,
@@ -552,5 +538,4 @@ class EvaluationRegistry(Protocol):
         *,
         factory_id: UUID,
         evaluation_id: UUID,
-    ) -> FinalEvaluationResult:
-        ...
+    ) -> FinalEvaluationResult: ...

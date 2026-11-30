@@ -91,19 +91,23 @@ class CorePlatformServices:
         )
         split_registry = LocalSplitRegistry(root / "split_registry")
         usage_registry = LocalRecordUsageRegistry(root / "usage_registry")
+        model_registry = LocalModelRegistry(
+            root_dir=root / "model_registry",
+            model_storage=model_storage,
+        )
         training_registry = LocalTrainingRegistry(
             root / "training_registry",
             model_storage=model_storage,
+            dataset_registry=dataset_registry,
+            lineage_registry=lineage_registry,
+            split_registry=split_registry,
+            model_registry=model_registry,
         )
         evaluation_registry = LocalEvaluationRegistry(
             root_dir=root / "evaluation_registry",
             split_registry=split_registry,
             usage_registry=usage_registry,
             lineage_registry=lineage_registry,
-        )
-        model_registry = LocalModelRegistry(
-            root_dir=root / "model_registry",
-            model_storage=model_storage,
         )
         development_data_provider = LocalDevelopmentDataProvider(
             partition_root=root / "dev_partitions",

@@ -204,3 +204,62 @@ concurrency defects across the local Shared Core registries (`WP03-F01` through 
   readable and non-destructively preserved without silent migration.
 - Domain modules (`textile`, `iron_manufacturing`, `food_beverage`) remain untouched in REM-03 and
   will adopt the unified Core registry protocols during WP10.
+
+### 7. Residual REM-03 Remediation (`REM03-R01` through `REM03-R04`)
+
+Implemented on top of commit `cbd0d10` (`2026-11-30`):
+
+- **`REM03-R01` — Lineage Index Recovery (`src/taqamind/core/lineage/record_lineage.py`):**
+  - `rebuild_scope_index(...)` invalidates `_verified_scopes` on entry, validates the pending
+    marker payload BEFORE touching the index, retains `.pending_mutation.json` across index
+    construction, `os.replace`, `fsync_directory`, and pre-clear SQLite/JSON verification, and
+    unlinks `.pending_mutation.json` only after verification passes cleanly. If the directory
+    flush or final verification fails after removal, it reinstates the original marker for retry.
+  - `clear_pending_marker=True` rejects corrupt markers, `status="rollback_incomplete"`, and
+    partial multi-file `register_batch` markers where some planned JSON files exist on disk while
+    others are absent (`INCOMPLETE_BATCH_OPERATION`), because an SQLite rebuild cannot synthesize
+    missing authoritative JSON files.
+  - Post-`os.replace` `fsync_directory` `OSError` invalidates caches, retains/writes the pending
+    marker (`reconciliation_required`), and raises `RegistryConsistencyError`.
+  - **Windows Durability Limitation:** Windows NTFS does not support POSIX directory `fsync`
+    (`fsync_directory` is a documented no-op on Windows), and SQLite index replacement + JSON file
+    publication remain non-ACID across separate files; full cross-entity ACID durability awaits
+    PostgreSQL adapters.
+- **`REM03-R02` — Atomic `RecordUsage` Batch Publication (`src/taqamind/core/splitting/split_registry.py`):**
+  - `LocalRecordUsageRegistry.record_usage(...)` validates the entire batch against scope, intra-batch
+    conflicts, and existing disk records BEFORE any write, writes a validated
+    `.pending_usage_<operation_id>.json` descriptor via `write_marker_text` before the first record
+    write, writes individual `{usage_id}.json` files atomically, verifies completeness, and unlinks the
+    descriptor only after verification succeeds (holding `.usage.lock`). If a write raises after
+    the replacement is visible, the descriptor remains available for recovery.
+  - Both `record_usage(...)` and `get_history(...)` reconcile any pending `.pending_usage_*.json`
+    descriptor under `.usage.lock`, completing compatible batches idempotently or failing closed
+    with `RegistryConsistencyError` (`USAGE_RECOVERY_FAILED` / `USAGE_RECOVERY_CONFLICT`) while
+    retaining corrupt or conflicting descriptors. Evaluation (`mark_test_exposed`) and partition
+    readers continue persisting usage before opening partition streams.
+- **`REM03-R03` — Training Result Publication Consistency (`src/taqamind/core/automl/training_registry.py`):**
+  - `LocalTrainingRegistry` writes a durable `.pending_result_<operation_id>.json` journal before
+    publishing `results/{training_run_id}.json`, `executions/{execution_id}.json` (with
+    `reuse_fingerprint`), and `reuse/{fingerprint}.json`, verifies all three artifacts mutually
+    before unlinking the journal, and reconciles pending journals on `register_intent`,
+    `register_result`, `get_result`, and `find_reusable_result` under `.training_registry.lock`.
+    If a write raises after the replacement is visible, the journal remains available for recovery.
+  - All read paths reject missing/dangling pointers (`INCOMPLETE_TRAINING_PUBLICATION`) and
+    cross-file ID mismatches with `RegistryConsistencyError`. All-candidates-failed runs remain
+    readable via `get_result(...)` and non-reusable (`None`) via `find_reusable_result(...)`.
+  - Compatible historical pre-journal triples (`results/`, `executions/` without
+    `reuse_fingerprint`, `reuse/`) remain readable for audit via `get_result(...)`, while
+    `find_reusable_result(...)` requires full authoritative provenance and fails closed otherwise.
+- **`REM03-R04` — Binding `TrainingReuseKey` to Authoritative Sources (`src/taqamind/core/automl/training_registry.py`, `trainer.py`, `pipeline.py`, `interfaces/`):**
+  - Added shared canonical `calculate_contract_fingerprint` and
+    `calculate_core_implementation_fingerprint` in `taqamind.core.interfaces.training_registry` and
+    `TrainingExecutionProvenance` on `TrainingRunResult` (populated by `ControlledAutoMLTrainer`).
+  - `LocalTrainingRegistry` accepts `dataset_registry`, `lineage_registry`, `split_registry`, and
+    optional `model_registry` (wired automatically in `CorePlatformServices.create_local`) and
+    validates all 15 `TrainingReuseKey` fields against `TrainingIntent` (+ optional
+    `.provenance.json`), `DatasetArtifact`, `SplitManifest` + `DatasetMembershipManifest` (via
+    `calculate_split_fingerprint(manifest, membership)` — never hashing `DevelopmentSplit`),
+    `LeakageValidationResult.readiness.contract`, recomputed
+    `calculate_training_configuration_fingerprint(result.configuration, policy)`,
+    `implementation_sha256`, and `model_storage.open_verified(...)`. Missing dependencies or
+    unprovable provenance fail closed with `RegistryConsistencyError`.

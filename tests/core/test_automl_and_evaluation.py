@@ -68,6 +68,7 @@ from taqamind.core.interfaces.training_registry import (
     TrainingIntent,
     TrainingMode,
     TrainingReuseKey,
+    calculate_contract_fingerprint,
     calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
 )
@@ -227,7 +228,13 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
     )
     split_registry = LocalSplitRegistry(tmp_path / "split_registry")
     usage_registry = LocalRecordUsageRegistry(tmp_path / "usage_registry")
-    training_registry = LocalTrainingRegistry(tmp_path / "training_registry")
+    training_registry = LocalTrainingRegistry(
+        tmp_path / "training_registry",
+        model_storage=model_storage,
+        dataset_registry=ds_registry,
+        lineage_registry=lineage_registry,
+        split_registry=split_registry,
+    )
     eval_registry = LocalEvaluationRegistry(
         root_dir=tmp_path / "eval_registry",
         split_registry=split_registry,
@@ -292,19 +299,27 @@ def _setup_split_and_registries(tmp_path: Path, n_rows: int = 36):
     assert mapped is not None
     ds_registry.register(factory_id=factory_id, artifact=mapped)
 
-    cleaned = ContractDataCleaner(ds_storage).clean(
-        context=ctx,
-        artifact=mapped,
-        contract=contract,
-    ).output_artifact
+    cleaned = (
+        ContractDataCleaner(ds_storage)
+        .clean(
+            context=ctx,
+            artifact=mapped,
+            contract=contract,
+        )
+        .output_artifact
+    )
     assert cleaned is not None
     ds_registry.register(factory_id=factory_id, artifact=cleaned)
 
-    engineered = DeterministicFeatureEngineer(ds_storage).engineer(
-        context=ctx,
-        artifact=cleaned,
-        contract=contract,
-    ).output_artifact
+    engineered = (
+        DeterministicFeatureEngineer(ds_storage)
+        .engineer(
+            context=ctx,
+            artifact=cleaned,
+            contract=contract,
+        )
+        .output_artifact
+    )
     assert engineered is not None
     ds_registry.register(factory_id=factory_id, artifact=engineered)
 
@@ -442,9 +457,11 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(tmp_path: P
     )
     training_registry.register_intent(factory_id=ctx.factory_id, intent=intent)
 
+    impl_sha = calculate_bytes_sha256(b"core-automl-v1")
     trainer = ControlledAutoMLTrainer(
         development_data_provider=dev_provider,
         model_storage=model_storage,
+        implementation_sha256=impl_sha,
     )
     run_result = trainer.train(
         authorization=auth,
@@ -461,10 +478,10 @@ def test_p17_automl_all_families_and_protected_single_use_evaluation(tmp_path: P
     reuse_key = TrainingReuseKey.from_intent(
         intent=intent,
         dataset_content_sha256=ing.reference.content_sha256,
-        contract_sha256=calculate_bytes_sha256(contract.model_dump_json().encode("utf-8")),
+        contract_sha256=calculate_contract_fingerprint(contract),
         split_sha256=calculate_split_fingerprint(manifest, membership_manifest),
         training_configuration_sha256=calculate_training_configuration_fingerprint(config, policy),
-        implementation_sha256=calculate_bytes_sha256(b"core-automl-v1"),
+        implementation_sha256=impl_sha,
     )
     training_registry.register_result(factory_id=ctx.factory_id, key=reuse_key, result=run_result)
     reused = training_registry.find_reusable_result(key=reuse_key)
