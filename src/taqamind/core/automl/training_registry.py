@@ -581,7 +581,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         result_path: Path,
         result: TrainingRunResult,
         verify_artifacts: bool = True,
-    ) -> None:
+    ) -> TrainingReuseKey:
         """Verify consistent persisted result, execution pointer, and reuse pointer."""
         ctx = result.development_split.context
         if ctx.factory_id != factory_id:
@@ -694,6 +694,7 @@ class LocalTrainingRegistry(TrainingRegistry):
             )
         if verify_artifacts:
             self._validate_candidate_artifacts(factory_id=factory_id, result=result)
+        return stored_key
 
     def _reconcile_pending_results_locked(self, *, factory_id: UUID) -> None:
         factory_dir = self._factory_dir(factory_id)
@@ -1154,6 +1155,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         factory_id: UUID,
         training_run_id: UUID,
         _verify_artifacts: bool = True,
+        _verify_completed_provenance: bool = False,
     ) -> TrainingRunResult:
         path = self._result_path(factory_id=factory_id, training_run_id=training_run_id)
         with locked_path(self._factory_lock(factory_id)):
@@ -1210,13 +1212,38 @@ class LocalTrainingRegistry(TrainingRegistry):
                     f"Corrupt training result '{path.name}': {exc}",
                     diagnostics=(str(exc),),
                 ) from exc
-            self._validate_legacy_or_published_triple_locked(
+            stored_key = self._validate_legacy_or_published_triple_locked(
                 factory_id=factory_id,
                 result_path=path,
                 result=result,
                 verify_artifacts=_verify_artifacts,
             )
+            if _verify_completed_provenance and result.eligible_for_reuse:
+                self._validate_reuse_key_matches_result(key=stored_key, result=result)
             return result
+
+    def find_execution_result(
+        self, *, factory_id: UUID, execution_id: UUID
+    ) -> TrainingRunResult | None:
+        """Resolve the authoritative result of an exact execution, including incomplete runs."""
+        path = self._execution_path(factory_id=factory_id, execution_id=execution_id)
+        with locked_path(self._factory_lock(factory_id)):
+            self._reconcile_pending_results_locked(factory_id=factory_id)
+            if not path.is_file():
+                return None
+            try:
+                pointer = json.loads(path.read_text(encoding="utf-8"))
+                run_id = UUID(pointer["training_run_id"])
+                if UUID(pointer["execution_id"]) != execution_id:
+                    raise ValueError("Execution pointer identity mismatch.")
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                raise RegistryConsistencyError("Invalid training execution pointer.") from exc
+        result = self.get_result(
+            factory_id=factory_id, training_run_id=run_id, _verify_completed_provenance=True
+        )
+        if result.development_split.context.execution_id != execution_id:
+            raise RegistryConsistencyError("Training result belongs to another execution.")
+        return result
 
     def get_authoritative_training_source(
         self, *, factory_id: UUID, training_run_id: UUID

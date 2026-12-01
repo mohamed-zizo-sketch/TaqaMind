@@ -1449,9 +1449,9 @@ class LocalModelRegistry(AuthoritativeModelLifecycleRegistry):
             if not path.exists():
                 raise RegistryNotFoundError(f"Model version '{model_version_id}' not found.")
             current_entry = load_json_model(path, ModelRegistryEntry)
-            if current_entry != entry:
+            if current_entry.version != entry.version:
                 raise RegistryConflictError(
-                    "Candidate state changed concurrently before evaluation application."
+                    "Candidate version changed concurrently before evaluation application."
                 )
             if (
                 auth_eval.selection.authority.contract_sha256
@@ -1462,6 +1462,11 @@ class LocalModelRegistry(AuthoritativeModelLifecycleRegistry):
                 raise RegistryConflictError(
                     "Evaluation authority contract/implementation hash disagrees with candidate."
                 )
+            if current_entry.status != ModelStatus.CANDIDATE:
+                if current_entry.evaluation_id != auth_eval.evaluation_id:
+                    raise RegistryConflictError("A different evaluation is already applied.")
+                current_entry.validate_evaluation(auth_eval)
+                return current_entry
             updated = current_entry.apply_evaluation(auth_eval)
             atomic_write_text(path, dump_json_model(updated))
             return updated

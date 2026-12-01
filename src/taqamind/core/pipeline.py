@@ -39,6 +39,7 @@ from taqamind.core.splitting import (
     LocalSplitRegistry,
 )
 from taqamind.core.validation import ContractSemanticValidator
+from taqamind.core.workflow import CorePipelineWorkflow
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,8 @@ class CorePlatformServices:
     active_model_provider: LocalActiveModelProvider
     prediction_engine: CorePredictionEngine
     internal_csv_policy: CsvResourcePolicy = DEFAULT_INTERNAL_CSV_POLICY
+    raw_csv_policy: CsvResourcePolicy = DEFAULT_RAW_CSV_POLICY
+    readiness_policy: TrainingReadinessPolicy = TrainingReadinessPolicy()
 
     @classmethod
     def create_local(
@@ -194,6 +197,8 @@ class CorePlatformServices:
             ),
             active_model_provider=active_model_provider,
             internal_csv_policy=internal_csv_policy,
+            raw_csv_policy=raw_csv_policy,
+            readiness_policy=readiness_policy or TrainingReadinessPolicy(),
             prediction_engine=CorePredictionEngine(
                 active_model_provider=active_model_provider,
                 dataset_storage=dataset_storage,
@@ -203,6 +208,10 @@ class CorePlatformServices:
                 resource_policy=internal_csv_policy,
             ),
         )
+
+    def workflow(self) -> CorePipelineWorkflow:
+        """Create the Shared Core workflow over these existing local authorities."""
+        return CorePipelineWorkflow(self)
 
     def create_evaluator(self, contract) -> ProtectedFinalEvaluator:
         """Create a contract-bound ProtectedFinalEvaluator."""
