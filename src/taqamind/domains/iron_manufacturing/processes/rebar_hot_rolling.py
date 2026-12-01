@@ -475,7 +475,10 @@ def validate_rebar_physical_rules(df: pd.DataFrame) -> list[ValidationIssue]:
 
 
 def engineer_rebar_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute verified deterministic pre-production rebar rolling features."""
+    """DEPRECATED legacy DataFrame helper; pipeline uses Core DeterministicFeatureEngineer.
+
+    Retained temporarily for backward export compatibility pending WP10 cleanup.
+    """
     out = df.copy()
     billet_t = pd.to_numeric(out["planned_input_billet_mass_t"], errors="coerce")
     out["planned_input_billet_mass_kg"] = billet_t * 1000.0
@@ -489,15 +492,70 @@ def engineer_rebar_features(df: pd.DataFrame) -> pd.DataFrame:
 
     if "slitting_strands_count" in out.columns:
         strands = pd.to_numeric(out["slitting_strands_count"], errors="coerce")
-        out["is_multi_slit_flag"] = np.where(strands.notna(), (strands >= 2).astype(float), np.nan)
+        out["is_multi_slit_flag"] = pd.Series(
+            pd.array(
+                [pd.NA if pd.isna(v) else (1 if v >= 2 else 0) for v in strands],
+                dtype="Int64",
+            ),
+            index=out.index,
+        )
     else:
-        out["is_multi_slit_flag"] = np.nan
+        out["is_multi_slit_flag"] = pd.Series(pd.NA, index=out.index, dtype="Int64")
 
     return out
 
 
 def build_rebar_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Build Shared Core DerivedFeatureSpec entries for rebar hot rolling."""
+    """Build Shared Core DerivedFeatureSpec entries for rebar hot rolling.
+
+    - On WP05+ Core (declarative RowLocalExpr enforced): returns 3 declarative
+      `RowLocalExpr` specifications with zero Python callbacks and `Int64` flag output.
+    - On pre-WP05 `develop` (5455cc8): returns equivalent deterministic row-local specs
+      with contract-aligned nullable `Int64` output for `is_multi_slit_flag`.
+    """
+    from taqamind.domains.iron_manufacturing._core_compat import (
+        core_requires_declarative_transforms,
+    )
+
+    if core_requires_declarative_transforms():
+        from taqamind.core.feature_engineering import (
+            BinaryExpr,
+            BinaryOperator,
+            ColumnRef,
+            ConstantValue,
+            UnitScaleExpr,
+            WhereExpr,
+        )
+
+        return (
+            DerivedFeatureSpec(
+                feature_name="planned_input_billet_mass_kg",
+                transform=UnitScaleExpr(
+                    operand=ColumnRef(name="planned_input_billet_mass_t"),
+                    factor=1000.0,
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_single_billet_mass_t",
+                transform=BinaryExpr(
+                    op=BinaryOperator.SAFE_DIV_POSITIVE,
+                    left=ColumnRef(name="planned_input_billet_mass_t"),
+                    right=ColumnRef(name="planned_billet_count"),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="is_multi_slit_flag",
+                transform=WhereExpr(
+                    condition=BinaryExpr(
+                        op=BinaryOperator.GE,
+                        left=ColumnRef(name="slitting_strands_count"),
+                        right=ConstantValue(value=2),
+                    ),
+                    when_true=ConstantValue(value=1),
+                    when_false=ConstantValue(value=0),
+                ),
+            ),
+        )
 
     def _billet_kg(df: pd.DataFrame) -> pd.Series:
         return pd.to_numeric(df["planned_input_billet_mass_t"], errors="coerce") * 1000.0
@@ -510,9 +568,11 @@ def build_rebar_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
     def _multi_slit(df: pd.DataFrame) -> pd.Series:
         strands = pd.to_numeric(df["slitting_strands_count"], errors="coerce")
         return pd.Series(
-            np.where(strands.notna(), (strands >= 2).astype(float), np.nan),
+            pd.array(
+                [pd.NA if pd.isna(v) else (1 if v >= 2 else 0) for v in strands],
+                dtype="Int64",
+            ),
             index=df.index,
-            dtype="float64",
         )
 
     return (

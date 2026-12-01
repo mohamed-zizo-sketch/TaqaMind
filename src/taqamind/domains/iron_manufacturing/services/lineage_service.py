@@ -26,6 +26,9 @@ from taqamind.core.interfaces.lineage import (
     calculate_record_fingerprint,
 )
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.domains.iron_manufacturing._core_compat import (
+    read_verified_artifact_dataframe,
+)
 
 
 def build_record_scope(
@@ -50,9 +53,8 @@ def read_artifact_df(
     factory_id: UUID,
     artifact: DatasetArtifact,
 ) -> pd.DataFrame:
-    """Read a verified CSV dataset artifact from storage into a DataFrame."""
-    with storage.open_verified(factory_id=factory_id, reference=artifact.reference) as stream:
-        return pd.read_csv(stream, keep_default_na=True, low_memory=False)
+    """Read a verified CSV dataset artifact via Core SafeCsvReader with byte bounds."""
+    return read_verified_artifact_dataframe(storage, factory_id, artifact)
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,12 @@ def _normalize_fingerprint_value(
     if data_type == DataType.FLOAT:
         return round(float(value), 8)
     if data_type == DataType.BOOLEAN:
+        if isinstance(value, str):
+            norm = value.strip().lower()
+            if norm in {"true", "1", "yes"}:
+                return True
+            if norm in {"false", "0", "no"}:
+                return False
         return bool(value)
     return str(value).strip()
 

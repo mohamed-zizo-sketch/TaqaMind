@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import pickle
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -11,10 +10,8 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-import numpy as np
 import pandas as pd
 
-from taqamind.core.automl.data_access import convert_dataframe_by_contract
 from taqamind.core.contracts import (
     DatasetContract,
     DatasetPurpose,
@@ -28,7 +25,10 @@ from taqamind.core.interfaces.artifacts import (
 )
 from taqamind.core.interfaces.candidates import TrainingRunResult
 from taqamind.core.interfaces.context import PipelineContext
-from taqamind.core.interfaces.data_access import ProtectedTestDataProvider
+from taqamind.core.interfaces.data_access import (
+    DataAccessDeniedError,
+    ProtectedTestDataProvider,
+)
 from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetMetadata
 from taqamind.core.interfaces.dataset_registry import (
     DatasetRegistry,
@@ -58,6 +58,7 @@ from taqamind.core.interfaces.model_registry import (
     ModelTransitionRequest,
     ModelVersion,
     PromotionComparison,
+    validate_model_transition,
 )
 from taqamind.core.interfaces.prediction import PredictionModelIdentity
 from taqamind.core.interfaces.processing import (
@@ -96,10 +97,16 @@ from taqamind.core.interfaces.training_registry import (
     calculate_split_fingerprint,
     calculate_training_configuration_fingerprint,
 )
-from taqamind.core.preprocessing.type_conversion import ContractTypeConverter
+from taqamind.domains.iron_manufacturing._core_compat import (
+    calculate_authoritative_contract_sha256,
+    core_uses_rem02_prediction_observations,
+    resolve_trainer_implementation_sha256,
+)
 from taqamind.domains.iron_manufacturing.common.hashing import (
-    calculate_contract_sha256,
     calculate_implementation_sha256,
+)
+from taqamind.domains.iron_manufacturing.common.normalization import (
+    read_bounded_csv_bytes,
 )
 from taqamind.domains.iron_manufacturing.config import (
     DEFAULT_RANDOM_SEED,
@@ -107,6 +114,7 @@ from taqamind.domains.iron_manufacturing.config import (
 )
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
     LineageResolutionSummary,
+    build_record_scope,
     register_dataset_lineage,
 )
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
@@ -197,7 +205,9 @@ def build_default_training_configuration(
         ),
     ]
 
-    # Add industrial historical rate baseline when denominator is approved & pre-production
+    # Add industrial historical rate baseline when denominator is approved & pre-production.
+    # Both develop and WP05 Core resolve the denominator strictly from
+    # contract.target.derived_rate.denominator (IR-R07).
     if contract.target.derived_rate is not None:
         denom = contract.get_feature(contract.target.derived_rate.denominator)
         if denom.name in contract.predictor_names and contract.is_available_at_prediction(denom):
@@ -205,12 +215,7 @@ def build_default_training_configuration(
                 CandidateConfiguration(
                     family=ModelFamily.HISTORICAL_RATE,
                     role=CandidateRole.BASELINE,
-                    parameters=(
-                        ModelParameter(
-                            name="denominator_column",
-                            value=contract.target.derived_rate.denominator,
-                        ),
-                    ),
+                    parameters=(),
                 )
             )
 
@@ -236,7 +241,6 @@ def build_default_training_configuration(
                 parameters=(
                     ModelParameter(name="n_estimators", value=80),
                     ModelParameter(name="max_depth", value=10),
-                    ModelParameter(name="min_samples_leaf", value=2),
                 ),
             ),
             CandidateConfiguration(
@@ -246,7 +250,6 @@ def build_default_training_configuration(
                     ModelParameter(name="max_iter", value=100),
                     ModelParameter(name="max_depth", value=5),
                     ModelParameter(name="learning_rate", value=0.08),
-                    ModelParameter(name="min_samples_leaf", value=5),
                 ),
             ),
         ]
@@ -261,7 +264,6 @@ def build_default_training_configuration(
                     ModelParameter(name="n_estimators", value=90),
                     ModelParameter(name="max_depth", value=4),
                     ModelParameter(name="learning_rate", value=0.08),
-                    ModelParameter(name="subsample", value=0.85),
                 ),
             )
         )
@@ -271,10 +273,7 @@ def build_default_training_configuration(
             CandidateConfiguration(
                 family=ModelFamily.HURDLE_REGRESSION,
                 role=CandidateRole.CHALLENGER,
-                parameters=(
-                    ModelParameter(name="max_depth", value=4),
-                    ModelParameter(name="learning_rate", value=0.08),
-                ),
+                parameters=(ModelParameter(name="max_iter", value=200),),
             )
         )
 
@@ -372,6 +371,7 @@ class IronTrainingService:
         splitter: DatasetSplitter,
         leakage_validator: LeakageValidator,
         model_trainer: ModelTrainer,
+        membership_builder: Any = None,
     ) -> None:
         self._dataset_storage = dataset_storage
         self._model_storage = model_storage
@@ -393,6 +393,7 @@ class IronTrainingService:
         self._splitter = splitter
         self._leakage_validator = leakage_validator
         self._model_trainer = model_trainer
+        self._membership_builder = membership_builder
 
     def run_training(
         self,
@@ -445,7 +446,7 @@ class IronTrainingService:
             created_at=datetime.now(UTC) - timedelta(seconds=1),
         )
 
-        raw_bytes = Path(csv_path).read_bytes()
+        raw_bytes = read_bounded_csv_bytes(csv_path)
         source_sha = calculate_bytes_sha256(raw_bytes)
         raw_revision_id = uuid4()
         context = PipelineContext.from_task(
@@ -616,17 +617,41 @@ class IronTrainingService:
         # Stage 7: Record Lineage & Membership Registration
         eng_df = _read_artifact_df(self._dataset_storage, factory_id, engineered_artifact)
         try:
-            lineage_summary = register_dataset_lineage(
-                context=context,
-                artifact=engineered_artifact,
-                df=eng_df,
-                contract=contract,
-                lineage_registry=self._lineage_registry,
-                allow_confirmed_corrections=allow_confirmed_corrections,
-                correction_confirmed_by=approved_by if allow_confirmed_corrections else None,
-                correction_reason=correction_reason,
-                register_new_records=True,
-            )
+            if self._membership_builder is not None and core_uses_rem02_prediction_observations(
+                self._lineage_registry
+            ):
+                # WP05+ Core: use authoritative v3 canonical batch membership builder so
+                # historical identities align with REM-02 prediction observation matching.
+                core_summary = self._membership_builder.build_and_register(
+                    scope=build_record_scope(context),
+                    artifact=engineered_artifact,
+                    contract=contract,
+                    context=context,
+                    task_contract=task,
+                    confirm_updates_by=approved_by if allow_confirmed_corrections else None,
+                    update_reason=correction_reason if allow_confirmed_corrections else None,
+                )
+                lineage_summary = LineageResolutionSummary(
+                    manifest=core_summary.manifest,
+                    new_records=core_summary.new_records,
+                    exact_matches=core_summary.exact_matches,
+                    corrected_records=core_summary.content_changed,
+                    unverified_or_ambiguous=core_summary.ambiguous + core_summary.unverified,
+                    row_match_statuses=(),
+                    conflicts=(),
+                )
+            else:
+                lineage_summary = register_dataset_lineage(
+                    context=context,
+                    artifact=engineered_artifact,
+                    df=eng_df,
+                    contract=contract,
+                    lineage_registry=self._lineage_registry,
+                    allow_confirmed_corrections=allow_confirmed_corrections,
+                    correction_confirmed_by=approved_by if allow_confirmed_corrections else None,
+                    correction_reason=correction_reason,
+                    register_new_records=True,
+                )
         except ValueError as exc:
             return _blocked(str(exc), prof=prof_res)
 
@@ -651,9 +676,7 @@ class IronTrainingService:
         self._split_registry.register_split(factory_id=factory_id, manifest=manifest)
 
         leakage = self._leakage_validator.validate(readiness=readiness, manifest=manifest)
-        self._split_registry.register_leakage_validation(
-            factory_id=factory_id, validation=leakage
-        )
+        self._split_registry.register_leakage_validation(factory_id=factory_id, validation=leakage)
         if not leakage.eligible_for_training:
             return _blocked(
                 "Leakage validation failed; production training blocked.",
@@ -677,8 +700,11 @@ class IronTrainingService:
             contract=contract,
             zero_target_fraction=zero_frac,
         )
-        contract_sha = calculate_contract_sha256(contract)
-        impl_sha = calculate_implementation_sha256()
+        contract_sha = calculate_authoritative_contract_sha256(contract)
+        impl_sha = resolve_trainer_implementation_sha256(
+            self._model_trainer,
+            legacy_fallback_fn=calculate_implementation_sha256,
+        )
         split_sha = calculate_split_fingerprint(manifest, lineage_summary.manifest)
         cfg_sha = calculate_training_configuration_fingerprint(train_cfg, policy)
 
@@ -814,23 +840,10 @@ class IronTrainingService:
             evaluation=final_eval,
         )
 
-        # Optional fair comparison on same independent test records for RETRAINING
+        # IR-R10 / CIR-IRON-005: Active-vs-challenger promotion comparison on protected
+        # test data must NEVER slice raw eng_df directly or bypass ProtectedTestDataProvider.
+        # Authorized active-vs-challenger protected comparison is deferred to Core WP07/WP08.
         promotion_comparison: PromotionComparison | None = None
-        if (
-            mode == TrainingMode.RETRAINING
-            and current_active is not None
-            and evaluated_entry.status == ModelStatus.VALIDATED
-        ):
-            promotion_comparison = self._compare_active_vs_challenger_on_test(
-                scope=scope,
-                active_entry=current_active,
-                challenger_entry=evaluated_entry,
-                manifest=manifest,
-                eng_df=eng_df,
-                lineage_summary=lineage_summary,
-                contract=contract,
-                minimum_improvement_pct=policy.minimum_improvement_pct,
-            )
 
         # First activation ONLY on INITIAL accepted training when auto_activate_first=True
         final_entry = evaluated_entry
@@ -892,41 +905,28 @@ class IronTrainingService:
         contract: DatasetContract,
         minimum_improvement_pct: float,
     ) -> PromotionComparison:
-        rec_to_row = {m.record_id: m.row_position for m in lineage_summary.manifest.memberships}
-        test_rows = [rec_to_row[rid] for rid in manifest.test.record_ids]
-        test_df = convert_dataframe_by_contract(
-            eng_df.iloc[test_rows].reset_index(drop=True),
-            contract=contract,
-            converter=ContractTypeConverter(),
+        """Blocked legacy helper (IR-R10 / CIR-IRON-005).
+
+        Direct slicing of protected test rows from `eng_df` bypasses
+        `ProtectedTestDataProvider` and re-exposes single-use protected test data
+        outside `FinalModelEvaluator`. Authorized active-vs-challenger promotion
+        comparison requires Shared Core WP07/WP08 lifecycle evaluation authority.
+        """
+        _ = (
+            scope,
+            active_entry,
+            challenger_entry,
+            manifest,
+            eng_df,
+            lineage_summary,
+            contract,
+            minimum_improvement_pct,
         )
-        y_true = pd.to_numeric(
-            test_df[contract.target.feature.name], errors="raise"
-        ).to_numpy(dtype=float)
-
-        def _mae_for_entry(entry: ModelRegistryEntry) -> float:
-            with self._model_storage.open_verified(
-                factory_id=scope.factory_id,
-                reference=entry.version.artifact,
-            ) as stream:
-                bundle = pickle.loads(stream.read())
-            X_te = bundle["preprocessor"].transform(test_df)
-            preds = np.asarray(bundle["estimator"].predict(X_te), dtype=float)
-            if bundle.get("must_be_non_negative", False):
-                preds = np.maximum(0.0, preds)
-            target_min = contract.target.feature.constraints.minimum
-            if target_min is not None:
-                preds = np.clip(preds, target_min, None)
-            return float(np.mean(np.abs(y_true - preds)))
-
-        return PromotionComparison(
-            scope=scope,
-            active_model_version_id=active_entry.version.model_version_id,
-            challenger_model_version_id=challenger_entry.version.model_version_id,
-            evaluation_dataset_revision_id=manifest.dataset_revision_id,
-            evaluation_record_ids=manifest.test.record_ids,
-            active_mae=_mae_for_entry(active_entry),
-            challenger_mae=_mae_for_entry(challenger_entry),
-            minimum_improvement_pct=minimum_improvement_pct,
+        raise DataAccessDeniedError(
+            "DIRECT_PROTECTED_TEST_ACCESS_BLOCKED: Direct slicing of protected test rows "
+            "outside ProtectedTestDataProvider is prohibited (IR-R10 / CIR-IRON-005). "
+            "Authorized active-vs-challenger promotion comparison requires Shared Core "
+            "WP07/WP08 evaluation authority."
         )
 
     def promote_model(
@@ -934,14 +934,31 @@ class IronTrainingService:
         *,
         scope: ModelScope,
         target_model_version_id: UUID,
-        comparison: PromotionComparison,
+        comparison: PromotionComparison | None = None,
         requested_by: str,
         reason: str,
     ) -> ModelRegistryEntry:
-        """Explicitly promote a VALIDATED challenger over the current ACTIVE model."""
+        """Explicitly promote a VALIDATED challenger only with verified evaluation authority.
+
+        IR-C01 / CIR-IRON-005: Until Shared Core WP07/WP08 provides an approved
+        active-vs-challenger evaluation authority, caller-supplied `PromotionComparison`
+        instances lack verified evaluation provenance and cannot replace the ACTIVE model.
+        """
         active = self._model_registry.get_active(scope=scope)
         if active is None:
             raise ValueError("Cannot promote without an existing active model.")
+        if comparison is None:
+            raise ValueError(
+                "Replacement promotion requires an approved PromotionComparison with verified "
+                "active-vs-challenger evaluation provenance (IR-C01 / CIR-IRON-005)."
+            )
+        if not isinstance(comparison, PromotionComparison):
+            raise ValueError("comparison must be a valid PromotionComparison instance.")
+
+        target = self._model_registry.get(
+            scope=scope,
+            model_version_id=target_model_version_id,
+        )
         req = ModelTransitionRequest(
             scope=scope,
             action=ModelTransitionAction.PROMOTION,
@@ -951,7 +968,13 @@ class IronTrainingService:
             reason=reason,
             comparison=comparison,
         )
-        return self._model_registry.transition(request=req)
+        validate_model_transition(request=req, target=target, active=active)
+        raise DataAccessDeniedError(
+            "PROMOTION_AUTHORITY_UNAVAILABLE: Caller-supplied PromotionComparison lacks "
+            "verified Core active-vs-challenger evaluation provenance (IR-C01 / CIR-IRON-005). "
+            "Replacement promotion is blocked until Shared Core WP07/WP08 is integrated; "
+            "the current ACTIVE model has been preserved."
+        )
 
     def rollback_model(
         self,

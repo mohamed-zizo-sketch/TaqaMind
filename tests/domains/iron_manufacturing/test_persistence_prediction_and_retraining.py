@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -19,15 +22,37 @@ from taqamind.core.automl.trainer import (
 from taqamind.core.interfaces import (
     AcceptancePolicy,
     ArtifactIntegrityError,
+    CandidateConfiguration,
+    CandidateRole,
+    DataAccessDeniedError,
+    ModelFamily,
+    ModelParameter,
     ModelStatus,
+    ModelTransitionAction,
+    ModelTransitionRequest,
     PromotionComparison,
+    RegressionMetric,
+    TrainingBudget,
+    TrainingConfiguration,
+    TrainingMode,
+    TrainingReuseKey,
+    calculate_split_fingerprint,
+    calculate_training_configuration_fingerprint,
 )
 from taqamind.core.preprocessing import TabularPreprocessor
 from taqamind.domains.iron_manufacturing import (
     IronManufacturingPipeline,
+    get_iron_task,
     make_synthetic_confirmation,
 )
+from taqamind.domains.iron_manufacturing._core_compat import (
+    calculate_authoritative_contract_sha256,
+    resolve_trainer_implementation_sha256,
+)
 from taqamind.domains.iron_manufacturing.cli import main as cli_main
+from taqamind.domains.iron_manufacturing.common.hashing import (
+    calculate_implementation_sha256,
+)
 from taqamind.domains.iron_manufacturing.common.synthetic import (
     generate_synthetic_eaf_dataset,
     generate_synthetic_rebar_dataset,
@@ -35,7 +60,7 @@ from taqamind.domains.iron_manufacturing.common.synthetic import (
 from taqamind.domains.iron_manufacturing.services.training_service import (
     IronTrainingService,
 )
-from tests.domains.iron_manufacturing.conftest import FACTORY_A_ID
+from tests.domains.iron_manufacturing.conftest import FACTORY_A_ID, FACTORY_B_ID
 
 
 def test_mandatory_train_once_predict_many_zero_retraining(
@@ -81,37 +106,67 @@ def test_mandatory_train_once_predict_many_zero_retraining(
     # Fresh pipeline instance simulates process restart reloading persisted registries/bundle
     reloaded_pipeline = IronManufacturingPipeline(storage_root=storage_root)
 
-    with (
-        patch.object(
-            IronTrainingService, "run_training", side_effect=AssertionError("Training called!")
-        ) as spy_train_svc,
-        patch.object(
-            ControlledAutoMLTrainer, "train", side_effect=AssertionError("Trainer called!")
-        ) as spy_trainer,
-        patch.object(
-            CoreAutoMLPreprocessor,
-            "fit",
-            side_effect=AssertionError("CoreAutoMLPreprocessor.fit called!"),
-        ) as spy_core_prep_fit,
-        patch.object(
-            SklearnPipeline, "fit", side_effect=AssertionError("Pipeline.fit called!")
-        ) as spy_fit,
-        patch.object(
-            SklearnPipeline,
-            "fit_transform",
-            side_effect=AssertionError("Pipeline.fit_transform called!"),
-        ) as spy_fit_transform,
-        patch.object(
-            TabularPreprocessor,
-            "fit",
-            side_effect=AssertionError("TabularPreprocessor.fit called!"),
-        ) as spy_prep_fit,
-        patch.object(
-            TabularPreprocessor,
-            "fit_transform",
-            side_effect=AssertionError("TabularPreprocessor.fit_transform called!"),
-        ) as spy_prep_fit_transform,
-    ):
+    with ExitStack() as stack:
+        spy_train_svc = stack.enter_context(
+            patch.object(
+                IronTrainingService, "run_training", side_effect=AssertionError("Training called!")
+            )
+        )
+        spy_trainer = stack.enter_context(
+            patch.object(
+                ControlledAutoMLTrainer, "train", side_effect=AssertionError("Trainer called!")
+            )
+        )
+        spy_core_prep_fit = stack.enter_context(
+            patch.object(
+                CoreAutoMLPreprocessor,
+                "fit",
+                side_effect=AssertionError("CoreAutoMLPreprocessor.fit called!"),
+            )
+        )
+        spy_fit = stack.enter_context(
+            patch.object(SklearnPipeline, "fit", side_effect=AssertionError("Pipeline.fit called!"))
+        )
+        spy_fit_transform = stack.enter_context(
+            patch.object(
+                SklearnPipeline,
+                "fit_transform",
+                side_effect=AssertionError("Pipeline.fit_transform called!"),
+            )
+        )
+        spy_prep_fit = stack.enter_context(
+            patch.object(
+                TabularPreprocessor,
+                "fit",
+                side_effect=AssertionError("TabularPreprocessor.fit called!"),
+            )
+        )
+        spy_prep_fit_transform = stack.enter_context(
+            patch.object(
+                TabularPreprocessor,
+                "fit_transform",
+                side_effect=AssertionError("TabularPreprocessor.fit_transform called!"),
+            )
+        )
+        spy_cand_fit = None
+        spy_cand_fit_validated = None
+        if importlib.util.find_spec("taqamind.core.automl.candidate_preprocessing") is not None:
+            cp_mod = importlib.import_module("taqamind.core.automl.candidate_preprocessing")
+            spy_cand_fit = stack.enter_context(
+                patch.object(
+                    cp_mod.CandidatePreprocessor,
+                    "fit",
+                    side_effect=AssertionError("CandidatePreprocessor.fit called!"),
+                )
+            )
+            spy_cand_fit_validated = stack.enter_context(
+                patch.object(
+                    cp_mod.CandidatePreprocessor,
+                    "_fit_validated",
+                    side_effect=AssertionError("CandidatePreprocessor._fit_validated called!"),
+                )
+            )
+
         # Prediction 1 (fresh unseen batch)
         p1 = pipeline_v1.predict(
             factory_id=FACTORY_A_ID,
@@ -144,6 +199,10 @@ def test_mandatory_train_once_predict_many_zero_retraining(
         assert spy_fit_transform.call_count == 0
         assert spy_prep_fit.call_count == 0
         assert spy_prep_fit_transform.call_count == 0
+        if spy_cand_fit is not None:
+            assert spy_cand_fit.call_count == 0
+        if spy_cand_fit_validated is not None:
+            assert spy_cand_fit_validated.call_count == 0
 
     for outcome in (p1, p2, p3):
         assert outcome.status == "succeeded"
@@ -273,12 +332,9 @@ def test_explicit_retraining_reuse_preservation_promotion_and_rollback(
     assert rej_out.model_entry is not None
     assert rej_out.model_entry.status == ModelStatus.REJECTED
     assert rej_out.model_entry.version.version_number == 2
-    assert (
-        pipeline.get_model_info(factory_id=FACTORY_A_ID, process_id="eaf_meltshop")["active_model"][
-            "model_version_id"
-        ]
-        == str(v1_id)
-    )
+    assert pipeline.get_model_info(factory_id=FACTORY_A_ID, process_id="eaf_meltshop")[
+        "active_model"
+    ]["model_version_id"] == str(v1_id)
 
     # 2. Validated retraining on another fresh batch creates v3 (VALIDATED) while v1 stays ACTIVE
     fresh_df = generate_synthetic_eaf_dataset(
@@ -291,11 +347,17 @@ def test_explicit_retraining_reuse_preservation_promotion_and_rollback(
     fresh_csv = tmp_path / "eaf_retrain_v3.csv"
     fresh_df.to_csv(fresh_csv, index=False)
 
+    v3_policy = AcceptancePolicy(
+        minimum_improvement_pct=5.0,
+        justification="Explicit v3 retraining acceptance policy.",
+        created_at=datetime.now(UTC) - timedelta(seconds=5),
+    )
     v3_out = pipeline.retrain(
         factory_id=FACTORY_A_ID,
         process_id="eaf_meltshop",
         csv_path=fresh_csv,
         confirmation=synthetic_confirmation,
+        acceptance_policy=v3_policy,
     )
     assert v3_out.status == "succeeded"
     assert v3_out.model_entry is not None
@@ -304,25 +366,164 @@ def test_explicit_retraining_reuse_preservation_promotion_and_rollback(
     v3_id = v3_out.model_entry.version.model_version_id
 
     # v1 MUST remain ACTIVE until explicit promotion
+    assert pipeline.get_model_info(factory_id=FACTORY_A_ID, process_id="eaf_meltshop")[
+        "active_model"
+    ]["model_version_id"] == str(v1_id)
+
+    # 3. Real TrainingReuseKey lookup + protected test exposure constraints (IR-C04)
+    assert v3_out.reuse_key_fingerprint is not None
+    assert v3_out.training_run is not None
+    assert v3_out.split_manifest is not None
+    assert v3_out.lineage_summary is not None
+    v3_contract = get_iron_task(
+        "eaf_meltshop", confirmation=synthetic_confirmation
+    ).dataset_contract
+    v3_eng_artifact = pipeline.dataset_registry.get(
+        factory_id=FACTORY_A_ID,
+        dataset_revision_id=v3_out.split_manifest.dataset_revision_id,
+    )
+    expected_contract_sha = calculate_authoritative_contract_sha256(v3_contract)
+    expected_split_sha = calculate_split_fingerprint(
+        v3_out.split_manifest, v3_out.lineage_summary.manifest
+    )
+    expected_cfg_sha = calculate_training_configuration_fingerprint(
+        v3_out.training_run.configuration, v3_policy
+    )
+    expected_impl_sha = resolve_trainer_implementation_sha256(
+        pipeline.model_trainer,
+        legacy_fallback_fn=calculate_implementation_sha256,
+    )
+    assert v3_out.model_entry.version.contract_sha256 == expected_contract_sha
+    assert v3_out.model_entry.version.implementation_sha256 == expected_impl_sha
+
+    v3_ctx = v3_out.training_run.development_split.context
+    compatible_key = TrainingReuseKey(
+        factory_id=FACTORY_A_ID,
+        domain=v3_ctx.domain,
+        process=v3_ctx.process,
+        task_id=v3_ctx.task_id,
+        dataset_id=v3_ctx.dataset_id,
+        contract_version=v3_ctx.contract_version,
+        task_version=v3_ctx.task_version,
+        target_version=v3_ctx.target_version,
+        mode=TrainingMode.RETRAINING,
+        previous_model_version_id=v1_id,
+        dataset_content_sha256=v3_eng_artifact.reference.content_sha256,
+        contract_sha256=expected_contract_sha,
+        split_sha256=expected_split_sha,
+        training_configuration_sha256=expected_cfg_sha,
+        implementation_sha256=expected_impl_sha,
+    )
+    assert compatible_key.fingerprint == v3_out.reuse_key_fingerprint
+    reused = pipeline.training_registry.find_reusable_result(key=compatible_key)
+    assert reused is not None
+    assert reused.training_run_id == v3_out.training_run.training_run_id
+    assert reused.development_split.context.execution_id == v3_out.execution_id
+
+    # Incompatible keys (config, split, contract, implementation, mode) must miss
+    for field_name, bad_val in (
+        ("training_configuration_sha256", "a" * 64),
+        ("split_sha256", "b" * 64),
+        ("contract_sha256", "c" * 64),
+        ("implementation_sha256", "d" * 64),
+    ):
+        assert (
+            pipeline.training_registry.find_reusable_result(
+                key=compatible_key.model_copy(update={field_name: bad_val})
+            )
+            is None
+        )
     assert (
-        pipeline.get_model_info(factory_id=FACTORY_A_ID, process_id="eaf_meltshop")["active_model"][
-            "model_version_id"
-        ]
-        == str(v1_id)
+        pipeline.training_registry.find_reusable_result(
+            key=compatible_key.model_copy(
+                update={"mode": TrainingMode.INITIAL, "previous_model_version_id": None}
+            )
+        )
+        is None
     )
 
-    # 3. Equivalent retraining request on an unexposed identical split is detected by reuse key
-    assert v3_out.reuse_key_fingerprint is not None
-    reused = pipeline.training_registry.find_reusable_result(
-        key=pipeline.training_registry.get_result(
-            factory_id=FACTORY_A_ID,
-            training_run_id=v3_out.training_run.training_run_id,  # type: ignore[union-attr]
-        )
-        and None  # placeholder check below via direct key test
-    ) if False else None
-    assert reused is None
+    # Re-running retrain on v3's dataset cannot reuse its split because v3's test records were
+    # already exposed during protected evaluation — leakage gate MUST block it.
+    exposed_retrain = pipeline.retrain(
+        factory_id=FACTORY_A_ID,
+        process_id="eaf_meltshop",
+        csv_path=fresh_csv,
+        confirmation=synthetic_confirmation,
+        acceptance_policy=v3_policy,
+    )
+    assert exposed_retrain.status == "blocked"
+    assert exposed_retrain.leakage_validation is not None
+    assert not exposed_retrain.leakage_validation.eligible_for_training
 
-    # 4. Explicit promotion (using passing PromotionComparison) promotes v3 and archives v1
+    # Separate valid end-to-end reuse scenario: when baseline dominates dev validation so
+    # protected test data is never exposed, an equivalent second run reuses the registered
+    # training run with ZERO trainer invocation.
+    skewed_df = generate_synthetic_eaf_dataset(
+        n_rows=60,
+        seed=909,
+        include_target=True,
+        start_index=3001,
+        start_date="2026-09-01T06:00:00",
+    )
+    skewed_df["metallic_waste_loss_t"] = [
+        0.0 if i % 4 != 0 else 50.0 for i in range(len(skewed_df))
+    ]
+    skewed_csv = tmp_path / "eaf_unexposed_reuse.csv"
+    skewed_df.to_csv(skewed_csv, index=False)
+    reuse_cfg = TrainingConfiguration(
+        primary_metric=RegressionMetric.MAE,
+        secondary_metrics=(RegressionMetric.RMSE,),
+        candidates=(
+            CandidateConfiguration(
+                family=ModelFamily.DUMMY_REGRESSOR,
+                role=CandidateRole.BASELINE,
+                parameters=(ModelParameter(name="strategy", value="median"),),
+            ),
+            CandidateConfiguration(
+                family=ModelFamily.RIDGE,
+                role=CandidateRole.CHALLENGER,
+                parameters=(ModelParameter(name="alpha", value=1e12),),
+            ),
+        ),
+        budget=TrainingBudget(
+            max_trials=4, max_training_seconds=120, max_parallel_jobs=1, max_memory_mb=1024
+        ),
+        random_seed=42,
+        justification="Verify zero-exposure end-to-end reuse lookup.",
+    )
+    first_unexposed = pipeline.train_initial(
+        factory_id=FACTORY_B_ID,
+        process_id="eaf_meltshop",
+        csv_path=skewed_csv,
+        confirmation=synthetic_confirmation,
+        training_configuration=reuse_cfg,
+        acceptance_policy=v3_policy,
+    )
+    assert first_unexposed.status == "rejected"
+    assert first_unexposed.final_evaluation is None
+    assert first_unexposed.training_run is not None
+
+    with patch.object(
+        ControlledAutoMLTrainer, "train", side_effect=AssertionError("Trainer should be skipped!")
+    ) as spy_reuse_trainer:
+        second_reused = pipeline.train_initial(
+            factory_id=FACTORY_B_ID,
+            process_id="eaf_meltshop",
+            csv_path=skewed_csv,
+            confirmation=synthetic_confirmation,
+            training_configuration=reuse_cfg,
+            acceptance_policy=v3_policy,
+        )
+    assert spy_reuse_trainer.call_count == 0
+    assert second_reused.status == "reused"
+    assert second_reused.reused_training_run is True
+    assert second_reused.reuse_key_fingerprint == first_unexposed.reuse_key_fingerprint
+    assert second_reused.training_run is not None
+    assert (
+        second_reused.training_run.training_run_id == first_unexposed.training_run.training_run_id
+    )
+
+    # 4. IR-C01 / CIR-IRON-005: Caller-created PromotionComparison cannot replace ACTIVE model
     assert v3_out.split_manifest is not None
     passing_comp = PromotionComparison(
         scope=v3_out.model_entry.version.scope,
@@ -334,24 +535,37 @@ def test_explicit_retraining_reuse_preservation_promotion_and_rollback(
         challenger_mae=0.5,
         minimum_improvement_pct=5.0,
     )
-    promoted = pipeline.promote_model(
-        factory_id=FACTORY_A_ID,
-        process_id="eaf_meltshop",
-        target_model_version_id=v3_id,
-        comparison=passing_comp,
-        requested_by="plant_ml_owner",
-        reason="v3 achieved superior independent test MAE.",
-    )
-    assert promoted.status == ModelStatus.ACTIVE
-    assert promoted.version.model_version_id == v3_id
+    with pytest.raises(DataAccessDeniedError, match="PROMOTION_AUTHORITY_UNAVAILABLE"):
+        pipeline.promote_model(
+            factory_id=FACTORY_A_ID,
+            process_id="eaf_meltshop",
+            target_model_version_id=v3_id,
+            comparison=passing_comp,
+            requested_by="plant_ml_owner",
+            reason="v3 achieved superior independent test MAE.",
+        )
+    assert pipeline.get_model_info(factory_id=FACTORY_A_ID, process_id="eaf_meltshop")[
+        "active_model"
+    ]["model_version_id"] == str(v1_id)
     assert (
         pipeline.model_registry.get(
-            scope=promoted.version.scope, model_version_id=v1_id
+            scope=v3_out.model_entry.version.scope, model_version_id=v3_id
         ).status
-        == ModelStatus.ARCHIVED
+        == ModelStatus.VALIDATED
     )
 
-    # 5. Explicit rollback restores v1 as ACTIVE and archives v3
+    # 5. Legitimate rollback works when a predecessor is legitimately ARCHIVED in Core registry
+    pipeline.model_registry.transition(
+        request=ModelTransitionRequest(
+            scope=v3_out.model_entry.version.scope,
+            action=ModelTransitionAction.PROMOTION,
+            target_model_version_id=v3_id,
+            expected_active_model_version_id=v1_id,
+            comparison=passing_comp,
+            requested_by="core_authority_fixture",
+            reason="Fixture setup to place v1 in ARCHIVED state for rollback verification.",
+        )
+    )
     rolled_back = pipeline.rollback_model(
         factory_id=FACTORY_A_ID,
         process_id="eaf_meltshop",
@@ -361,6 +575,12 @@ def test_explicit_retraining_reuse_preservation_promotion_and_rollback(
     )
     assert rolled_back.status == ModelStatus.ACTIVE
     assert rolled_back.version.model_version_id == v1_id
+    assert (
+        pipeline.model_registry.get(
+            scope=v3_out.model_entry.version.scope, model_version_id=v3_id
+        ).status
+        == ModelStatus.ARCHIVED
+    )
 
 
 def test_end_to_end_rebar_rolling_and_cli_workflow(
