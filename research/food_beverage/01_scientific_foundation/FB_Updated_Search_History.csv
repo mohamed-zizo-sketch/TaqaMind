@@ -1,0 +1,5 @@
+search_id,date_utc,engine_or_repo,query,scope,results_found,relevant_leads_identified,notes
+S-17,2026-12-01,Zenodo,site:zenodo.org bakery energy OR oven OR waste dataset,FB-RA-F08 Bakery,5,2,Discovered zenodo.14188732 (German bakery returns) and zenodo.8403247 (Swiss diary)
+S-18,2026-12-01,Zenodo,site:zenodo.org beverage bottling OR brewery energy OR kWh OR waste dataset,FB-RA-F08 Beverage,3,2,Confirmed zenodo.18146866 and discovered zenodo.17414346 (IndustryHeat-EU)
+S-19,2026-12-01,Figshare,site:figshare.com dairy OR bakery OR beverage manufacturing energy OR waste dataset,FB-RA-F08 Cross-Sector,5,0,General institutional repositories (Loughborough/4TU); no direct open batch-level record identified
+S-20,2026-12-01,Elsevier/MDPI,milk loss dairy CIP OR changeover 10.1016 OR 10.3390 DOI,FB-RA-F08 Dairy,4,0,Confirmed CIP/changeover physics literature; no open batch-level milk-loss dataset found

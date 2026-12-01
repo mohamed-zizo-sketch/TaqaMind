@@ -1,0 +1,14 @@
+Final Publication Gate Deterministic Contract Extraction Log
+git_commit=d912bfded3197d07ff0e0dcb7a07ee3654d13dcd
+relevant_source_status=CLEAN
+repo_dir=C:\t\fb_wp10
+subprocess_1_hashseed=101 semantic_sha256=9dc2d4374bfe98f3a1ea1e306d5e5cf687318005fca869b49c4c587c600e60fd
+subprocess_2_hashseed=202 semantic_sha256=9dc2d4374bfe98f3a1ea1e306d5e5cf687318005fca869b49c4c587c600e60fd
+deterministic_semantic_match=True
+contracts_extracted=6 (bakery_energy_v2, bakery_waste_v1, beverage_energy_v2, beverage_waste_v1, dairy_energy_v2, dairy_waste_v1)
+derived_feature_specs_count=1
+fn_origin_verified_inside_repo=C:\t\fb_wp10\src\taqamind\domains\food_beverage\energy_contracts.py
+scenario inputs={'planned_duration_hr': 2.0, 'planned_utilization_pct': 80.0, 'rated_power_kw': 50.0} expected=80.0 actual=80.0 passed=True
+scenario inputs={'planned_duration_hr': 2.0, 'planned_utilization_pct': None, 'rated_power_kw': 50.0} expected=100.0 actual=100.0 passed=True
+output_json=C:\t\Food_Beverage_Data_Research_Final_Publication_Gate\03_Contract_Verification\FB_Publication_Gate_Contract_Inventory.json
+PUBLICATION_GATE_CONTRACT_EXTRACTION_OK

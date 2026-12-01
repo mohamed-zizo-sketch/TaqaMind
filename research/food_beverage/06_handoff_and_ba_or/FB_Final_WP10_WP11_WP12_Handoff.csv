@@ -1,0 +1,10 @@
+phase,rec_id,classification,topic,recommendation,preserves_existing
+WP10,HND-WP10-01,Required correction,Shared Core Lifecycle & Evaluation,Integrate WP07/WP08 active-model protected evaluation and ModelRegistry lifecycle transitions replacing temporary core_compat.py promotion blocks.,Preserves CIR-FB-002
+WP10,HND-WP10-02,Required correction,Declarative RowLocalExpr Null Fallback,Adopt Core CoalesceExpr/IsNullExpr once delivered for missing planned_utilization_pct instead of WP05_NULL_UTILIZATION_BLOCKED.,Preserves CIR-FB-001
+WP10,HND-WP10-03,Required correction,Observation & Rejection Verification,Verify specific rejection reason on REJECTED promotion and prediction_observations request/revision identity bindings.,Preserves WP10 scope
+WP11,HND-WP11-01,Scientific clarification,Waste V1 Target Boundaries,Clarify exclusion of bakery evaporation, dairy whey/water removal, and beverage packaging scrap kg.,Preserves Waste V1 contracts
+WP11,HND-WP11-02,Optional enhancement,Proposed Waste V1 Predictors,Add optional is_changeover_batch, cip_cycle_preceding, container_size_ml, is_format_changeover, raw_milk_total_solids_pct after factory validation.,—
+WP11,HND-WP11-03,Scientific clarification,HistoricalRate Scope,Require homogeneous (factory_id, product_category, production_line_id) scoping and positive-event support checks.,—
+WP12,HND-WP12-01,Required correction,Energy V2 Machine & Boundary Identity,Support (batch_id, machine_id, measurement_boundary_id) linkage and equipment-to-meter register without adding meter_id to predictors.,Preserves Energy V2 contracts
+WP12,HND-WP12-02,Scientific clarification,Electrical vs Thermal Separation,Preserve electrical kWh target; collect thermal MJ separately and document 100% fallback assumption.,—
+WP12,HND-WP12-03,Optional enhancement,Proposed Energy V2 Predictors,Evaluate planned_dough_mass_kg, chilled_storage_duration_hr, carbonation_co2_volumes, and planned state durations.,—

@@ -1,0 +1,63 @@
+field_id,field_name,field_category,task_applicability,contract_mapping,unit,role
+FLD-001,factory_id,CANONICAL_PRODUCTION,ALL_6,Existing production field,id,Identity
+FLD-002,batch_id,CANONICAL_PRODUCTION,ALL_6,Existing production field,id,Identity
+FLD-003,production_line_id,CANONICAL_PRODUCTION,ALL_6,Existing field/metadata,id,Predictor (V1) / Metadata (V2)
+FLD-004,machine_id,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing metadata,id,Metadata / Boundary
+FLD-005,measurement_boundary_id,COLLECTION_ONLY,ALL_ENERGY_V2,Collection-only linkage,id,Collection Linkage Metadata
+FLD-006,production_timestamp,CANONICAL_PRODUCTION,ALL_6,Existing metadata,ISO-8601 (Africa/Cairo),Metadata
+FLD-007,product_category,CANONICAL_PRODUCTION,ALL_6,Existing production field,category,Predictor
+FLD-008,record_revision,MEASUREMENT_PROVENANCE,ALL_6,Collection-only provenance,count,Provenance
+FLD-009,planned_batch_quantity_kg,CANONICAL_PRODUCTION,"bakery_waste_v1,dairy_waste_v1,ALL_ENERGY_V2",Existing production field,kg,Predictor / Denominator
+FLD-010,planned_raw_material_kg,CANONICAL_PRODUCTION,bakery_waste_v1,Existing production field,kg,Predictor
+FLD-011,planned_batch_volume_l,CANONICAL_PRODUCTION,beverage_waste_v1,Existing production field,L,Predictor / Denominator
+FLD-012,planned_processing_temp_c,CANONICAL_PRODUCTION,"bakery_waste_v1,dairy_waste_v1,beverage_waste_v1,bakery_energy_v2",Existing production field,degC,Predictor
+FLD-013,planned_pasteurization_temp_c,CANONICAL_PRODUCTION,dairy_energy_v2,Existing production field,degC,Predictor
+FLD-014,planned_processing_duration_min,CANONICAL_PRODUCTION,"bakery_waste_v1,dairy_waste_v1,beverage_waste_v1",Existing production field,min,Predictor
+FLD-015,planned_shift,CANONICAL_PRODUCTION,bakery_waste_v1,Existing production field,category,Predictor
+FLD-016,target_ph_level,CANONICAL_PRODUCTION,beverage_waste_v1,Existing production field,pH,Predictor
+FLD-017,machine_rated_power_kw,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing production field,kW,Predictor
+FLD-018,planned_operating_duration_hr,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing production field,hr,Predictor
+FLD-019,planned_utilization_pct,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing production field,%,Predictor
+FLD-020,ambient_temp_c,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing production field,degC,Predictor
+FLD-021,oven_heating_type,CANONICAL_PRODUCTION,bakery_energy_v2,Existing production field,category,Predictor
+FLD-022,chiller_stage_type,CANONICAL_PRODUCTION,dairy_energy_v2,Existing production field,category,Predictor
+FLD-023,packaging_line_type,CANONICAL_PRODUCTION,beverage_energy_v2,Existing production field,category,Predictor
+FLD-024,planned_line_speed_bph,CANONICAL_PRODUCTION,beverage_energy_v2,Existing production field,bph,Predictor
+FLD-025,theoretical_nameplate_energy_kwh,DERIVED_FEATURE,ALL_ENERGY_V2,Existing derived feature,kWh,Derived Predictor
+FLD-026,waste_quantity_kg,CANONICAL_PRODUCTION,"bakery_waste_v1,dairy_waste_v1",Existing target,kg,Target
+FLD-027,waste_quantity_l,CANONICAL_PRODUCTION,beverage_waste_v1,Existing target,L,Target
+FLD-028,total_electrical_energy_kwh,CANONICAL_PRODUCTION,ALL_ENERGY_V2,Existing target,kWh,Target
+FLD-029,measurement_id,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,id,Provenance
+FLD-030,target_status,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,enum,Governance
+FLD-031,measurement_timestamp,MEASUREMENT_PROVENANCE,ALL_WASTE_V1,MEASUREMENT_PROVENANCE,ISO-8601 (Africa/Cairo),Provenance
+FLD-032,meter_id,MEASUREMENT_PROVENANCE,ALL_ENERGY_V2,MEASUREMENT_PROVENANCE,id,Provenance
+FLD-033,meter_start_kwh,TARGET_VERIFICATION,ALL_ENERGY_V2,TARGET_VERIFICATION,kWh,Target Verification
+FLD-034,meter_end_kwh,TARGET_VERIFICATION,ALL_ENERGY_V2,TARGET_VERIFICATION,kWh,Target Verification
+FLD-035,measurement_start_ts,MEASUREMENT_PROVENANCE,ALL_ENERGY_V2,MEASUREMENT_PROVENANCE,ISO-8601 (Africa/Cairo),Provenance
+FLD-036,measurement_end_ts,MEASUREMENT_PROVENANCE,ALL_ENERGY_V2,MEASUREMENT_PROVENANCE,ISO-8601 (Africa/Cairo),Provenance
+FLD-037,revision_timestamp,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,ISO-8601 (Africa/Cairo),Provenance
+FLD-038,correction_reason,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,text,Provenance
+FLD-039,measurement_validity_status,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,enum,Provenance
+FLD-040,is_current_authoritative,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,bool,Provenance
+FLD-041,actual_outcome_availability_ts,MEASUREMENT_PROVENANCE,ALL_6,MEASUREMENT_PROVENANCE,ISO-8601 (Africa/Cairo),Provenance
+FLD-042,actual_good_output_kg,TARGET_VERIFICATION,bakery_waste_v1,TARGET_VERIFICATION,kg,Target Verification
+FLD-043,actual_dough_mass_kg,TARGET_VERIFICATION,bakery_waste_v1,TARGET_VERIFICATION,kg,Target Verification
+FLD-044,intended_evaporation_kg,TARGET_VERIFICATION,bakery_waste_v1,TARGET_VERIFICATION,kg,Target Verification
+FLD-045,recoverable_rework_kg,TARGET_VERIFICATION,"bakery_waste_v1,dairy_waste_v1",TARGET_VERIFICATION,kg,Target Verification
+FLD-046,recovered_byproduct_kg,TARGET_VERIFICATION,dairy_waste_v1,TARGET_VERIFICATION,kg,Target Verification
+FLD-047,cip_product_loss_kg,TARGET_VERIFICATION,dairy_waste_v1,TARGET_VERIFICATION,kg,Target Verification
+FLD-048,saleable_filled_volume_l,TARGET_VERIFICATION,beverage_waste_v1,TARGET_VERIFICATION,L,Target Verification
+FLD-049,overfill_giveaway_l,TARGET_VERIFICATION,beverage_waste_v1,TARGET_VERIFICATION,L,Target Verification
+FLD-050,underfill_reject_l,TARGET_VERIFICATION,beverage_waste_v1,TARGET_VERIFICATION,L,Target Verification
+FLD-051,cip_product_loss_l,TARGET_VERIFICATION,beverage_waste_v1,TARGET_VERIFICATION,L,Target Verification
+FLD-052,packaging_scrap_kg,ANALYTICAL_ONLY,beverage_waste_v1,ANALYTICAL_ONLY,kg,Analytical-only
+FLD-053,actual_thermal_fuel_mj,ANALYTICAL_ONLY,"bakery_energy_v2,dairy_energy_v2",ANALYTICAL_ONLY,MJ,Analytical-only
+FLD-054,is_changeover_batch,PROPOSED_PREDICTOR,bakery_waste_v1,Proposed new field,bool,Proposed Predictor
+FLD-055,flour_moisture_pct,PROPOSED_PREDICTOR,bakery_waste_v1,Proposed new field,%,Proposed Predictor
+FLD-056,planned_dough_mass_kg,PROPOSED_PREDICTOR,bakery_energy_v2,Proposed new field,kg,Proposed Predictor
+FLD-057,cip_cycle_preceding,PROPOSED_PREDICTOR,dairy_waste_v1,Proposed new field,bool,Proposed Predictor
+FLD-058,raw_milk_total_solids_pct,PROPOSED_PREDICTOR,dairy_waste_v1,Proposed new field,%,Proposed Predictor
+FLD-059,chilled_storage_duration_hr,PROPOSED_PREDICTOR,dairy_energy_v2,Proposed new field,hr,Proposed Predictor
+FLD-060,container_size_ml,PROPOSED_PREDICTOR,beverage_waste_v1,Proposed new field,mL,Proposed Predictor
+FLD-061,is_format_changeover,PROPOSED_PREDICTOR,beverage_waste_v1,Proposed new field,bool,Proposed Predictor
+FLD-062,carbonation_co2_volumes,PROPOSED_PREDICTOR,beverage_energy_v2,Proposed new field,vol/vol,Proposed Predictor

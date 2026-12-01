@@ -1,0 +1,2180 @@
+{
+  "machine_local_origins": {
+    "fn_origin_file": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\energy_contracts.py",
+    "module_origins": {
+      "bakery": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\processes\\bakery.py",
+      "beverage": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\processes\\beverage.py",
+      "dairy": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\processes\\dairy.py",
+      "domain": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\domain.py",
+      "energy_contracts": "C:\\t\\fb_wp10\\src\\taqamind\\domains\\food_beverage\\energy_contracts.py"
+    },
+    "repo_dir": "C:\\t\\fb_wp10"
+  },
+  "semantic_payload": {
+    "contracts": {
+      "bakery_energy_v2": {
+        "business_keys": [
+          "batch_id"
+        ],
+        "dataset_id": "bakery_energy_batches",
+        "description": "Pre-production bakery electrical energy consumption prediction contract.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique production batch or shift-run identifier.",
+            "display_name": "Batch ID",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Production line identifier used for group-safe splitting.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "date",
+            "derived_from": [],
+            "description": "Scheduled production date of the batch or shift run.",
+            "display_name": "Scheduled Production Date",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique equipment/machine identifier within the production line.",
+            "display_name": "Machine ID",
+            "missing_policy": "reject",
+            "name": "machine_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Product family scheduled for the batch.",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Planned batch output mass in kilograms.",
+            "display_name": "Planned Batch Quantity (kg)",
+            "missing_policy": "reject",
+            "name": "planned_batch_quantity_kg",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kg"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.5,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Nameplate electrical power rating of the primary machine/line.",
+            "display_name": "Machine Rated Power (kW)",
+            "missing_policy": "reject",
+            "name": "machine_rated_power_kw",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kW"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.1,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled operating hours for the batch or shift run.",
+            "display_name": "Planned Operating Duration (hr)",
+            "missing_policy": "reject",
+            "name": "planned_operating_duration_hr",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "h"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 100.0,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Expected capacity utilization percentage (0-100%).",
+            "display_name": "Planned Utilization (%)",
+            "missing_policy": "impute",
+            "name": "planned_utilization_pct",
+            "nullable": true,
+            "origin": "recorded",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "%"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 60.0,
+              "maximum_inclusive": true,
+              "minimum": -10.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Ambient plant temperature in degrees Celsius.",
+            "display_name": "Ambient Temperature (C)",
+            "missing_policy": "impute",
+            "name": "ambient_temp_c",
+            "nullable": true,
+            "origin": "measured",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "C"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [
+              "machine_rated_power_kw",
+              "planned_operating_duration_hr",
+              "planned_utilization_pct"
+            ],
+            "description": "Physics-informed baseline: rated_kW * planned_hr * (utilization / 100).",
+            "display_name": "Theoretical Nameplate Energy (kWh)",
+            "missing_policy": "impute",
+            "name": "theoretical_nameplate_energy_kwh",
+            "nullable": true,
+            "origin": "derived",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Heating mode of the bakery line (electric vs gas_fired).",
+            "display_name": "Oven Heating Type",
+            "missing_policy": "reject",
+            "name": "oven_heating_type",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 350.0,
+              "maximum_inclusive": true,
+              "minimum": 20.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target oven setpoint temperature in degrees Celsius.",
+            "display_name": "Planned Baking Temperature (C)",
+            "missing_policy": "reject",
+            "name": "planned_processing_temp_c",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "C"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "production_line_id"
+        ],
+        "prediction_context": {
+          "description": "Predict bakery electrical energy (kWh) prior to batch start.",
+          "horizon_seconds": null,
+          "prediction_stage": "pre_production"
+        },
+        "process": "bakery",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_energy_fixture",
+            "notes": "Synthetic engineering verification confirmation only; not a real factory sign-off.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Measured electrical energy (kWh) per bakery batch across mixers, provers, electric oven elements/fans, cooling conveyors, and packaging.",
+            "excluded_components": [
+              "natural_gas_thermal_mj",
+              "office_hvac",
+              "facility_lighting"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "dough_mixers",
+              "dividers_moulders",
+              "provers",
+              "electric_oven_load_or_fans",
+              "cooling_conveyors",
+              "packaging"
+            ],
+            "measurement_method": "Sub-metered line/machine electrical energy integrator (kWh)."
+          },
+          "derived_rate": {
+            "denominator": "theoretical_nameplate_energy_kwh",
+            "granularity": "batch",
+            "multiplier": 1.0,
+            "name": "bakery_energy_to_nameplate_ratio",
+            "numerator": "total_electrical_energy_kwh",
+            "output_unit": "ratio"
+          },
+          "feature": {
+            "aliases": [],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured electrical energy consumed by the production batch (kWh).",
+            "display_name": "Total Electrical Energy Consumption (kWh)",
+            "missing_policy": "reject",
+            "name": "total_electrical_energy_kwh",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          "target_id": "bakery_energy_regression",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      },
+      "bakery_waste_v1": {
+        "business_keys": [
+          "factory_id",
+          "batch_id"
+        ],
+        "dataset_id": "food_beverage_bakery_waste_v1",
+        "description": "Pre-production avoidable waste contract for bakery manufacturing.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [
+              "plant_id",
+              "site_id"
+            ],
+            "availability": "static",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique factory identifier for tenant isolation.",
+            "display_name": "Factory Identifier",
+            "missing_policy": "reject",
+            "name": "factory_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "order_id",
+              "lot_number"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique production batch or order identifier.",
+            "display_name": "Batch Identifier",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "scheduled_date",
+              "shift_start_ts"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "datetime",
+            "derived_from": [],
+            "description": "Scheduled start timestamp of the bakery batch.",
+            "display_name": "Planned Production Timestamp",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "line_id"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Assigned bakery line or oven line identifier.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "sku_family",
+              "pr_group"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Standardized bakery product family (e.g., white_bread, pastry, biscuit).",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "planned_qty_kg",
+              "target_mass_kg",
+              "batch_size_kg"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled dough/product output mass for the batch.",
+            "display_name": "Planned Batch Quantity (kg)",
+            "missing_policy": "reject",
+            "name": "planned_batch_quantity_kg",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": "kg"
+          },
+          {
+            "aliases": [
+              "raw_material_kg"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Total planned ingredient mass before baking.",
+            "display_name": "Planned Raw Material Mass (kg)",
+            "missing_policy": "impute",
+            "name": "planned_raw_material_kg",
+            "nullable": true,
+            "origin": "recorded",
+            "required": false,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": "kg"
+          },
+          {
+            "aliases": [
+              "oven_temp_c",
+              "setpoint_temp_c"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 320.0,
+              "maximum_inclusive": true,
+              "minimum": 20.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target baking oven setpoint temperature.",
+            "display_name": "Planned Oven Setpoint Temperature (degC)",
+            "missing_policy": "reject",
+            "name": "planned_processing_temp_c",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "degC"
+          },
+          {
+            "aliases": [
+              "baking_time_min",
+              "duration_pt"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled oven residence time.",
+            "display_name": "Planned Baking Duration (min)",
+            "missing_policy": "reject",
+            "name": "planned_processing_duration_min",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "min"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": [
+                "morning",
+                "afternoon",
+                "night"
+              ],
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Scheduled production shift.",
+            "display_name": "Planned Shift",
+            "missing_policy": "allow",
+            "name": "planned_shift",
+            "nullable": true,
+            "origin": "recorded",
+            "required": false,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [
+              "planned_batch_quantity_kg"
+            ],
+            "description": "Post-production yield KPI; prohibited as pre-production predictor.",
+            "display_name": "Realized Production Yield (%)",
+            "missing_policy": "allow",
+            "name": "actual_yield_pct",
+            "nullable": true,
+            "origin": "derived",
+            "required": false,
+            "role": "metadata",
+            "source_system": "MES",
+            "unit": "%"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "batch_id"
+        ],
+        "prediction_context": {
+          "description": "Pre-production prediction made before batch mixing/baking starts.",
+          "horizon_seconds": 0,
+          "prediction_stage": "pre_production"
+        },
+        "process": "bakery",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_fixture",
+            "notes": "Explicit synthetic test confirmation; not valid for production factory claims.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Total mass (kg) of avoidable bakery material waste and rejected finished units generated during mixing, proofing, baking, and packaging.",
+            "excluded_components": [
+              "baking_moisture_evaporation",
+              "rework_dough_reused",
+              "recoverable_animal_feed_byproduct",
+              "packaging_film_scrap"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "spoiled_dough",
+              "burnt_or_collapsed_batches",
+              "slicing_trim_scrap",
+              "qc_rejected_loaves"
+            ],
+            "measurement_method": "Calibrated floor waste bin scale and QC reject weigh-out"
+          },
+          "derived_rate": {
+            "denominator": "planned_batch_quantity_kg",
+            "granularity": "batch",
+            "multiplier": 100.0,
+            "name": "waste_rate_pct",
+            "numerator": "waste_quantity_kg",
+            "output_unit": "%"
+          },
+          "feature": {
+            "aliases": [
+              "scrap_kg",
+              "reject_weight_kg",
+              "material_loss_kg"
+            ],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured avoidable dough/baked product scrap and rejected loaves.",
+            "display_name": "Avoidable Bakery Waste (kg)",
+            "missing_policy": "reject",
+            "name": "waste_quantity_kg",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": "Floor Scale / QC Log",
+            "unit": "kg"
+          },
+          "target_id": "waste_quantity_kg",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      },
+      "beverage_energy_v2": {
+        "business_keys": [
+          "batch_id"
+        ],
+        "dataset_id": "beverage_energy_batches",
+        "description": "Pre-production beverage electrical energy consumption prediction contract.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique production batch or shift-run identifier.",
+            "display_name": "Batch ID",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Production line identifier used for group-safe splitting.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "date",
+            "derived_from": [],
+            "description": "Scheduled production date of the batch or shift run.",
+            "display_name": "Scheduled Production Date",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique equipment/machine identifier within the production line.",
+            "display_name": "Machine ID",
+            "missing_policy": "reject",
+            "name": "machine_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Product family scheduled for the batch.",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Planned batch output mass in kilograms.",
+            "display_name": "Planned Batch Quantity (kg)",
+            "missing_policy": "reject",
+            "name": "planned_batch_quantity_kg",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kg"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.5,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Nameplate electrical power rating of the primary machine/line.",
+            "display_name": "Machine Rated Power (kW)",
+            "missing_policy": "reject",
+            "name": "machine_rated_power_kw",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kW"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.1,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled operating hours for the batch or shift run.",
+            "display_name": "Planned Operating Duration (hr)",
+            "missing_policy": "reject",
+            "name": "planned_operating_duration_hr",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "h"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 100.0,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Expected capacity utilization percentage (0-100%).",
+            "display_name": "Planned Utilization (%)",
+            "missing_policy": "impute",
+            "name": "planned_utilization_pct",
+            "nullable": true,
+            "origin": "recorded",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "%"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 60.0,
+              "maximum_inclusive": true,
+              "minimum": -10.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Ambient plant temperature in degrees Celsius.",
+            "display_name": "Ambient Temperature (C)",
+            "missing_policy": "impute",
+            "name": "ambient_temp_c",
+            "nullable": true,
+            "origin": "measured",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "C"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [
+              "machine_rated_power_kw",
+              "planned_operating_duration_hr",
+              "planned_utilization_pct"
+            ],
+            "description": "Physics-informed baseline: rated_kW * planned_hr * (utilization / 100).",
+            "display_name": "Theoretical Nameplate Energy (kWh)",
+            "missing_policy": "impute",
+            "name": "theoretical_nameplate_energy_kwh",
+            "nullable": true,
+            "origin": "derived",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Beverage line type (pet_bottling, canning, glass_bottling).",
+            "display_name": "Packaging Line Type",
+            "missing_policy": "reject",
+            "name": "packaging_line_type",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 500.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled bottling or canning line speed in units per hour.",
+            "display_name": "Planned Line Speed (bottles/hr)",
+            "missing_policy": "reject",
+            "name": "planned_line_speed_bph",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "bph"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "production_line_id"
+        ],
+        "prediction_context": {
+          "description": "Predict beverage electrical energy (kWh) prior to batch start.",
+          "horizon_seconds": null,
+          "prediction_stage": "pre_production"
+        },
+        "process": "beverage",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_energy_fixture",
+            "notes": "Synthetic engineering verification confirmation only; not a real factory sign-off.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Measured electrical energy (kWh) per beverage batch across bottling/canning lines, conveyors, carbonation chillers, air compressors/PET blow-molding, and CIP.",
+            "excluded_components": [
+              "pasteurizer_steam_thermal_mj",
+              "office_hvac",
+              "facility_lighting"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "bottling_canning_drives",
+              "conveyors",
+              "carbonation_chillers",
+              "air_compressors_pet_blow",
+              "cip_pumps"
+            ],
+            "measurement_method": "Sub-metered line/machine electrical energy integrator (kWh)."
+          },
+          "derived_rate": {
+            "denominator": "theoretical_nameplate_energy_kwh",
+            "granularity": "batch",
+            "multiplier": 1.0,
+            "name": "beverage_energy_to_nameplate_ratio",
+            "numerator": "total_electrical_energy_kwh",
+            "output_unit": "ratio"
+          },
+          "feature": {
+            "aliases": [],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured electrical energy consumed by the production batch (kWh).",
+            "display_name": "Total Electrical Energy Consumption (kWh)",
+            "missing_policy": "reject",
+            "name": "total_electrical_energy_kwh",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          "target_id": "beverage_energy_regression",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      },
+      "beverage_waste_v1": {
+        "business_keys": [
+          "factory_id",
+          "batch_id"
+        ],
+        "dataset_id": "food_beverage_beverage_waste_v1",
+        "description": "Pre-production avoidable waste contract for beverage manufacturing.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [
+              "plant_id"
+            ],
+            "availability": "static",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique beverage plant identifier.",
+            "display_name": "Factory Identifier",
+            "missing_policy": "reject",
+            "name": "factory_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "order_id"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique beverage batch identifier.",
+            "display_name": "Batch Identifier",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "scheduled_date"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "datetime",
+            "derived_from": [],
+            "description": "Scheduled batch start timestamp.",
+            "display_name": "Planned Production Timestamp",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "line_id"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Beverage blending/filling line identifier.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "beverage_style"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Beverage family (carbonated_soft_drink, juice, bottled_water, beer).",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "planned_volume_l",
+              "batch_volume_l"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled liquid volume for the batch.",
+            "display_name": "Planned Batch Volume (L)",
+            "missing_policy": "reject",
+            "name": "planned_batch_volume_l",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": "L"
+          },
+          {
+            "aliases": [
+              "setpoint_temp_c"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 140.0,
+              "maximum_inclusive": true,
+              "minimum": -5.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target blending/fermentation/pasteurization setpoint temperature.",
+            "display_name": "Planned Processing Temperature (degC)",
+            "missing_policy": "reject",
+            "name": "planned_processing_temp_c",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "degC"
+          },
+          {
+            "aliases": [
+              "cycle_time_min"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled batch cycle duration.",
+            "display_name": "Planned Processing Duration (min)",
+            "missing_policy": "reject",
+            "name": "planned_processing_duration_min",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "min"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 9.0,
+              "maximum_inclusive": true,
+              "minimum": 2.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target pH specification before production.",
+            "display_name": "Target Recipe pH",
+            "missing_policy": "impute",
+            "name": "target_ph_level",
+            "nullable": true,
+            "origin": "configured",
+            "required": false,
+            "role": "predictor",
+            "source_system": "Recipe Master",
+            "unit": "pH"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "batch_id"
+        ],
+        "prediction_context": {
+          "description": "Pre-production prediction made before syrup blending/filling starts.",
+          "horizon_seconds": 0,
+          "prediction_stage": "pre_production"
+        },
+        "process": "beverage",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_fixture",
+            "notes": "Explicit synthetic test confirmation; not valid for production factory claims.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Measured liquid volume (L) of avoidable beverage loss from line purge, filler overfill/foaming, bottle/can breakage liquid, and rejected units.",
+            "excluded_components": [
+              "recoverable_spent_grain",
+              "recoverable_yeast_byproduct",
+              "empty_bottle_or_can_scrap"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "line_start_stop_purge",
+              "filler_spillage_and_overfill",
+              "rejected_filled_containers"
+            ],
+            "measurement_method": "Differential tank/filler flowmeter and reject drain counter"
+          },
+          "derived_rate": {
+            "denominator": "planned_batch_volume_l",
+            "granularity": "batch",
+            "multiplier": 100.0,
+            "name": "waste_rate_pct",
+            "numerator": "waste_quantity_l",
+            "output_unit": "%"
+          },
+          "feature": {
+            "aliases": [
+              "liquid_loss_l",
+              "spillage_l"
+            ],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured avoidable beverage spillage, purge, and rejected liquid (L).",
+            "display_name": "Avoidable Liquid Waste (L)",
+            "missing_policy": "reject",
+            "name": "waste_quantity_l",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": "Flowmeter / Filler Reject Log",
+            "unit": "L"
+          },
+          "target_id": "waste_quantity_l",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      },
+      "dairy_energy_v2": {
+        "business_keys": [
+          "batch_id"
+        ],
+        "dataset_id": "dairy_energy_batches",
+        "description": "Pre-production dairy electrical energy consumption prediction contract.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique production batch or shift-run identifier.",
+            "display_name": "Batch ID",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Production line identifier used for group-safe splitting.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "date",
+            "derived_from": [],
+            "description": "Scheduled production date of the batch or shift run.",
+            "display_name": "Scheduled Production Date",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique equipment/machine identifier within the production line.",
+            "display_name": "Machine ID",
+            "missing_policy": "reject",
+            "name": "machine_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Product family scheduled for the batch.",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Planned batch output mass in kilograms.",
+            "display_name": "Planned Batch Quantity (kg)",
+            "missing_policy": "reject",
+            "name": "planned_batch_quantity_kg",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kg"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.5,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Nameplate electrical power rating of the primary machine/line.",
+            "display_name": "Machine Rated Power (kW)",
+            "missing_policy": "reject",
+            "name": "machine_rated_power_kw",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kW"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.1,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled operating hours for the batch or shift run.",
+            "display_name": "Planned Operating Duration (hr)",
+            "missing_policy": "reject",
+            "name": "planned_operating_duration_hr",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "h"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 100.0,
+              "maximum_inclusive": true,
+              "minimum": 1.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Expected capacity utilization percentage (0-100%).",
+            "display_name": "Planned Utilization (%)",
+            "missing_policy": "impute",
+            "name": "planned_utilization_pct",
+            "nullable": true,
+            "origin": "recorded",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "%"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 60.0,
+              "maximum_inclusive": true,
+              "minimum": -10.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Ambient plant temperature in degrees Celsius.",
+            "display_name": "Ambient Temperature (C)",
+            "missing_policy": "impute",
+            "name": "ambient_temp_c",
+            "nullable": true,
+            "origin": "measured",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "C"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [
+              "machine_rated_power_kw",
+              "planned_operating_duration_hr",
+              "planned_utilization_pct"
+            ],
+            "description": "Physics-informed baseline: rated_kW * planned_hr * (utilization / 100).",
+            "display_name": "Theoretical Nameplate Energy (kWh)",
+            "missing_policy": "impute",
+            "name": "theoretical_nameplate_energy_kwh",
+            "nullable": true,
+            "origin": "derived",
+            "required": false,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Primary electrical load stage (pasteurization_chiller, uht_line, cold_storage).",
+            "display_name": "Dairy Line Stage Type",
+            "missing_policy": "reject",
+            "name": "chiller_stage_type",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": null
+          },
+          {
+            "aliases": [],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 150.0,
+              "maximum_inclusive": true,
+              "minimum": 2.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target pasteurization or UHT setpoint temperature (C).",
+            "display_name": "Planned Processing Temperature (C)",
+            "missing_policy": "reject",
+            "name": "planned_pasteurization_temp_c",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": null,
+            "unit": "C"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "production_line_id"
+        ],
+        "prediction_context": {
+          "description": "Predict dairy electrical energy (kWh) prior to batch start.",
+          "horizon_seconds": null,
+          "prediction_stage": "pre_production"
+        },
+        "process": "dairy",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_energy_fixture",
+            "notes": "Synthetic engineering verification confirmation only; not a real factory sign-off.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Measured electrical energy (kWh) per dairy batch across refrigeration/chillers, homogenizers, separators, pasteurizer pumps, CIP pumps, and compressed air.",
+            "excluded_components": [
+              "boiler_steam_thermal_mj",
+              "office_hvac",
+              "facility_lighting"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "refrigeration_chillers",
+              "homogenizers",
+              "separators",
+              "pasteurizer_pumps",
+              "cip_pumps",
+              "compressed_air"
+            ],
+            "measurement_method": "Sub-metered line/machine electrical energy integrator (kWh)."
+          },
+          "derived_rate": {
+            "denominator": "theoretical_nameplate_energy_kwh",
+            "granularity": "batch",
+            "multiplier": 1.0,
+            "name": "dairy_energy_to_nameplate_ratio",
+            "numerator": "total_electrical_energy_kwh",
+            "output_unit": "ratio"
+          },
+          "feature": {
+            "aliases": [],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured electrical energy consumed by the production batch (kWh).",
+            "display_name": "Total Electrical Energy Consumption (kWh)",
+            "missing_policy": "reject",
+            "name": "total_electrical_energy_kwh",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": null,
+            "unit": "kWh"
+          },
+          "target_id": "dairy_energy_regression",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      },
+      "dairy_waste_v1": {
+        "business_keys": [
+          "factory_id",
+          "batch_id"
+        ],
+        "dataset_id": "food_beverage_dairy_waste_v1",
+        "description": "Pre-production avoidable waste contract for dairy manufacturing.",
+        "domain": "food_beverage",
+        "features": [
+          {
+            "aliases": [
+              "plant_id"
+            ],
+            "availability": "static",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique dairy plant identifier.",
+            "display_name": "Factory Identifier",
+            "missing_policy": "reject",
+            "name": "factory_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "order_id"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "string",
+            "derived_from": [],
+            "description": "Unique dairy production batch identifier.",
+            "display_name": "Batch Identifier",
+            "missing_policy": "reject",
+            "name": "batch_id",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "identifier",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "scheduled_date"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "datetime",
+            "derived_from": [],
+            "description": "Scheduled batch start timestamp.",
+            "display_name": "Planned Production Timestamp",
+            "missing_policy": "reject",
+            "name": "production_timestamp",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "timestamp",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "line_id"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Dairy pasteurization/filling line identifier.",
+            "display_name": "Production Line ID",
+            "missing_policy": "reject",
+            "name": "production_line_id",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "dairy_product"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": null,
+              "minimum_inclusive": true
+            },
+            "data_type": "category",
+            "derived_from": [],
+            "description": "Dairy product family (e.g., fluid_milk, yogurt, cheese).",
+            "display_name": "Product Category",
+            "missing_policy": "reject",
+            "name": "product_category",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": null
+          },
+          {
+            "aliases": [
+              "planned_qty_kg"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled milk/dairy batch mass.",
+            "display_name": "Planned Batch Quantity (kg)",
+            "missing_policy": "reject",
+            "name": "planned_batch_quantity_kg",
+            "nullable": false,
+            "origin": "recorded",
+            "required": true,
+            "role": "predictor",
+            "source_system": "ERP",
+            "unit": "kg"
+          },
+          {
+            "aliases": [
+              "pasteurization_temp_c"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": 160.0,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Target thermal pasteurization/UHT setpoint.",
+            "display_name": "Planned Pasteurization Temp (degC)",
+            "missing_policy": "reject",
+            "name": "planned_processing_temp_c",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "degC"
+          },
+          {
+            "aliases": [
+              "holding_time_min"
+            ],
+            "availability": "pre_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": false
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Scheduled batch thermal/fermentation cycle time.",
+            "display_name": "Planned Processing Duration (min)",
+            "missing_policy": "reject",
+            "name": "planned_processing_duration_min",
+            "nullable": false,
+            "origin": "configured",
+            "required": true,
+            "role": "predictor",
+            "source_system": "MES",
+            "unit": "min"
+          }
+        ],
+        "granularity": "batch",
+        "grouping_columns": [
+          "batch_id"
+        ],
+        "prediction_context": {
+          "description": "Pre-production prediction made before pasteurization/filling starts.",
+          "horizon_seconds": 0,
+          "prediction_stage": "pre_production"
+        },
+        "process": "dairy",
+        "target": {
+          "confirmation": {
+            "confirmed_at": "<runtime_utc_timestamp_normalized>",
+            "confirmed_by": "food_beverage_synthetic_fixture",
+            "notes": "Explicit synthetic test confirmation; not valid for production factory claims.",
+            "status": "confirmed"
+          },
+          "definition": {
+            "definition": "Measured mass (kg) of avoidable dairy loss from CIP interface push-out, overfilling, seal failures, and off-spec batch rejections.",
+            "excluded_components": [
+              "recoverable_cheese_whey",
+              "cip_rinse_water",
+              "packaging_carton_scrap"
+            ],
+            "granularity": "batch",
+            "included_components": [
+              "cip_interface_milk_loss",
+              "filling_spillage",
+              "rejected_dairy_packs"
+            ],
+            "measurement_method": "In-line mass flowmeter / rejected pack weigh-out"
+          },
+          "derived_rate": {
+            "denominator": "planned_batch_quantity_kg",
+            "granularity": "batch",
+            "multiplier": 100.0,
+            "name": "waste_rate_pct",
+            "numerator": "waste_quantity_kg",
+            "output_unit": "%"
+          },
+          "feature": {
+            "aliases": [
+              "milk_loss_kg",
+              "dairy_waste_kg"
+            ],
+            "availability": "post_production",
+            "constraints": {
+              "allowed_values": null,
+              "maximum": null,
+              "maximum_inclusive": true,
+              "minimum": 0.0,
+              "minimum_inclusive": true
+            },
+            "data_type": "float",
+            "derived_from": [],
+            "description": "Measured avoidable dairy product loss and rejected packs (kg).",
+            "display_name": "Avoidable Dairy Waste (kg)",
+            "missing_policy": "reject",
+            "name": "waste_quantity_kg",
+            "nullable": false,
+            "origin": "measured",
+            "required": true,
+            "role": "target",
+            "source_system": "MES / QC Log",
+            "unit": "kg"
+          },
+          "target_id": "waste_quantity_kg",
+          "target_kind": "quantity",
+          "task_type": "regression",
+          "version": "1.0.0"
+        },
+        "time_column": "production_timestamp",
+        "version": "1.0.0"
+      }
+    },
+    "derived_feature_specs": [
+      {
+        "compute": {
+          "callable_module": "taqamind.domains.food_beverage.energy_contracts",
+          "callable_qualname": "build_energy_derived_specs.<locals>.<lambda>",
+          "source": "compute=lambda df: compute_theoretical_nameplate_energy_kwh(\n                df[\"machine_rated_power_kw\"],\n                df[\"planned_operating_duration_hr\"],\n                df[\"planned_utilization_pct\"] if \"planned_utilization_pct\" in df.columns else None,\n            ),",
+          "source_sha256": "e8cd99c981a8d7f87bc03c2edd33139ebd48627b907016253715466d395b734c"
+        },
+        "feature_name": "theoretical_nameplate_energy_kwh"
+      }
+    ],
+    "git_commit": "d912bfded3197d07ff0e0dcb7a07ee3654d13dcd",
+    "numerical_scenarios": [
+      {
+        "actual_kwh": 80.0,
+        "expected_kwh": 80.0,
+        "inputs": {
+          "planned_duration_hr": 2.0,
+          "planned_utilization_pct": 80.0,
+          "rated_power_kw": 50.0
+        },
+        "passed": true
+      },
+      {
+        "actual_kwh": 100.0,
+        "expected_kwh": 100.0,
+        "inputs": {
+          "planned_duration_hr": 2.0,
+          "planned_utilization_pct": null,
+          "rated_power_kw": 50.0
+        },
+        "passed": true
+      }
+    ],
+    "relevant_source_status": "CLEAN",
+    "theoretical_nameplate_energy_fn": {
+      "module": "taqamind.domains.food_beverage.energy_contracts",
+      "qualname": "compute_theoretical_nameplate_energy_kwh",
+      "source": "def compute_theoretical_nameplate_energy_kwh(\n    rated_power_kw: pd.Series,\n    planned_duration_hr: pd.Series,\n    planned_utilization_pct: pd.Series | None = None,\n) -> pd.Series:\n    \"\"\"Compute deterministic nameplate baseline electrical energy (kWh).\"\"\"\n    util = (\n        pd.to_numeric(planned_utilization_pct, errors=\"raise\")\n        .astype(\"Float64\")\n        .fillna(100.0)\n        .astype(float)\n        / 100.0\n        if planned_utilization_pct is not None\n        else 1.0\n    )\n    return rated_power_kw.astype(float) * planned_duration_hr.astype(float) * util",
+      "source_sha256": "734a46a10c3ec1953218b7d0e455bd6c51354b7492ce75ce06f1c51f9d8078d3"
+    }
+  },
+  "semantic_sha256": "9dc2d4374bfe98f3a1ea1e306d5e5cf687318005fca869b49c4c587c600e60fd"
+}
