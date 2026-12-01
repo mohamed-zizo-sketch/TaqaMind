@@ -1,0 +1,18 @@
+{
+  "production_pinned": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "tracked_checkout_clean": true,
+  "published_iron_matches_pin": true,
+  "latest_published_core_work_package": "WP07",
+  "published_core_wp07": "afaa4d3ab92504a522854ed7cb3df356c21c620d",
+  "tasks": 6,
+  "readiness_axis_rows": 60,
+  "prior_notebooks_preserved": 12,
+  "consolidated_records": 224,
+  "d_acquisition_rows": 199,
+  "minimum_acquisition_rows": 130,
+  "new_factory_observations": 0,
+  "supervised_model_fits": 0,
+  "accuracy_claims": 0,
+  "outbound_contacts": 0,
+  "IR-R-E": "DEFERRED"
+}

@@ -1,0 +1,54 @@
+{
+  "production": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "checkpoint_A": {
+    "archive": "IR-R-A/IRON_Research_Checkpoint_A.zip",
+    "sha256": "a214da994f1de13ff6c6d3aad9b0a326557a5eec53ece36313c3e5856f559ff5",
+    "bytes": 1329117,
+    "members": 38,
+    "verified_manifest_entries": 37,
+    "loose_copies_verified": 38,
+    "notebooks": 0,
+    "executed_code_cells": 0,
+    "saved_outputs": 0,
+    "saved_error_outputs": 0
+  },
+  "checkpoint_B": {
+    "archive": "IR-R-B/IRON_Research_Checkpoint_B.zip",
+    "sha256": "4ee25897d408f21cbf0305e5409641f5e3916d2812c14aafa269b38ce012aac5",
+    "bytes": 518340,
+    "members": 51,
+    "verified_manifest_entries": 50,
+    "loose_copies_verified": 51,
+    "notebooks": 5,
+    "executed_code_cells": 12,
+    "saved_outputs": 28,
+    "saved_error_outputs": 0
+  },
+  "baseline_notebooks_reexecuted": false,
+  "checkpoint_C": {
+    "archive": "IR-R-C/IRON_Research_Checkpoint_C.zip",
+    "sha256": "cfb1da5a1e17e83f543fd1b16e6d4a38255118508fd3c01dffcda827dd26ce0d",
+    "bytes": 86993,
+    "members": 34,
+    "verified_manifest_entries": 33,
+    "loose_copies_verified": 34,
+    "notebooks": 5,
+    "executed_code_cells": 11,
+    "saved_outputs": 11,
+    "saved_error_outputs": 0
+  },
+  "prior_notebooks_preserved": 12,
+  "prior_notebooks_reexecuted": false,
+  "checkpoint_D": {
+    "archive": "IR-R-D/IRON_Research_Checkpoint_D.zip",
+    "sha256": "e6f06192efcb3de3051c488e5611a7d4c685d14b279d56a066090ca5dfef5dac",
+    "bytes": 345962,
+    "members": 38,
+    "verified_manifest_entries": 37,
+    "loose_copies_verified": 38,
+    "notebooks": 2,
+    "executed_code_cells": 6,
+    "saved_outputs": 8,
+    "saved_error_outputs": 0
+  }
+}

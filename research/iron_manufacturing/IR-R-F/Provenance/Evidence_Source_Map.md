@@ -1,0 +1,12 @@
+# Evidence source map
+
+| Evidence ID or scope | Original locator | What it supplies |
+| --- | --- | --- |
+| A | [Contract inventory and snapshot](../../IR-R-A/Iron_Manufacturing_Data_Research/01_Contract_Inventory/contract_snapshot.json) and [evidence manifest](../../IR-R-A/Iron_Manufacturing_Data_Research/IR_R_A_Evidence_Manifest.md) | Exact identifiers, measurement components, prediction contexts, business/group keys, derived roles and denominators at the pinned source. |
+| B01–B20 | [Literature and field-evidence traceability](../../IR-R-B/Provenance/IR_Literature_Evidence_Traceability.csv) and [accepted grade changes](../../IR-R-B/Matrices/IR_Feature_Evidence_Change_Log.csv) | Local and analogue evidence grades, explicit timing limitations, proxy analyses and source anchors. |
+| C01–C19 | [Methodology sources](../../IR-R-C/Provenance/IR_Methodology_Source_References.csv) and [C research report](../../IR-R-C/Reports/IR_R_C_Research_Report.md) | Pinned Historical Rate, SI units, engineering scenario sources, experimental methodology and protected comparison design. |
+| D | [Acquisition dictionary](../../IR-R-D/Results/Field_Dictionary.csv), [measurement protocols](../../IR-R-D/Reports/IR_Measurement_Protocols.md), [acquisition lead register](../../IR-R-D/Provenance/IR_Targeted_Data_Acquisition_Leads.csv) | Minimal/extended field inventory, validated source channels and physical/availability requirements. |
+| Published Core | [Read-only remote heads](Published_Origin_Heads.txt) and [WP07 protected evaluation](https://github.com/mohamed-zizo-sketch/TaqaMind/blob/afaa4d3ab92504a522854ed7cb3df356c21c620d/docs/development/WP07_PROTECTED_EVALUATION.md) | Published status and explicit authoritative evidence versus lifecycle ownership. |
+| Pinned sector integration | [Iron CIRs](https://github.com/mohamed-zizo-sketch/TaqaMind/blob/ed695e04336cbccdaef822e29a670ea9217214d1/docs/domains/iron_manufacturing/IRON_Core_Integration_Requests.md) and [scientific decisions](https://github.com/mohamed-zizo-sketch/TaqaMind/blob/ed695e04336cbccdaef822e29a670ea9217214d1/docs/domains/iron_manufacturing/IRON_Scientific_Decisions.md) | Accepted anchored remaining blockers and decisions, WP05 compatibility, staged unit and timestamp work. |
+
+Mechanism grades for D-only candidates are preliminary and cross-referenced to A/B/C/D provenance. Exact task/field matches do not themselves validate a semantic mapping. No prior artifacts were copied into F.

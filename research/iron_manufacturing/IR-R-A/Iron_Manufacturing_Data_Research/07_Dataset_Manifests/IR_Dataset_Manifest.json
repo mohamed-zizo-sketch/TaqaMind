@@ -1,0 +1,311 @@
+{
+  "checkpoint": "IR-R-A",
+  "date_cairo": "2026-12-01",
+  "pinned_sector_commit": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "approved_parent": "5455cc8fd8114aaea7057f63ea1bfc708d91667a",
+  "wp05": "27cce635d6d7cf371c9bbb86ebe37f8153c8c913",
+  "approved_patch_sha256": "cecceffaebd2c472f524ed739d9fcdd8786d283dc0416a58d2948427100f7a93",
+  "counts": {
+    "verified_publications_and_official_reports": 16,
+    "verified_discovery_records": 17,
+    "verified_dataset_leads_excluding_article_only_and_probable_duplicate": 12,
+    "accessible_distinct_dataset_candidates_at_listing_or_mirror": 12,
+    "acquired_this_checkpoint": 4,
+    "inspected_including_preexisting": 7,
+    "direct": 0,
+    "conditional": 2,
+    "auxiliary_inspected": 5,
+    "current_predictors_by_task": {
+      "EAF Waste": 21,
+      "EAF Energy": 12,
+      "Rebar Waste": 13,
+      "Rebar Energy": 7,
+      "Scrap Waste": 7,
+      "Scrap Energy": 5
+    }
+  },
+  "counting_rules": {
+    "discovery_records": "Includes paper-only records and probable repackaging. Excludes unresolved IEEE record.",
+    "accessible": "Public record or mirror exists, excluding probable repackaging. Uninspected files are explicitly labeled.",
+    "acquired": "Original publisher bytes downloaded in this checkpoint. Pre-existing DEPI datasets counted only under inspected.",
+    "inspection": "File content structurally profiled or selected ZIP member tables parsed. Metadata-only records excluded.",
+    "candidates": "Direct and conditional are contract-grain assessments. Auxiliary count is limited to inspected datasets."
+  },
+  "files": [
+    {
+      "dataset": "ALCHIMIA-A",
+      "name": "scrap_A.csv",
+      "bytes": 1552459,
+      "sha256": "b83385d1859e549d40fd6c2bc9516b26ef1460746ecf8bd7dd49efe76077fc4b",
+      "source": "https://zenodo.org/records/17630721",
+      "license": "CC BY 4.0",
+      "acquisition_date_cairo": "2026-12-01",
+      "include_original_in_archive": true,
+      "publisher_md5": "96eb5785844cbe7e99a77d11115edf57",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "archive_path": "06_Datasets_Raw/ALCHIMIA-A/scrap_A.csv"
+    },
+    {
+      "dataset": "ALCHIMIA-B",
+      "name": "scrap_B.csv",
+      "bytes": 1002330,
+      "sha256": "534579552974cc845d14556e29bfa26ad5279baa5dfab6a6c1b15c3f133b535e",
+      "source": "https://zenodo.org/records/17632122",
+      "license": "CC BY 4.0",
+      "acquisition_date_cairo": "2026-12-01",
+      "include_original_in_archive": true,
+      "publisher_md5": "f80f6526de5036f46bfca6d8f26ea933",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "archive_path": "06_Datasets_Raw/ALCHIMIA-B/scrap_B.csv"
+    },
+    {
+      "dataset": "ALCHIMIA-C",
+      "name": "scrap_C.csv",
+      "bytes": 948571,
+      "sha256": "e71ef2dba0a5449edb4350f5a1c0260f9b6bdbc17a7210320bd352bf14773692",
+      "source": "https://zenodo.org/records/17633305",
+      "license": "CC BY 4.0",
+      "acquisition_date_cairo": "2026-12-01",
+      "include_original_in_archive": true,
+      "publisher_md5": "5b0012cc053d117fcc55743d6a4c5980",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "archive_path": "06_Datasets_Raw/ALCHIMIA-C/scrap_C.csv"
+    },
+    {
+      "dataset": "UCI-851",
+      "name": "steel+industry+energy+consumption.zip",
+      "bytes": 481973,
+      "sha256": "d82d28b33780ff1582507fcf08ae764ff648af459d58234370c551e62aadeaef",
+      "source": "https://archive.ics.uci.edu/dataset/851/steel+industry+energy+consumption",
+      "license": "CC BY 4.0",
+      "acquisition_date_cairo": "2026-12-01",
+      "include_original_in_archive": true,
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "archive_path": "06_Datasets_Raw/UCI-851/steel+industry+energy+consumption.zip"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_arc_en.csv",
+      "bytes": 1100614,
+      "sha256": "e1dc7dd35ea5a24e85788839aa5e626101afab56b420cbc24ec0dfe5d46004c1",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_bulk_en.csv",
+      "bytes": 115186,
+      "sha256": "5f39170b5c69d87ad0a2e0c2b5406b0c6cfc8c3b1da778b98f1785ac09ec84d4",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_bulk_time_en.csv",
+      "bytes": 273664,
+      "sha256": "cf7a315fdc2f08b31fb8cc14a30444a77f764769b2974549a8424ebe529ae657",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_gas_en.csv",
+      "bytes": 63779,
+      "sha256": "e30235e4b3e866b923d16ad2c43a9496459fdea292769c461ac719d4feb6cd4b",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_temp_en.csv",
+      "bytes": 486058,
+      "sha256": "71cab3161f74dc24c2957eabdb075545bbe6777a8905960ae4c09693d3e46898",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_wire_en.csv",
+      "bytes": 91486,
+      "sha256": "eaaffe54d05b790d433d72d4e8115a1bc7b6dcc0d47e27445122027002d11ceb",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_wire_time_en.csv",
+      "bytes": 124703,
+      "sha256": "40c22cc3b76c86bb5e5c391011df923352566a4d4d9d93cf3a5ce65903c88ff9",
+      "source": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-BLEND",
+      "name": "Complete_Synchronized_Full_Package.zip",
+      "bytes": 4402145,
+      "sha256": "722a8a8dce9d73bc99d061bd0cc69cabf768eb1a9970bebdb499448af68a6015",
+      "publisher_md5": "1cec25b70c952f686ca44436173de16f",
+      "member_count": 123,
+      "doi": "10.5281/zenodo.22162000",
+      "source": "https://zenodo.org/records/22162000",
+      "license": "CC BY 4.0 record. Third-party references require scope check",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    },
+    {
+      "dataset": "DEPI-FLEX",
+      "name": "steel_vpp_reproducibility_v1.0.0.zip",
+      "bytes": 205875,
+      "sha256": "e582772486495c8957af2309b0a6426685493d307a7f9b6e04877c8d0c75ed2f",
+      "publisher_md5": "eb797f5654d348a89ae882b5e84da269",
+      "member_count": 86,
+      "doi": "10.5281/zenodo.21447633",
+      "source": "https://zenodo.org/records/21447633",
+      "license": "MIT code / CC BY 4.0 data and documentation",
+      "acquisition_date_cairo": null,
+      "include_original_in_archive": false,
+      "archive_path": null,
+      "held_at": "Original file in separately supplied DEPI project"
+    }
+  ],
+  "license_evidence": [
+    {
+      "id": "ALCHIMIA-A",
+      "record": "https://zenodo.org/records/17630721",
+      "license": "CC BY 4.0",
+      "inspection": "PROFILED"
+    },
+    {
+      "id": "ALCHIMIA-B",
+      "record": "https://zenodo.org/records/17632122",
+      "license": "CC BY 4.0",
+      "inspection": "PROFILED"
+    },
+    {
+      "id": "ALCHIMIA-C",
+      "record": "https://zenodo.org/records/17633305",
+      "license": "CC BY 4.0",
+      "inspection": "PROFILED"
+    },
+    {
+      "id": "UCI-851",
+      "record": "https://archive.ics.uci.edu/dataset/851/steel+industry+energy+consumption",
+      "license": "CC BY 4.0",
+      "inspection": "PROFILED"
+    },
+    {
+      "id": "DEPI-ARC",
+      "record": "https://github.com/shradha289/steel-temperature-prediction",
+      "license": "Dataset rights UNKNOWN",
+      "inspection": "PROFILED"
+    },
+    {
+      "id": "DEPI-BLEND",
+      "record": "https://zenodo.org/records/22162000",
+      "license": "CC BY 4.0 record. Third-party references require scope check",
+      "inspection": "SELECTED_TABLES"
+    },
+    {
+      "id": "DEPI-FLEX",
+      "record": "https://zenodo.org/records/21447633",
+      "license": "MIT code / CC BY 4.0 data and documentation",
+      "inspection": "SELECTED_TABLES"
+    },
+    {
+      "id": "Z-14056356",
+      "record": "https://zenodo.org/records/14056356",
+      "license": "Article license applies to article",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "Z-14051061",
+      "record": "https://zenodo.org/records/14051061",
+      "license": "Article license applies to article",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "P-1348",
+      "record": "https://www.mdpi.com/2075-4701/11/9/1348",
+      "license": "No raw dataset license found",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "P-816",
+      "record": "https://www.mdpi.com/2075-4701/12/5/816",
+      "license": "No raw dataset license found",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "DOES",
+      "record": "https://zenodo.org/records/8219163",
+      "license": "Verify component rights before redistributing",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "STEELDS",
+      "record": "https://zenodo.org/records/20271102",
+      "license": "Check record before reuse",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "Z-BILLET",
+      "record": "https://zenodo.org/records/20162318",
+      "license": "Check record before reuse",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "DRYAD",
+      "record": "https://datadryad.org/dataset/doi:10.5061/dryad.djh9w0wcz",
+      "license": "Check record before reuse",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "MEND-COST",
+      "record": "https://data.mendeley.com/datasets/6bnj5h9w59/3",
+      "license": "UNKNOWN",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "Z-UCI",
+      "record": "https://zenodo.org/records/17699076",
+      "license": "Check record before reuse",
+      "inspection": "METADATA_ONLY"
+    },
+    {
+      "id": "IEEE-IND",
+      "record": "https://doi.org/10.21227/cg5v-dk02",
+      "license": "UNKNOWN",
+      "inspection": "UNINSPECTED"
+    }
+  ]
+}

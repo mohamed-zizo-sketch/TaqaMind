@@ -1,0 +1,9 @@
+# Preserve accepted research evidence bytes, including original line endings.
+IR-R-*/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+.gitattributes text eol=lf
+
+# Retain original trailing spaces in these four accepted evidence files.
+IR-R-B/Scripts/make_reports.py whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+IR-R-D/Outreach/IR_ALCHIMIA_Author_Clarification_Request.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+IR-R-D/Outreach/IR_Factory_Collaboration_Email_AR.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+IR-R-F/Reports/IR_Conditional_Experimental_Feasibility_Plan.md whitespace=-blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

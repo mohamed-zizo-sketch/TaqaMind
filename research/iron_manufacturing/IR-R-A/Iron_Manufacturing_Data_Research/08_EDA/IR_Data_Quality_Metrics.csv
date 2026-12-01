@@ -1,0 +1,106 @@
+dataset,file,column,dtype,missing,distinct,min,q1,median,q3,max,negative,zero,infinite,tukey_flags,repeated_key_rows,date_start,date_end,date_parse_failures
+ALCHIMIA-A,scrap_A.csv,ID,int64,0,16369,27091873.0,27128590.0,27167088.0,27216717.0,27259379.0,0,0,0,0,0,,,
+ALCHIMIA-A,scrap_A.csv,EntryDate,str,0,16347,,,,,,,,,,,2024-07-01 06:03:18,2024-09-30 20:02:33,0
+ALCHIMIA-A,scrap_A.csv,ExitDate,str,0,16352,,,,,,,,,,,2024-07-01 06:16:00,2024-09-30 20:24:00,0
+ALCHIMIA-A,scrap_A.csv,Difference,str,0,4991,,,,,,,,,,,,,
+ALCHIMIA-A,scrap_A.csv,Warehouse,str,0,59,,,,,,,,,,,,,
+ALCHIMIA-A,scrap_A.csv,Supplier,str,0,37,,,,,,,,,,,,,
+ALCHIMIA-A,scrap_A.csv,ScrapType,str,0,11,,,,,,,,,,,,,
+ALCHIMIA-A,scrap_A.csv,Weight,int64,0,1171,140.0,22360.0,24280.0,25100.0,62400.0,0,0,0,1966,,,,
+ALCHIMIA-A,scrap_A.csv,Soil,int64,0,131,0.0,0.0,350.0,900.0,23771.0,0,4382,0,440,,,,
+ALCHIMIA-A,scrap_A.csv,Water,int64,0,14,0.0,0.0,0.0,0.0,2500.0,0,15618,0,,,,,
+ALCHIMIA-A,scrap_A.csv,Other,int64,0,4,0.0,0.0,0.0,0.0,1000.0,0,15689,0,,,,,
+ALCHIMIA-B,scrap_B.csv,ID,int64,0,13788,25237992.0,25399009.0,25564403.0,25724791.0,25964193.0,0,0,0,0,1241,,,
+ALCHIMIA-B,scrap_B.csv,Transport,str,0,2,,,,,,,,,,,,,
+ALCHIMIA-B,scrap_B.csv,ExitDate,str,0,227,,,,,,,,,,,2022-01-03 00:00:00,2022-12-14 00:00:00,0
+ALCHIMIA-B,scrap_B.csv,Warehouse,str,0,13,,,,,,,,,,,,,
+ALCHIMIA-B,scrap_B.csv,Supplier,str,0,296,,,,,,,,,,,,,
+ALCHIMIA-B,scrap_B.csv,ScrapType,str,0,12,,,,,,,,,,,,,
+ALCHIMIA-B,scrap_B.csv,Weight,float64,0,2785,0.0,24500.0,27010.0,27920.0,5307500.0,0,168,0,2974,,,,
+ALCHIMIA-B,scrap_B.csv,Soil,float64,0,571,0.0,200.0,500.0,1150.0,450915.166,0,1359,0,302,,,,
+ALCHIMIA-B,scrap_B.csv,Water,int64,0,39,0.0,0.0,0.0,0.0,1650.0,0,13993,0,,,,,
+ALCHIMIA-B,scrap_B.csv,Other,float64,0,94,0.0,0.0,0.0,0.0,2904.0,0,14457,0,,,,,
+ALCHIMIA-C,scrap_C.csv,ID,int64,0,9399,26364125.0,26366474.5,26368824.0,26371173.5,26373523.0,0,0,0,0,0,,,
+ALCHIMIA-C,scrap_C.csv,Transport,str,0,2,,,,,,,,,,,,,
+ALCHIMIA-C,scrap_C.csv,EntryDate,str,0,9399,,,,,,,,,,,2024-01-02 07:58:43,2024-06-29 13:36:57,0
+ALCHIMIA-C,scrap_C.csv,ExitDate,str,0,9396,,,,,,,,,,,2024-01-02 10:08:58,2024-06-30 20:47:04,0
+ALCHIMIA-C,scrap_C.csv,Difference,str,0,8147,,,,,,,,,,,,,
+ALCHIMIA-C,scrap_C.csv,Supplier,str,0,130,,,,,,,,,,,,,
+ALCHIMIA-C,scrap_C.csv,ScrapType,str,0,15,,,,,,,,,,,,,
+ALCHIMIA-C,scrap_C.csv,Weight,int64,0,1730,60.0,22560.0,24080.0,26560.0,63450.0,0,0,0,2823,,,,
+ALCHIMIA-C,scrap_C.csv,Soil,int64,0,102,0.0,180.0,300.0,500.0,4000.0,0,183,0,472,,,,
+ALCHIMIA-C,scrap_C.csv,Water,int64,0,2,0.0,0.0,0.0,0.0,19.0,0,9398,0,,,,,
+ALCHIMIA-C,scrap_C.csv,Other,int64,0,55,0.0,0.0,0.0,0.0,3900.0,0,7695,0,,,,,
+UCI-851,Steel_industry_data.csv,date,str,0,35040,,,,,,,,,,0,2018-01-01 00:00:00,2018-12-31 23:45:00,0
+UCI-851,Steel_industry_data.csv,Usage_kWh,float64,0,3343,0.0,3.2,4.57,51.2375,157.18,0,1,0,328,,,,
+UCI-851,Steel_industry_data.csv,Lagging_Current_Reactive.Power_kVarh,float64,0,1954,0.0,2.3,5.0,22.64,96.91,0,7194,0,1059,,,,
+UCI-851,Steel_industry_data.csv,Leading_Current_Reactive_Power_kVarh,float64,0,768,0.0,0.0,0.0,2.09,27.76,0,23610,0,7759,,,,
+UCI-851,Steel_industry_data.csv,CO2(tCO2),float64,0,8,0.0,0.0,0.0,0.02,0.07,0,20990,0,437,,,,
+UCI-851,Steel_industry_data.csv,Lagging_Current_Power_Factor,float64,0,5079,0.0,63.32,87.96,99.0225,100.0,0,1,0,1,,,,
+UCI-851,Steel_industry_data.csv,Leading_Current_Power_Factor,float64,0,3366,0.0,99.7,100.0,100.0,100.0,0,1,0,8327,,,,
+UCI-851,Steel_industry_data.csv,NSM,int64,0,96,0.0,21375.0,42750.0,64125.0,85500.0,0,365,0,0,,,,
+UCI-851,Steel_industry_data.csv,WeekStatus,str,0,2,,,,,,,,,,,,,
+UCI-851,Steel_industry_data.csv,Day_of_week,str,0,7,,,,,,,,,,,,,
+UCI-851,Steel_industry_data.csv,Load_Type,str,0,3,,,,,,,,,,,,,
+DEPI-ARC,data_arc_en.csv,key,int64,0,3214,1.0,806.0,1617.0,2429.0,3241.0,0,0,0,0,11662,,,
+DEPI-ARC,data_arc_en.csv,Arc heating start,str,0,14875,,,,,,,,,,,2019-05-03 11:02:14,2019-09-01 04:34:47,0
+DEPI-ARC,data_arc_en.csv,Arc heating end,str,0,14876,,,,,,,,,,,2019-05-03 11:06:02,2019-09-01 04:36:08,0
+DEPI-ARC,data_arc_en.csv,Active power,float64,0,14869,0.0300019383,0.39529724815,0.5555174591500001,0.85703376255,3.7315961123,0,0,0,569,,,,
+DEPI-ARC,data_arc_en.csv,Reactive power,float64,0,14866,-715.5049241780999,0.2909911349,0.41596150395,0.637370869525,2.6763875484,1,0,0,601,,,,
+DEPI-ARC,data_bulk_en.csv,key,int64,0,3129,1.0,816.0,1622.0,2431.0,3241.0,0,0,0,0,0,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 1,float64,2877,47,10.0,27.0,31.0,46.0,185.0,0,0,0,10,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 2,float64,3107,15,228.0,242.0,251.5,257.75,325.0,0,0,0,2,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 3,float64,1831,278,6.0,58.0,97.5,152.0,454.0,0,0,0,38,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 4,float64,2115,206,12.0,72.0,102.0,133.0,281.0,0,0,0,18,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 5,float64,3052,55,11.0,70.0,86.0,132.0,603.0,0,0,0,5,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 6,float64,2553,205,17.0,69.75,100.0,157.0,503.0,0,0,0,16,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 7,float64,3104,25,47.0,155.0,298.0,406.0,772.0,0,0,0,0,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 8,float64,3128,1,49.0,49.0,49.0,49.0,49.0,0,0,0,,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 9,float64,3110,10,63.0,66.0,68.0,70.5,147.0,0,0,0,3,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 10,float64,2953,77,24.0,64.0,86.5,102.0,159.0,0,0,0,0,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 11,float64,2952,101,8.0,25.0,64.0,106.0,313.0,0,0,0,2,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 12,float64,679,331,53.0,204.0,208.0,316.0,1849.0,0,0,0,102,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 13,float64,3111,14,151.0,153.25,155.5,203.5,305.0,0,0,0,1,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 14,float64,323,284,16.0,119.0,151.0,205.75,636.0,0,0,0,59,,,,
+DEPI-ARC,data_bulk_en.csv,Bulk 15,float64,881,156,1.0,105.0,160.0,205.0,405.0,0,0,0,2,,,,
+DEPI-ARC,data_bulk_time_en.csv,key,int64,0,3129,1.0,816.0,1622.0,2431.0,3241.0,0,0,0,0,0,,,
+DEPI-ARC,data_bulk_time_en.csv,Bulk 1,str,2877,252,,,,,,,,,,,2019-05-03 17:50:19,2019-08-30 23:01:32,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 2,str,3107,22,,,,,,,,,,,2019-05-07 08:36:19,2019-08-08 17:34:38,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 3,str,1831,1298,,,,,,,,,,,2019-05-03 20:13:36,2019-08-31 23:39:11,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 4,str,2115,1014,,,,,,,,,,,2019-05-03 11:21:30,2019-08-30 17:36:30,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 5,str,3052,77,,,,,,,,,,,2019-05-07 08:36:19,2019-08-28 09:01:08,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 6,str,2553,576,,,,,,,,,,,2019-05-03 18:52:57,2019-09-01 03:12:40,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 7,str,3104,25,,,,,,,,,,,2019-05-07 11:37:42,2019-08-31 07:22:25,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 8,str,3128,1,,,,,,,,,,,2019-07-05 17:46:11,2019-07-05 17:46:11,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 9,str,3110,19,,,,,,,,,,,2019-05-14 00:04:56,2019-08-11 15:09:33,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 10,str,2953,176,,,,,,,,,,,2019-05-06 01:36:24,2019-08-30 01:30:42,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 11,str,2952,177,,,,,,,,,,,2019-05-05 16:45:05,2019-08-31 16:00:49,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 12,str,679,2450,,,,,,,,,,,2019-05-03 11:03:52,2019-09-01 01:39:41,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 13,str,3111,18,,,,,,,,,,,2019-05-05 00:39:35,2019-08-26 20:31:16,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 14,str,323,2806,,,,,,,,,,,2019-05-03 11:03:52,2019-09-01 04:05:34,0
+DEPI-ARC,data_bulk_time_en.csv,Bulk 15,str,881,2248,,,,,,,,,,,2019-05-03 11:03:52,2019-09-01 04:05:34,0
+DEPI-ARC,data_gas_en.csv,key,int64,0,3239,1.0,812.5,1622.0,2431.5,3241.0,0,0,0,0,0,,,
+DEPI-ARC,data_gas_en.csv,Gas 1,float64,0,3239,0.0083985291,7.04308867105,9.836267334,13.7699154369,77.9950396623,0,0,0,126,,,,
+DEPI-ARC,data_temp_en.csv,key,int64,0,3216,1.0,790.0,1618.0,2427.0,3241.0,0,0,0,0,12691,,,
+DEPI-ARC,data_temp_en.csv,Sampling time,str,0,15907,,,,,,,,,,,,,
+DEPI-ARC,data_temp_en.csv,Temperature,float64,2901,175,1191.0,1581.0,1591.0,1601.0,1705.0,0,0,0,723,,,,
+DEPI-ARC,data_wire_en.csv,key,int64,0,3081,1.0,823.0,1619.0,2434.0,3241.0,0,0,0,0,0,,,
+DEPI-ARC,data_wire_en.csv,Wire 1,float64,26,2251,1.9188,72.115684,100.158234,126.06048349999999,330.31442400000003,0,0,0,36,,,,
+DEPI-ARC,data_wire_en.csv,Wire 2,float64,2002,713,0.03016,20.19368,40.142956,70.227558,282.78015200000004,0,0,0,32,,,,
+DEPI-ARC,data_wire_en.csv,Wire 3,float64,3018,56,0.144144,95.135044,235.194977,276.2520145,385.008668,0,0,0,0,,,,
+DEPI-ARC,data_wire_en.csv,Wire 4,float64,3067,14,24.148801,40.80700175,45.2342825,76.124619,113.231044,0,0,0,0,,,,
+DEPI-ARC,data_wire_en.csv,Wire 5,float64,3080,1,15.132,15.132,15.132,15.132,15.132,0,0,0,,,,,
+DEPI-ARC,data_wire_en.csv,Wire 6,float64,3008,69,0.0343199999999999,25.0536,42.076324,64.21272300000001,180.454575,0,0,0,3,,,,
+DEPI-ARC,data_wire_en.csv,Wire 7,float64,3070,10,0.234208,6.762756,9.017009,11.886057000000001,32.847674,0,0,0,1,,,,
+DEPI-ARC,data_wire_en.csv,Wire 8,float64,3062,13,45.076721,46.094879,46.279999,48.089603,102.762401,0,0,0,4,,,,
+DEPI-ARC,data_wire_en.csv,Wire 9,float64,3052,25,4.622800000000001,22.058401,30.066399,43.862003,90.053604,0,0,0,1,,,,
+DEPI-ARC,data_wire_time_en.csv,key,int64,0,3081,1.0,823.0,1619.0,2434.0,3241.0,0,0,0,0,0,,,
+DEPI-ARC,data_wire_time_en.csv,Wire 1,str,26,3055,,,,,,,,,,,2019-05-03 11:11:41,2019-09-01 04:16:01,0
+DEPI-ARC,data_wire_time_en.csv,Wire 2,str,2002,1079,,,,,,,,,,,2019-05-03 13:32:06,2019-08-31 18:50:15,0
+DEPI-ARC,data_wire_time_en.csv,Wire 3,str,3018,63,,,,,,,,,,,2019-05-04 04:47:53,2019-08-28 02:11:18,0
+DEPI-ARC,data_wire_time_en.csv,Wire 4,str,3067,14,,,,,,,,,,,2019-05-07 08:48:23,2019-08-08 12:03:12,0
+DEPI-ARC,data_wire_time_en.csv,Wire 5,str,3080,1,,,,,,,,,,,2019-08-08 16:01:07,2019-08-08 16:01:07,0
+DEPI-ARC,data_wire_time_en.csv,Wire 6,str,3008,73,,,,,,,,,,,2019-05-07 08:37:20,2019-08-14 00:59:11,0
+DEPI-ARC,data_wire_time_en.csv,Wire 7,str,3070,11,,,,,,,,,,,2019-07-23 12:08:44,2019-08-08 18:27:34,0
+DEPI-ARC,data_wire_time_en.csv,Wire 8,str,3062,19,,,,,,,,,,,2019-05-14 00:03:32,2019-08-11 15:09:29,0
+DEPI-ARC,data_wire_time_en.csv,Wire 9,str,3052,29,,,,,,,,,,,2019-05-04 16:09:11,2019-08-29 03:51:31,0

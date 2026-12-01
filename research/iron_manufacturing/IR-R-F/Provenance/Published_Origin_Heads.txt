@@ -1,0 +1,38 @@
+Read-only git ls-remote --heads origin
+Publication check in Africa/Cairo date context: 2026-12-01
+
+5455cc8fd8114aaea7057f63ea1bfc708d91667a	refs/heads/develop
+b2562e6ca7822e5eb6579a575e407cc21a2a960c	refs/heads/feature/core/domain-registration
+906738e453f62ba37451f38158baf6ebc0aed57e	refs/heads/feature/core/ml-engines
+1f71f76014d8c3cc2941f988b1193f6224d4c390	refs/heads/feature/core/pipeline-hardening
+a341f0356d2841c06339fbd9ad1668cbd71948f5	refs/heads/feature/core/pipeline-interfaces
+65ba949e523ce32697f5b8e1ecf11969b860982e	refs/heads/feature/core/repository-setup
+51572b6ac8f74fcaf07b5d0c096489ed43aa0506	refs/heads/feature/core/shared-data-contracts
+3e189ddf0b92b4394a516d180dabee05f3e71f80	refs/heads/feature/core/storage-and-ingestion
+cbd0d107357201fcecbe01fc3f88bf192821510f	refs/heads/feature/core/v1-integration-audit
+27cce635d6d7cf371c9bbb86ebe37f8153c8c913	refs/heads/feature/core/wp05-model-specific-preprocessing
+416e4b6b8b3286eaa18d87f160d619a2c9eb3787	refs/heads/feature/core/wp06-controlled-automl
+afaa4d3ab92504a522854ed7cb3df356c21c620d	refs/heads/feature/core/wp07-protected-evaluation
+59370eec5faf1c9217de71af39f504cc4a368716	refs/heads/feature/food_beverage/domain-research
+85ee808e29b601285242cfa9dccb2a19aa506b49	refs/heads/feature/food_beverage/energy-consumption-v2
+ad525dcd84399869338bbfaec70840e05fba1d4b	refs/heads/feature/food_beverage/pipeline-integration
+d912bfded3197d07ff0e0dcb7a07ee3654d13dcd	refs/heads/feature/food_beverage/sector-readiness-wp10
+59370eec5faf1c9217de71af39f504cc4a368716	refs/heads/feature/iron_manufacturing/domain-research
+e359f898990fa13ca5ed029941c9d8d2e5e84a8f	refs/heads/feature/iron_manufacturing/energy-consumption-v2
+8462bf3830a5086825b1c8181650d96d59b3b4a8	refs/heads/feature/iron_manufacturing/pipeline-integration
+ed695e04336cbccdaef822e29a670ea9217214d1	refs/heads/feature/iron_manufacturing/sector-readiness-wp10
+7429344d939bdcaa77433c55f91f0f394c45b354	refs/heads/feature/textile/core-compatibility-preparation
+59370eec5faf1c9217de71af39f504cc4a368716	refs/heads/feature/textile/domain-research
+e34f3f45b3b0dad873f5120270ff640766c93c8c	refs/heads/feature/textile/energy-consumption-v2
+52422863d64f111e016c88718bd634543e3dd746	refs/heads/feature/textile/energy-v2-validation
+47f0821efcdcc48eecb284d3ecee8f5150848b15	refs/heads/feature/textile/pipeline-integration
+8163848f89d29c0c65899b621f5d1c31a4a32ddb	refs/heads/fix/core/rem03-remediation
+0e4419149d06e8e8ca175a5fa91f3ef82f3a2fa2	refs/heads/fix/core/rem04-split-integrity
+010dcda726763092046d621f63f0c6d3ea1a64a2	refs/heads/fix/core/rem05-duplicate-readiness
+cd5ae5b741ca767de506fd39d7afd92efb8d1dd2	refs/heads/fix/core/rem06-safe-sqrt
+8cdb371437cf5494706f7d4ae8a765d8e03ddacc	refs/heads/fix/domains/sync-aud001-unit-confirmation
+17fb07e7e9631bc031c63d4afc4e2d0bd8c7087c	refs/heads/main
+bebacaeba0a1bcc3e19c54910cb302437273d64d	refs/heads/refactor/food_beverage/retire-v1-adapters
+7ae5c3492ab690335ce72ab554ddde010ba91666	refs/heads/refactor/iron_manufacturing/retire-v1-adapters
+19367f5dbb0fa8eab4593aa199a45a2ca0cfda75	refs/heads/refactor/textile/retire-v1-adapters
+567b0a04fab1b3c561a9a10c2e3b3d3d1be6bac8	refs/heads/research/textile/business-analytics-and-or

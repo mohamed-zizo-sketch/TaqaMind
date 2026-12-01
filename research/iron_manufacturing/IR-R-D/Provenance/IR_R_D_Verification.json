@@ -1,0 +1,48 @@
+{
+  "pinned_production": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "tracked_checkout_clean": true,
+  "notebooks": {
+    "11_Measurement_Coverage_and_Acquisition_Gaps": {
+      "kernel": "Fresh local Jupyter kernel",
+      "cells": 3,
+      "outputs": 4,
+      "errors": 0
+    },
+    "12_Training_Schema_and_Feature_Availability": {
+      "kernel": "Fresh local Jupyter kernel",
+      "cells": 3,
+      "outputs": 4,
+      "errors": 0
+    }
+  },
+  "dictionary_fields": 199,
+  "minimal_fields": 130,
+  "blank_factory_entry_sheets": [
+    "EW PRE",
+    "EW DUR",
+    "EW POST",
+    "EE PRE",
+    "EE DUR",
+    "EE POST",
+    "RW PRE",
+    "RW DUR",
+    "RW POST",
+    "RE PRE",
+    "RE DUR",
+    "RE POST",
+    "SW PRE",
+    "SW DUR",
+    "SW POST",
+    "SE PRE",
+    "SE DUR",
+    "SE POST",
+    "Provenance",
+    "Detail Records"
+  ],
+  "public_contact_records": 11,
+  "targeted_leads": 10,
+  "outbound_contacts": 0,
+  "acquired_factory_datasets": 0,
+  "supervised_model_fits": 0,
+  "prior_notebooks_preserved": 10
+}

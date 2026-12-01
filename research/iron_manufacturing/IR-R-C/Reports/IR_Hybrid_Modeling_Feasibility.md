@@ -1,0 +1,14 @@
+# Hybrid modeling feasibility
+
+A future approved model could use `ŷ = b(x_pre) + g(x_pre)`, with `r = y_measured - b(x_pre)` as a residual target. Use the same target unit, boundary and event grain for all terms. Freeze engineering terms or estimate calibration only within training. If locally calibrated, generate within-training cross-fitted baseline predictions for residual development so labels do not calibrate their own baselines. Freeze every step before independent evaluation. Use frozen planned features only. Reconciliation using later actuals cannot be a forecast-time baseline. Compare with physics-only and small regularized challengers on the same eligible events. Reject a hybrid if it cannot improve independent behavior, including error in rare and out-of-envelope groups.
+
+| Task | Present decision | Residual hypothesis and calibration required | Failure to avoid |
+| --- | --- | --- | --- |
+| EAF Waste | Scientifically promising, conditional | Calibrate partition and retained heel against matched Fe closure, then study recovery and furnace differences across heats. | A residual cannot repair a change from gross loss to net iron. Do not count entrained Fe and a credited skull twice. |
+| EAF Energy | Promising and conditional | After feeder mapping, calibrate thermal coupling and likely heat losses. Remaining variation may come from furnace condition, preparation and charging regime. | Count fan and transfer losses once. Actual power-on time or end-temperature cannot enter forecast features. |
+| Rebar Waste | Conditional for separately weighed components | Freeze geometric crop; measure total and individual weighed terms. Remaining scale, cobble and reject variability may be scientifically distinct. | Crop already in the measured target must be subtracted once. Separate scale models by process scope and method. |
+| Rebar Energy | Conditional | Calibrate torque and drive-efficiency envelope on representative mills, then residual against measured lot electricity including auxiliaries. | Do not add pump/reheat electrical workload twice. Preserve load allocation and fuel exclusion. |
+| Scrap Waste | Unsupported | No defensible physical baseline or label until entry exposure, tare and contaminant method are confirmed. Historical baseline, if later feasible, is empirical. | Proxy/physical mismatch, unknown zeros and outcome-derived grade may dominate residual. |
+| Scrap Energy | Unsupported now, reconsider after paired batch observations | Component engineering is sufficient for present collection. Residual could reflect overlapping duty, standby and asset-specific scheduling after meter audit. | Lift work is a lower bound, so the residual can be systematically large, incomplete or dominated by attribution. |
+
+No learned residuals were fitted. All labels, source data eligibility, protections and independent release review require a separate authorized checkpoint.

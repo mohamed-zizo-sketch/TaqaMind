@@ -1,0 +1,14 @@
+{
+  "id": "22162000",
+  "title": "Stochastic Multi-Objective Optimization of Scrap Blending for Product-Quality-Constrained Low-Carbon EAF Steelmaking",
+  "license": "cc-by-4.0",
+  "doi": "10.5281/zenodo.22162000",
+  "files": {
+    "key": "Complete_Synchronized_Full_Package.zip",
+    "size": 4402145,
+    "checksum": "md5:1cec25b70c952f686ca44436173de16f"
+  },
+  "author": "M.Ameen, Rayan Basheer, Mohammed, Dilveen Waheed",
+  "description": "<p>This study presents a reproducible stochastic multi-objective framework for optimizing metallic charge blends in low-carbon electric arc furnace (EAF) steelmaking. The model integrates cost, carbon emissions, circularity, metallic yield, residual-element limits, multi-cycle recycling, CVaR-based risk control, Monte Carlo simulation, and Sobol&ndash;Jansen sensitivity analysis. Results demonstrate that product-specific stochastic optimization can substantially reduce off-specification risk while balancing scrap utilization, virgin-iron dilution, cost, and emissions. The framework supports comparative decision-making and can be adapted for plant-specific applications using locally calibrated data.</p>",
+  "date": "2026-08-30"
+}

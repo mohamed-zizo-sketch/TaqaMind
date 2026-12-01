@@ -1,0 +1,11 @@
+Read-only source recheck at afaa4d3ab92504a522854ed7cb3df356c21c620d.
+No source diff was returned for unit_conversion.py, row_local.py, feature_engineer.py or _json_store.py between the pinned WP05 and published WP07 refs in the checked object store.
+
+afaa4d3ab:src/taqamind/core/contracts/enums.py:30:class FeatureAvailability(StrEnum):
+afaa4d3ab:src/taqamind/core/contracts/target.py:88:class TargetConfirmation(BaseModel):
+afaa4d3ab:src/taqamind/core/feature_engineering/feature_engineer.py:425:                        code="MISSING_DERIVED_DEPENDENCIES",
+afaa4d3ab:src/taqamind/core/feature_engineering/row_local.py:215:class DatetimePartExpr(BaseModel):
+afaa4d3ab:src/taqamind/core/interfaces/evaluation.py:251:class ActiveComparisonEvidence(BaseModel):
+afaa4d3ab:src/taqamind/core/interfaces/training_registry.py:597:class AuthoritativeEvaluationReader(Protocol):
+afaa4d3ab:src/taqamind/core/mapping/unit_conversion.py:144:class UnitConverter:
+afaa4d3ab:src/taqamind/core/registry/_json_store.py:63:def atomic_write_text(path: Path, content: str, *, fsync: bool = True) -> None:

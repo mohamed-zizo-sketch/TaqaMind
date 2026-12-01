@@ -1,0 +1,72 @@
+[
+  {
+    "plant": "A",
+    "scope": "All modes",
+    "rows": 16369,
+    "complete_component_rows": 16369,
+    "zero_recorded_components": 4309,
+    "zero_share_pct": 26.32,
+    "repeated_id_excess_rows": 0,
+    "median_reported_weight_kg": 24280.0
+  },
+  {
+    "plant": "B",
+    "scope": "All modes",
+    "rows": 15029,
+    "complete_component_rows": 15029,
+    "zero_recorded_components": 1318,
+    "zero_share_pct": 8.77,
+    "repeated_id_excess_rows": 1241,
+    "median_reported_weight_kg": 27010.0
+  },
+  {
+    "plant": "B",
+    "scope": "Boat",
+    "rows": 494,
+    "complete_component_rows": 494,
+    "zero_recorded_components": 417,
+    "zero_share_pct": 84.41,
+    "repeated_id_excess_rows": 0,
+    "median_reported_weight_kg": 528904.0
+  },
+  {
+    "plant": "B",
+    "scope": "Truck",
+    "rows": 14535,
+    "complete_component_rows": 14535,
+    "zero_recorded_components": 901,
+    "zero_share_pct": 6.2,
+    "repeated_id_excess_rows": 1241,
+    "median_reported_weight_kg": 26940.0
+  },
+  {
+    "plant": "C",
+    "scope": "All modes",
+    "rows": 9399,
+    "complete_component_rows": 9399,
+    "zero_recorded_components": 167,
+    "zero_share_pct": 1.78,
+    "repeated_id_excess_rows": 0,
+    "median_reported_weight_kg": 24080.0
+  },
+  {
+    "plant": "C",
+    "scope": "Rail car",
+    "rows": 2023,
+    "complete_component_rows": 2023,
+    "zero_recorded_components": 17,
+    "zero_share_pct": 0.84,
+    "repeated_id_excess_rows": 0,
+    "median_reported_weight_kg": 50300.0
+  },
+  {
+    "plant": "C",
+    "scope": "Truck",
+    "rows": 7376,
+    "complete_component_rows": 7376,
+    "zero_recorded_components": 150,
+    "zero_share_pct": 2.03,
+    "repeated_id_excess_rows": 0,
+    "median_reported_weight_kg": 23520.0
+  }
+]

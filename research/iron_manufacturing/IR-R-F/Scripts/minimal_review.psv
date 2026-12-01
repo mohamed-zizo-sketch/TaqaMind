@@ -1,0 +1,27 @@
+# code|field|decision|why method matters
+EW|planned_scrap_mass_t|CORE_IF_VERIFIED|Scales planned primary input. Document scope and keep other feeds separate.
+EW|planned_dri_mass_t|ROUTE_CONDITIONAL|Needed for DRI routes. If absent by approved plan encode an explicit known process zero, never unknown.
+EW|steel_grade_code|CORE_IF_VERIFIED|Controls product and recipe grouping within the factory; freeze intended grade.
+EE|planned_scrap_mass_t|CORE_IF_VERIFIED|Primary planned material workload.
+EE|planned_dri_mass_t|ROUTE_CONDITIONAL|Material mix changes thermal load; only common if route uses DRI.
+EE|steel_grade_code|CORE_IF_VERIFIED|Potential setpoint/recipe differences; use intended grade and site-local code.
+EE|target_tap_temp_c|CORE_IF_VERIFIED|Relevant to sensible/latent load; this is a setpoint, not measured end temperature.
+RW|planned_input_billet_mass_t|CORE_IF_VERIFIED|Planned amount anchors exposure and lot geometry.
+RW|steel_grade_code|CORE_IF_VERIFIED|Material/regime stratification and rolling conditions.
+RW|rebar_diameter_mm|CORE_IF_VERIFIED|Frozen nominal product geometry.
+RW|planned_billet_count|METHOD_CONDITIONAL|Required for per-piece crop workflow. An approved equivalent aggregate total can suffice.
+RW|planned_billet_geometry|METHOD_CONDITIONAL|Useful optional raw drawing. Do not require duplicate representation if cut-station section already validated.
+RW|planned_crop_length_mm|METHOD_CONDITIONAL|Needed for geometric crop estimate only, with approved cutoff.
+RW|planned_cut_section_m2|METHOD_CONDITIONAL|One validated cross-section input per cut station only. Optional for a later non-geometric reference.
+RE|planned_billet_mass_t|CORE_IF_VERIFIED|Scales physical workload.
+RE|target_rebar_diameter_mm|CORE_IF_VERIFIED|Geometry/regime of rolling effort.
+RE|steel_grade_code|CORE_IF_VERIFIED|Flow-stress proxy; proposed addition, requires evidence and site scope.
+RE|planned_reduction_and_pass_schedule|METHOD_CONDITIONAL|Only required if the chosen method models pass-level work or regimes.
+RE|planned_duration_hr|METHOD_CONDITIONAL|Useful with verified load plan and idle policy. Constant/inaccurate durations should be excluded.
+SW|supplier_code|SITE_CONDITIONAL|Useful with known/adequate local histories and independent groups. Can stay grouping-only for unseen-supplier goal.
+SW|scrap_grade_code|CORE_IF_VERIFIED|Only documented declaration available at cutoff; otherwise omitted.
+SW|gross_delivery_mass_kg|HOLD_UNRESOLVED|Requires physical basis/tare verification and temporal proof before exposure is used.
+SW|net_payload_at_entry_kg|METHOD_CONDITIONAL|Separate candidate if approved same-basis tare already available, never outcome tare or settled mass.
+SE|planned_scrap_mass_t|CORE_IF_VERIFIED|Anchors upfront workload with a signed mass basis.
+SE|planned_operation_mode|CORE_IF_VERIFIED|Captures included tasks and duty, with a frozen local plan.
+SE|planned_cycles|METHOD_CONDITIONAL|Required for cycle/duty methodology when predictable; otherwise note lack of need and validate coverage.

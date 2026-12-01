@@ -1,0 +1,67 @@
+[
+  {
+    "task": "eaf_metallic_waste_loss_prediction",
+    "denominator": "planned_total_metallic_charge_t",
+    "unit": "metric_ton",
+    "dependency": [
+      "planned_scrap_mass_t",
+      "planned_dri_mass_t"
+    ],
+    "availability": "pre_production",
+    "reporting_multiplier": 100.0
+  },
+  {
+    "task": "eaf_electrical_energy_regression",
+    "denominator": "theoretical_nameplate_energy_kwh",
+    "unit": "kWh",
+    "dependency": [
+      "rated_kw",
+      "planned_duration_hr",
+      "planned_utilization_pct"
+    ],
+    "availability": "pre_production",
+    "reporting_multiplier": 1.0
+  },
+  {
+    "task": "rebar_rolling_waste_quantity_prediction",
+    "denominator": "planned_input_billet_mass_kg",
+    "unit": "kg",
+    "dependency": [
+      "planned_input_billet_mass_t"
+    ],
+    "availability": "pre_production",
+    "reporting_multiplier": 100.0
+  },
+  {
+    "task": "rebar_electrical_energy_regression",
+    "denominator": "theoretical_nameplate_energy_kwh",
+    "unit": "kWh",
+    "dependency": [
+      "rated_kw",
+      "planned_duration_hr",
+      "planned_utilization_pct"
+    ],
+    "availability": "pre_production",
+    "reporting_multiplier": 1.0
+  },
+  {
+    "task": "scrap_delivery_contaminant_prediction",
+    "denominator": "gross_delivery_mass_kg",
+    "unit": "kg",
+    "dependency": [],
+    "availability": "pre_production",
+    "reporting_multiplier": 100.0
+  },
+  {
+    "task": "scrap_yard_electrical_energy_regression",
+    "denominator": "theoretical_nameplate_energy_kwh",
+    "unit": "kWh",
+    "dependency": [
+      "rated_kw",
+      "planned_duration_hr",
+      "planned_utilization_pct"
+    ],
+    "availability": "pre_production",
+    "reporting_multiplier": 1.0
+  }
+]

@@ -1,0 +1,98 @@
+[
+  {
+    "checkpoint": "B",
+    "path": "IR-R-B/Notebooks/01_Scrap_Waste_Data_Quality_and_Distributions.ipynb",
+    "bytes": 90942,
+    "sha256": "24e9ca453f041183592a0845a328453e41b36176c4dc1fa26a394311d6afc6a6",
+    "executed_cells": 3,
+    "saved_outputs": 10
+  },
+  {
+    "checkpoint": "B",
+    "path": "IR-R-B/Notebooks/02_Scrap_Waste_Relationships_and_Leakage.ipynb",
+    "bytes": 107417,
+    "sha256": "84c0e6a8f6af230b9970d46599d180f32ff5dd460a048e08b52285d3bcfc90d6",
+    "executed_cells": 3,
+    "saved_outputs": 7
+  },
+  {
+    "checkpoint": "B",
+    "path": "IR-R-B/Notebooks/03_EAF_Auxiliary_Grain_and_Energy_Boundaries.ipynb",
+    "bytes": 13981,
+    "sha256": "3265541653c653bdb1e68658ce3d52bbc3cc7cebda6276e2102d11c501e99970",
+    "executed_cells": 2,
+    "saved_outputs": 4
+  },
+  {
+    "checkpoint": "B",
+    "path": "IR-R-B/Notebooks/04_Rebar_Auxiliary_Facility_Energy_and_Target_Gaps.ipynb",
+    "bytes": 9212,
+    "sha256": "13c602756bb4361e10a56d84bd08879e3372c4940c2572cf7fb2bd0883ee20bb",
+    "executed_cells": 2,
+    "saved_outputs": 4
+  },
+  {
+    "checkpoint": "B",
+    "path": "IR-R-B/Notebooks/05_Scrap_Yard_Energy_Feeder_Coverage.ipynb",
+    "bytes": 6752,
+    "sha256": "65c3e61a9c846ac5717bf0865fc20763ea651d74bcfd9600eb2c5f0e0a84912e",
+    "executed_cells": 2,
+    "saved_outputs": 3
+  },
+  {
+    "checkpoint": "C",
+    "path": "IR-R-C/Notebooks/06_Historical_Rate_Feasibility.ipynb",
+    "bytes": 6011,
+    "sha256": "c8b1e92183635c2de64ebc9dc946cb5207f1bc374a6dd80e125d3f362f80f672",
+    "executed_cells": 3,
+    "saved_outputs": 3
+  },
+  {
+    "checkpoint": "C",
+    "path": "IR-R-C/Notebooks/07_EAF_Physical_Modeling_Assessment.ipynb",
+    "bytes": 4543,
+    "sha256": "b92360890ffc00cc215d8f9eb8dbc677a28e130792784eaa309c9526e1233944",
+    "executed_cells": 2,
+    "saved_outputs": 2
+  },
+  {
+    "checkpoint": "C",
+    "path": "IR-R-C/Notebooks/08_Rebar_Physical_Modeling_Assessment.ipynb",
+    "bytes": 4522,
+    "sha256": "5ef6aa1c51ddde9f29b04582b39b7b5ab3448e2666aafaec9bb32fb98dc97bac",
+    "executed_cells": 2,
+    "saved_outputs": 2
+  },
+  {
+    "checkpoint": "C",
+    "path": "IR-R-C/Notebooks/09_Scrap_Yard_Physical_Modeling_Assessment.ipynb",
+    "bytes": 4539,
+    "sha256": "ec3b06ae3bee4140c4875186084f3110edd58c059db08b672be7bdb8a0bb8359",
+    "executed_cells": 2,
+    "saved_outputs": 2
+  },
+  {
+    "checkpoint": "C",
+    "path": "IR-R-C/Notebooks/10_Data_Scarcity_and_Sensitivity_Analysis.ipynb",
+    "bytes": 4817,
+    "sha256": "02edde0afc9a51be2f188f12bfa053700a3e304d68c46ecd86a3d2e3ac913890",
+    "executed_cells": 2,
+    "saved_outputs": 2
+  },
+  {
+    "checkpoint": "D",
+    "path": "IR-R-D/Notebooks/11_Measurement_Coverage_and_Acquisition_Gaps.ipynb",
+    "bytes": 5895,
+    "sha256": "5aa61751587d0ae3a2dfad6ce9d0807da849806dd1eda44977137ad2481e7c9f",
+    "executed_cells": 3,
+    "saved_outputs": 4
+  },
+  {
+    "checkpoint": "D",
+    "path": "IR-R-D/Notebooks/12_Training_Schema_and_Feature_Availability.ipynb",
+    "bytes": 6068,
+    "sha256": "526d38254e783e2583e29e07256bebb22cc1694cccba481414a38540f0ab9684",
+    "executed_cells": 3,
+    "saved_outputs": 4
+  }
+]

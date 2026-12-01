@@ -1,0 +1,85 @@
+plant,scope,field,subset,n,pearson,spearman
+A,Mode unavailable,Soil,All source weights,16369,0.0711853515103387,-0.010572199229872984
+A,Mode unavailable,Soil,Positive weights,16369,0.0711853515103387,-0.010572199229872984
+A,Mode unavailable,Soil,Positive weights and positive selected field,11987,-0.0179792267585663,-0.1809642761401738
+A,Mode unavailable,Water,All source weights,16369,0.035633835030418684,0.01957186994106849
+A,Mode unavailable,Water,Positive weights,16369,0.035633835030418684,0.01957186994106849
+A,Mode unavailable,Water,Positive weights and positive selected field,751,0.0832227317230003,0.055905647988278316
+A,Mode unavailable,Other,All source weights,16369,0.02678599610091491,-0.0181829898500611
+A,Mode unavailable,Other,Positive weights,16369,0.02678599610091491,-0.0181829898500611
+A,Mode unavailable,Other,Positive weights and positive selected field,680,0.22242103825904422,0.19646159971303598
+A,Mode unavailable,Recorded_component_sum_kg,All source weights,16369,0.07260502170416294,-0.008381307553572033
+A,Mode unavailable,Recorded_component_sum_kg,Positive weights,16369,0.07260502170416294,-0.008381307553572033
+A,Mode unavailable,Recorded_component_sum_kg,Positive weights and positive selected field,12060,-0.011816691751915138,-0.1688295471118904
+B,All reported modes,Soil,All source weights,15029,0.7184827274970504,-0.06291929414483723
+B,All reported modes,Soil,Positive weights,14861,0.7184418728477555,-0.09538274850616953
+B,All reported modes,Soil,Positive weights and positive selected field,13670,0.7929376711645928,0.024599142061922867
+B,All reported modes,Water,All source weights,15029,-0.023614264037622183,-0.05216433896893538
+B,All reported modes,Water,Positive weights,14861,-0.024172420715090934,-0.05839972611914038
+B,All reported modes,Water,Positive weights and positive selected field,1036,0.31367238045879553,0.27220106196999455
+B,All reported modes,Other,All source weights,15029,-0.021392647749978486,-0.1559300916435104
+B,All reported modes,Other,Positive weights,14861,-0.02185878164240944,-0.1625320490398122
+B,All reported modes,Other,Positive weights and positive selected field,572,0.31248707630074796,0.08929483703417887
+B,All reported modes,Recorded_component_sum_kg,All source weights,15029,0.7177191868541972,-0.06926824351056174
+B,All reported modes,Recorded_component_sum_kg,Positive weights,14861,0.7176716664623767,-0.10205267762125773
+B,All reported modes,Recorded_component_sum_kg,Positive weights and positive selected field,13711,0.792368880497021,0.01451142961227
+B,Boat,Soil,All source weights,494,0.7331958626154789,0.5350366326118703
+B,Boat,Soil,Positive weights,494,0.7331958626154789,0.5350366326118703
+B,Boat,Soil,Positive weights and positive selected field,77,0.4725208415763169,0.5943267259056733
+B,Boat,Water,All source weights,494,,
+B,Boat,Water,Positive weights,494,,
+B,Boat,Water,Positive weights and positive selected field,0,,
+B,Boat,Other,All source weights,494,,
+B,Boat,Other,Positive weights,494,,
+B,Boat,Other,Positive weights and positive selected field,0,,
+B,Boat,Recorded_component_sum_kg,All source weights,494,0.7331958626154789,0.5350366326118703
+B,Boat,Recorded_component_sum_kg,Positive weights,494,0.7331958626154789,0.5350366326118703
+B,Boat,Recorded_component_sum_kg,Positive weights and positive selected field,77,0.4725208415763169,0.5943267259056733
+B,Truck,Soil,All source weights,14535,0.19484517778718322,-0.003939161932011522
+B,Truck,Soil,Positive weights,14367,0.16286872356732948,-0.03722383809304378
+B,Truck,Soil,Positive weights and positive selected field,13593,0.18497637549147133,0.007922222802084752
+B,Truck,Water,All source weights,14535,0.032126405372610856,-0.03866054608771702
+B,Truck,Water,Positive weights,14367,0.02498912520352947,-0.04496652886350229
+B,Truck,Water,Positive weights and positive selected field,1036,0.31367238045879553,0.27220106196999455
+B,Truck,Other,All source weights,14535,-0.027411067668604454,-0.15223611493106706
+B,Truck,Other,Positive weights,14367,-0.03812899217902945,-0.1590724909200826
+B,Truck,Other,Positive weights and positive selected field,572,0.31248707630074796,0.08929483703417887
+B,Truck,Recorded_component_sum_kg,All source weights,14535,0.16904376588554232,-0.01075554720069924
+B,Truck,Recorded_component_sum_kg,Positive weights,14367,0.13796995203543505,-0.0443966548066554
+B,Truck,Recorded_component_sum_kg,Positive weights and positive selected field,13634,0.1558786549154789,-0.002269688541921489
+C,All reported modes,Soil,All source weights,9399,0.36519138080394653,0.30458278916607145
+C,All reported modes,Soil,Positive weights,9399,0.36519138080394653,0.30458278916607145
+C,All reported modes,Soil,Positive weights and positive selected field,9216,0.3631884402125501,0.3051763661797157
+C,All reported modes,Water,All source weights,9399,-0.005429976983464697,-0.01209171006674183
+C,All reported modes,Water,Positive weights,9399,-0.005429976983464697,-0.01209171006674183
+C,All reported modes,Water,Positive weights and positive selected field,1,,
+C,All reported modes,Other,All source weights,9399,0.4795082820649756,0.5116537265866163
+C,All reported modes,Other,Positive weights,9399,0.4795082820649756,0.5116537265866163
+C,All reported modes,Other,Positive weights and positive selected field,1704,0.044432681733429395,-0.01278145725016568
+C,All reported modes,Recorded_component_sum_kg,All source weights,9399,0.4680937954640383,0.36415931397148676
+C,All reported modes,Recorded_component_sum_kg,Positive weights,9399,0.4680937954640383,0.36415931397148676
+C,All reported modes,Recorded_component_sum_kg,Positive weights and positive selected field,9232,0.4658722946112911,0.36331944725916177
+C,Rail car,Soil,All source weights,2023,-0.21871928149356848,-0.2419718390720688
+C,Rail car,Soil,Positive weights,2023,-0.21871928149356848,-0.2419718390720688
+C,Rail car,Soil,Positive weights and positive selected field,1995,-0.24397404916831794,-0.250522095802729
+C,Rail car,Water,All source weights,2023,,
+C,Rail car,Water,Positive weights,2023,,
+C,Rail car,Water,Positive weights and positive selected field,0,,
+C,Rail car,Other,All source weights,2023,-0.18020074826528856,-0.30386683456812413
+C,Rail car,Other,Positive weights,2023,-0.18020074826528856,-0.30386683456812413
+C,Rail car,Other,Positive weights and positive selected field,1503,-0.12116370352551419,-0.22689750513650772
+C,Rail car,Recorded_component_sum_kg,All source weights,2023,-0.24794870038631206,-0.31420174627907166
+C,Rail car,Recorded_component_sum_kg,Positive weights,2023,-0.24794870038631206,-0.31420174627907166
+C,Rail car,Recorded_component_sum_kg,Positive weights and positive selected field,2006,-0.27251540220094117,-0.32663126178320606
+C,Truck,Soil,All source weights,7376,0.1838088553281929,0.042544879201479334
+C,Truck,Soil,Positive weights,7376,0.1838088553281929,0.042544879201479334
+C,Truck,Soil,Positive weights and positive selected field,7221,0.16551364414927475,0.03360512446341436
+C,Truck,Water,All source weights,7376,-0.0016024771802408155,-0.011889139575306365
+C,Truck,Water,Positive weights,7376,-0.0016024771802408155,-0.011889139575306365
+C,Truck,Water,Positive weights and positive selected field,1,,
+C,Truck,Other,All source weights,7376,0.0015684043903222502,-0.08546679466724456
+C,Truck,Other,Positive weights,7376,0.0015684043903222502,-0.08546679466724456
+C,Truck,Other,Positive weights and positive selected field,201,0.04168040825256167,-0.04129784820604789
+C,Truck,Recorded_component_sum_kg,All source weights,7376,0.17607408270276512,0.036451550829670984
+C,Truck,Recorded_component_sum_kg,Positive weights,7376,0.17607408270276512,0.036451550829670984
+C,Truck,Recorded_component_sum_kg,Positive weights and positive selected field,7226,0.15784679753180242,0.026811684881571835
