@@ -1,0 +1,5 @@
+# Accessibility and bilingual design
+
+Keep status and origin in text, use shape and contrast in chart marks, keep units next to numbers and place label explanations in keyboard-operable details. Use descriptive headings, keyboard focus, a skip link, current navigation state and a semantic data table alongside charts. Use tabular digits and aligned numeric columns. Keep precision tied to units and measurement resolution, and expose scientific notation with the exponent visible when needed. Responsive small screens stack panels and permit horizontal scrolling inside data tables.
+
+For Arabic, set language/direction on the page, use logical spacing, isolate mixed English metric IDs and numbers with bidirectional markup, and localize status and context with a reviewed glossary. Units and identifiers preserve their meaningful ordering. The Arabic executive view is a targeted RTL demonstration. Headless browser checks exercised the pages at 1440 px and 390 px, including keyboard skip link, expandable details and RTL direction. Full translations, assistive-technology checks and formal accessibility assessment remain engineering review items.

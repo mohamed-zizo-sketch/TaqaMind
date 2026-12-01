@@ -1,0 +1,15 @@
+# Iron Business Analytics scientific and business foundation
+
+Begin with a decision and an independently defined population. The 46 families cover material, energy, production, scrap, cost, prediction and data readiness questions. BQ-O01 remains a prescriptive handoff with no scalar. Metric_traceability.csv links each of the 93 exact definitions to its A question, B mathematical case, C entities and fields, D method and E presentation. Readiness is recorded at the same scalar grain.
+
+## Mathematical authority
+
+B/Specifications/IR_BA_Finalized_KPI_Definition_Catalog.csv controls formula, variable units, validity domain, signed quantity policy, allowed dimensions, grain, zero denominator and rounding. Compute additive totals only across distinct, compatible classified observations. Compute intensity as sum of eligible numerator divided by sum of matching denominator. A weighted mean needs aligned values and eligible positive total weight. Empty support differs from a genuine measured zero. Preserve missing, invalid, undefined and unresolved statuses, and disclose any allowed partial subtotal. Keep kg Fe distinct from kg gross material and active kWh distinct from fuel input or kVA demand. Use Decimal for financial arithmetic. The number of displayed decimal places never changes the inputs to an aggregation.
+
+For matched predictions, define signed error using B's declared convention and consistently signed matched residuals. MAE averages absolute errors, RMSE takes the square root of the mean squared error, and bias averages signed errors. Freeze target, unit, model version and eligible event identity. Retain pending actuals and revision audit. Validation MAE and operational monitoring are different populations. The 165 B cases establish reference arithmetic only.
+
+## Collection, use and investigation
+
+Start with one site, one operational question, the relevant C collection template, an independently frozen roster, the scoped source facts, canonical units and their release history. Add optional modules according to the measurement method. Energy requires channel and interval rosters and calibration. Waste requires confirmed disposition and measurement boundaries. Finance needs approved recognition evidence. Monitoring requires authorized proof and matched actual lineage. The 413-field union covers alternative pathways and six collection workbooks. Preserve empty originals in C/Collection. Final_owner_decisions.csv names the thirteen evidence owners and their acceptance evidence.
+
+E/Design/IR_BA_93_Metric_Presentation_Catalog.xlsx maps questions to role, view, comparison, filters, status, coverage and drill-down. Follow the corresponding E investigation matrix to determine who should inspect missing evidence. Display only qualified numbers within their actual purpose. Eight public descriptive references and two scenario-only values have restricted display scopes. Eighty-three operational values are deferred. All 93 remain outside production readiness.
