@@ -1,0 +1,17 @@
+# Cross-Sector Convergence Matrix: Food & Beverage vs. Iron Manufacturing (`072bc1d37eb96d92dcad6132c2b1734415466367`)
+
+Read-only comparison against the accepted Iron Business Analytics publication (`research/iron_manufacturing/business_analytics/` at `072bc1d37eb96d92dcad6132c2b1734415466367`).
+
+| Dimension | Common Requirements (Shared Candidate) | Food & Beverage Specific | Iron Manufacturing Specific | Centralized Architecture Decision Needed |
+|---|---|---|---|---|
+| **Result Statuses** | `VALID`, `PARTIAL`, `UNAVAILABLE`, `UNDEFINED`, `INVALID`, `NOT_APPLICABLE`, `PENDING`; never render zero for non-`VALID` | Explicit `is_what_if` and rework-eligibility gating | Heat/lot/receipt reconciliation status gating | Standardize canonical `ResultStatus` enum in Shared Analytics |
+| **Value-Origin Semantics** | Explicit separation of `MEASURED_ACTUAL`, `ESTIMATED`, `PLANNED`, `PREDICTED`, `WHAT_IF`, `RECOGNIZED_FINANCIAL` | `RECORDED_PROXY`, `SYNTHETIC` research tags | Recovery credits & scrap-adjusted origins | Centralize `ValueOrigin` enum & label enforcement |
+| **Units & Quantity Kinds** | Frozen permitted `(unit, quantity_kind)` pairs; zero silent unit mixing | Separate `kg` vs `L` (`mass_or_vol` scoped per observation + approved density) | Tonnage, MWh/kWh, meltshop/rolling heat units | Central unit registry + domain-specific conversion adapters |
+| **Coverage Policy** | `complete_required_population` vs `matched_cohort` vs `selected_subtotal`; withhold `VALID` on gap | Batch/interval expected population (`ENT-EPOP`) | Heat/lot/meter interval expected rosters | Shared expected-population & coverage-badge contract |
+| **Population Qualification** | Distinguish caller coverage label from independently qualified population evidence | First-pass vs authorized rework eligibility (`UNRES-OWN-DEC-01`) | Scrap-grade & heat-route eligibility | Shared qualification hook with sector eligibility rules |
+| **Historical As-Of Semantics** | Timezone-qualified ISO timestamps; revisioned records (`record_revision`) | Batch/CIP/QA revision lineage | Late lab/ledger releases invalidating historical use | Shared temporal & as-of snapshot interface |
+| **Financial Authority** | Exact `Decimal` (`ROUND_HALF_UP`), currency isolation, approved ledger/policy gate | `UNRES-OWN-DEC-05` tariff & scrap valuation | Ledger, effective currency/rate, pool allocation | Shared `Decimal` financial engine + central accounting policy gate |
+| **Prediction Monitoring** | Core `request_id` provenance, exclude `WHAT_IF`/failed scoring, pending ground truth | 6 Food tasks in `COLLECTION_MODE_ONLY` | Iron tasks (EAF, Hot Rolling, Scrap Yard) | Shared MLOps monitoring contract wired to Core `30fe6aa` |
+| **Presentation Precision** | Nonzero-safe scientific fallback; never erase nonzero values to `0.00` | Strict numeric type guard (`bool`/`str` rejected), `< 1e-12` underflow rejected, 2dp default | 4dp non-currency, 2dp currency + exact decimal text | Centralize precision & strict input contract policy |
+| **Provenance & Lineage** | Source authority, parent meter topology, dataset/model version | Lab assay & QA/HACCP authority references | Weighbridge/submeter/ERP authority references | Shared provenance envelope schema |
+| **Shared Math Primitives** | Scoped sum, ratio-of-sums, weighted mean, overflow-safe arithmetic, mix normalization | Bakery moisture/dry-solids, Dairy fat/protein, Beverage fill giveaway | Scrap yield, EAF energy intensity, rolling yield | Centralize shared math primitives; keep domain physics in sector adapters |

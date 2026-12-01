@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Energy, Production, Quality, Finance & Scenario Views</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<header><h1>Energy, Production, Quality, Finance & Scenario Views</h1><nav aria-label="Dashboard navigation"><a href="index.html" aria-current="false">Executive Overview</a><a href="bakery.html" aria-current="false">Bakery</a><a href="dairy.html" aria-current="false">Dairy</a><a href="beverage.html" aria-current="false">Beverage</a><a href="operations_and_finance.html" aria-current="page">Energy, Ops, Finance & MLOps</a><a href="index_ar.html" aria-current="false">العربية (RTL)</a></nav></header>
+<div class="banner">RESEARCH PROTOTYPE ONLY — All 6 ML tasks remain COLLECTION_MODE_ONLY. Synthetic / public-proxy values only; UNAVAILABLE never renders as 0.</div>
+<main><div class="grid"><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>ISO 22400 OEE (MET-PRD-02)</h2>
+<div class="val">Unavailable — Missing ideal cycle time</div>
+<div class="meta">A=0.875, P=UNAVAILABLE, Q=0.98</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>OEE must remain UNAVAILABLE when any component is missing.</p></details>
+</section><section class="card">
+<span class="badge b-warn">[PARTIAL (Metadata)]</span>
+<h2>CCP Record Completeness (MET-SAF-01)</h2>
+<div class="val">90.0% (Synthetic 18/20 logs)</div>
+<div class="meta">Completeness != Food-Safety Compliance</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Never invent HACCP limits or cut mandatory CIP cycles.</p></details>
+</section><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>Financial Price/Qty Variance (MET-FIN-08A/B)</h2>
+<div class="val">Unavailable — Accounting Policy Unapproved</div>
+<div class="meta">Requires OWN-DEC-05 & currency</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Estimated exposure != recognized GL expenditure.</p></details>
+</section><section class="card">
+<span class="badge b-ok">[WHAT-IF SCENARIO]</span>
+<h2>Sensitivity Exposure (What-If Only)</h2>
+<div class="val">USD 38.00 – 120.00 (Hypothetical)</div>
+<div class="meta">Editable scenario grid; NOT realized savings</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Separated from operational & financial recognized views.</p></details>
+</section></div></main>
+</body></html>

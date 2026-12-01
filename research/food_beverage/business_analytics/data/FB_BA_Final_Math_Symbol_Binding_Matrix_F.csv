@@ -1,0 +1,213 @@
+metric_id,math_symbol,binding_kind,target_id,entity_id,expected_unit,expected_quantity_kind,catalog_input_units,boundary,resolution_note
+MET-BAK-01,baked_kg,CANONICAL_FIELD,FLD-011,ENT-MOUT,kg,mass,"kg, frac, kg, frac",Oven inlet to outlet,Canonical baked_mass_kg
+MET-BAK-01,x_b,CANONICAL_FIELD,FLD-012,ENT-MOUT,ratio,ratio,"kg, frac, kg, frac",Oven inlet to outlet,Canonical baked_moisture_frac
+MET-BAK-01,dough_kg,CANONICAL_FIELD,FLD-009,ENT-MIN,kg,mass,"kg, frac, kg, frac",Oven inlet to outlet,Canonical dough_mass_kg
+MET-BAK-01,x_d,CANONICAL_FIELD,FLD-010,ENT-MIN,ratio,ratio,"kg, frac, kg, frac",Oven inlet to outlet,Canonical dough_moisture_frac
+MET-BAK-01A,dough_kg,CANONICAL_FIELD,FLD-009,ENT-MIN,kg,mass,"kg, kg",Mixer inlet to outlet,Canonical dough_mass_kg
+MET-BAK-01A,ingredient_kg,UNRESOLVED_PREREQ,UNRES-BAK-INGREDIENT-KG,ENT-MIN,kg,mass,"kg, kg",Mixer inlet to outlet,Per-ingredient weighed batch issue
+MET-BAK-02B,baked_kg,CANONICAL_FIELD,FLD-011,ENT-MOUT,kg,mass,"kg, kg",Oven inlet to outlet,Canonical baked_mass_kg
+MET-BAK-02B,dough_kg,CANONICAL_FIELD,FLD-009,ENT-MIN,kg,mass,"kg, kg",Oven inlet to outlet,Canonical dough_mass_kg
+MET-BAK-02C,dough_kg,CANONICAL_FIELD,FLD-009,ENT-MIN,kg,mass,"kg, frac",Oven chamber,Canonical dough_mass_kg
+MET-BAK-02C,x_d,CANONICAL_FIELD,FLD-010,ENT-MIN,ratio,ratio,"kg, frac",Oven chamber,Canonical dough_moisture_frac
+MET-BAK-02C,baked_kg,CANONICAL_FIELD,FLD-011,ENT-MOUT,kg,mass,"kg, frac",Oven chamber,Canonical baked_mass_kg
+MET-BAK-02C,x_b,CANONICAL_FIELD,FLD-012,ENT-MOUT,ratio,ratio,"kg, frac",Oven chamber,Canonical baked_moisture_frac
+MET-BAK-03A,trim_kg,UNRESOLVED_PREREQ,UNRES-BAK-TRIM-KG,ENT-WST,kg,mass,kg,Dividing/packing,Uninstrumented bakery trim stream
+MET-BAK-03A,reject_kg,UNRESOLVED_PREREQ,UNRES-BAK-REJECT-KG,ENT-WST,kg,mass,kg,Dividing/packing,Uninstrumented bakery reject stream
+MET-BAK-03A,recov_dough_kg,UNRESOLVED_PREREQ,UNRES-BAK-RECOV-DOUGH-KG,ENT-MIN,kg,mass,kg,Dividing/packing,Uninstrumented bakery recoverable dough rework stream
+MET-BAK-03A,dough_kg,CANONICAL_FIELD,FLD-009,ENT-MIN,kg,mass,kg,Dividing/packing,Canonical dough_mass_kg
+MET-BAK-04,unit_weight_g,CANONICAL_FIELD,FLD-048,ENT-QUA,g,mass,g,Post-cooling checkweigher,Canonical unit_weight_g
+MET-BEV-01,actual_fill_i,CANONICAL_FIELD,FLD-017,ENT-MOUT,L,volume,"L, L",Filler head,Canonical actual_fill_i_l
+MET-BEV-01,nominal_fill_i,CANONICAL_FIELD,FLD-018,ENT-MOUT,L,volume,"L, L",Filler head,Canonical nominal_fill_i_l
+MET-BEV-01B,actual_fill_i,CANONICAL_FIELD,FLD-017,ENT-MOUT,L,volume,"L, L",Filler head,Canonical actual_fill_i_l
+MET-BEV-01B,nominal_fill_i,CANONICAL_FIELD,FLD-018,ENT-MOUT,L,volume,"L, L",Filler head,Canonical nominal_fill_i_l
+MET-BEV-01C,underfill_reject_l,UNRESOLVED_PREREQ,UNRES-BEV-UNDERFILL-REJECT-L,ENT-WST,L,volume,L,Check-fill rejector,Beverage underfill reject volume
+MET-BEV-01C,prepared_l,CANONICAL_FIELD,FLD-016,ENT-MIN,L,volume,L,Check-fill rejector,Canonical prepared_volume_l
+MET-BEV-02,purge_l,UNRESOLVED_PREREQ,UNRES-BEV-PURGE-L,ENT-WST,L,volume,L,Blending to filler,Beverage startup/changeover purge volume
+MET-BEV-02,spill_l,UNRESOLVED_PREREQ,UNRES-BEV-SPILL-L,ENT-WST,L,volume,L,Blending to filler,Beverage line spillage volume
+MET-BEV-02,recov_l,UNRESOLVED_PREREQ,UNRES-BEV-RECOV-L,ENT-MOUT,L,volume,L,Blending to filler,Beverage recovered product volume
+MET-BEV-02,prepared_l,CANONICAL_FIELD,FLD-016,ENT-MIN,L,volume,L,Blending to filler,Canonical prepared_volume_l
+MET-BEV-03,pkg_scrap_kg,CANONICAL_FIELD,FLD-021,ENT-WST,kg,mass,kg,Packaging line,Canonical packaging_scrap_kg
+MET-BEV-03,pkg_issued_kg,UNRESOLVED_PREREQ,UNRES-BEV-PKG-ISSUED-KG,ENT-MIN,kg,mass,kg,Packaging line,Packaging material issued to bottling line
+MET-CIP-00A,cip_cycle_id,CANONICAL_FIELD,FLD-032,ENT-CIP,N/A,identity,count,CIP skid,Canonical cip_cycle_id
+MET-CIP-00B,cip_cycle_id,CANONICAL_FIELD,FLD-032,ENT-CIP,N/A,identity,"count, days",CIP skid,Canonical cip_cycle_id
+MET-CIP-00B,operating_days,EXTERNAL_INPUT,EXT-OPERATING-DAYS,ENT-TIM,day,duration,"count, days",CIP skid,Production calendar operating days
+MET-CIP-01A,cip_water_l,CANONICAL_FIELD,FLD-033,ENT-CIP,L,volume,L,CIP fresh intake,Canonical cip_water_l
+MET-CIP-01B,cip_water_l,CANONICAL_FIELD,FLD-033,ENT-CIP,L,volume,"L, count",CIP fresh intake,Canonical cip_water_l
+MET-CIP-01B,cip_cycle_id,CANONICAL_FIELD,FLD-032,ENT-CIP,N/A,identity,"L, count",CIP fresh intake,Canonical cip_cycle_id
+MET-CIP-01C,cip_chem_kg,UNRESOLVED_PREREQ,UNRES-CIP-CHEM-KG,ENT-CIP,kg,mass,kg,CIP dosing,CIP chemical dosing meter
+MET-CIP-02A,cip_duration_min,UNRESOLVED_PREREQ,UNRES-CIP-DURATION-MIN,ENT-CIP,min,duration,"min, count",CIP skid,CIP cycle start/stop duration
+MET-CIP-02A,cip_cycle_id,CANONICAL_FIELD,FLD-032,ENT-CIP,N/A,identity,"min, count",CIP skid,Canonical cip_cycle_id
+MET-CIP-02B,changeover_min,UNRESOLVED_PREREQ,UNRES-CIP-CHANGEOVER-MIN,ENT-TIM,min,duration,"min, count",Line schedule,MES changeover downtime
+MET-CIP-02B,changeovers,UNRESOLVED_PREREQ,UNRES-CIP-CHANGEOVER-COUNT,ENT-TIM,count,count,"min, count",Line schedule,MES changeover event count
+MET-DAI-01A,solids components,UNRESOLVED_PREREQ,UNRES-DAI-SOLIDS-COMPOSITION,ENT-MIN,kg,mass,kg,Reception to packing,Lab total solids assay for dairy streams
+MET-DAI-01B,fat components,UNRESOLVED_PREREQ,UNRES-DAI-FAT-COMPOSITION,ENT-MIN,kg,mass,kg,Reception to packing,Lab fat assay for dairy streams
+MET-DAI-01C,protein components,UNRESOLVED_PREREQ,UNRES-DAI-PROTEIN-COMPOSITION,ENT-MIN,kg,mass,kg,Reception to packing,Lab protein assay for dairy streams
+MET-DAI-02,wet mass flows,DERIVED_QUANTITY,DRV-DAIRY-WET-MASS-FLOWS,ENT-MOUT,kg,mass,kg,Evaporator/separator,"Tuple(FLD-008, FLD-015, FLD-051, FLD-019)"
+MET-DAI-03A,transfer_loss_kg,UNRESOLVED_PREREQ,UNRES-DAI-TRANSFER-LOSS-KG,ENT-WST,kg,mass,"kg, kg",Transfer lines,Dairy line transfer loss
+MET-DAI-03A,dairy_input_kg,UNRESOLVED_PREREQ,UNRES-DAI-INPUT-KG,ENT-MIN,kg,mass,"kg, kg",Transfer lines,Process-specific dairy stream input mass
+MET-DAI-03B,filling_loss_kg,UNRESOLVED_PREREQ,UNRES-DAI-FILLING-LOSS-KG,ENT-WST,kg,mass,"kg, kg",Filler,Dairy filler loss
+MET-DAI-03B,dairy_input_kg,UNRESOLVED_PREREQ,UNRES-DAI-INPUT-KG,ENT-MIN,kg,mass,"kg, kg",Filler,Process-specific dairy stream input mass
+MET-DAI-03C,spoilage_kg,UNRESOLVED_PREREQ,UNRES-DAI-SPOILAGE-KG,ENT-WST,kg,mass,"kg, kg",Cold store,Dairy cold-chain spoilage mass
+MET-DAI-03C,dairy_input_kg,UNRESOLVED_PREREQ,UNRES-DAI-INPUT-KG,ENT-MIN,kg,mass,"kg, kg",Cold store,Process-specific dairy stream input mass
+MET-DAI-04,entrained_solids_kg,UNRESOLVED_PREREQ,UNRES-DAI-ENTRAINED-SOLIDS-KG,ENT-CIP,kg,mass,kg,CIP return line,CIP entrained dairy solids
+MET-DAI-04,input_solids_kg,UNRESOLVED_PREREQ,UNRES-DAI-INPUT-SOLIDS-KG,ENT-MIN,kg,mass,kg,CIP return line,Dairy input total solids mass
+MET-DQR-01,qualified_batches,DERIVED_QUANTITY,DRV-QUALIFIED-BATCH-COUNT,ENT-EPOP,count,count,count,Collection gate,Count of batches passing completeness and boundary rules
+MET-DQR-01,expected_batches,CANONICAL_FIELD,FLD-038,ENT-EPOP,N/A,identity,count,Collection gate,Canonical expected_event_id
+MET-ENG-00,total_electrical_energy_kwh,CANONICAL_FIELD,FLD-024,ENT-MRD,kWh,electrical_energy,kWh,Submetered boundary,Canonical total_electrical_energy_kwh
+MET-ENG-01,kwh,CANONICAL_FIELD,FLD-024,ENT-MRD,kWh,electrical_energy,"kWh, kg or L",Submetered boundary,Canonical total_electrical_energy_kwh
+MET-ENG-01,qualified_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),"kWh, kg or L",Submetered boundary,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-ENG-02,coincident_interval_kw,CANONICAL_FIELD,FLD-027,ENT-MRD,kW,power,kW,Main / SEU meters,Canonical interval_power_kw
+MET-ENG-02A,interval_kwh,CANONICAL_FIELD,FLD-024,ENT-MRD,kWh,electrical_energy,"kWh, hr",Metered interval,Canonical interval electrical kWh
+MET-ENG-02A,interval_hr,DERIVED_QUANTITY,DRV-INTERVAL-HR,ENT-MRD,hr,duration,"kWh, hr",Metered interval,Interval duration in hours from meter interval timestamps
+MET-ENG-03,mean_kw,DERIVED_QUANTITY,DRV-MEAN-KW,ENT-MRD,kW,power,"kW, kW",Metered facility/line,Time-weighted mean of FLD-027
+MET-ENG-03,peak_kw,DERIVED_QUANTITY,DRV-PEAK-KW,ENT-MRD,kW,power,"kW, kW",Metered facility/line,Maximum of FLD-027 over reporting window
+MET-ENG-04A,idle_kwh,UNRESOLVED_PREREQ,UNRES-ENG-IDLE-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kWh",Submetered line,Submetered idle-state electrical energy
+MET-ENG-04A,total_kwh,DERIVED_QUANTITY,DRV-TOTAL-ELECTRICAL-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kWh",Submetered line,Sum of FLD-024 across interval
+MET-ENG-04B,transition_kwh,UNRESOLVED_PREREQ,UNRES-ENG-TRANSITION-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kWh",Submetered line,Submetered transition/warmup electrical energy
+MET-ENG-04B,total_kwh,DERIVED_QUANTITY,DRV-TOTAL-ELECTRICAL-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kWh",Submetered line,Sum of FLD-024 across interval
+MET-ENG-05A,fuel_qty,CANONICAL_FIELD,FLD-028,ENT-MRD,m3 or kg (scoped),fuel_volume_mass,"fuel_unit, MJ/unit",Thermal asset,Requires observation actual fuel unit & LHV basis
+MET-ENG-05A,LHV_mj,EXTERNAL_INPUT,EXT-FUEL-LHV-MJ,ENT-MRD,MJ/unit,heating_value,"fuel_unit, MJ/unit",Thermal asset,Approved fuel Lower Heating Value
+MET-ENG-05B,fuel_qty,CANONICAL_FIELD,FLD-028,ENT-MRD,m3 or kg (scoped),fuel_volume_mass,fuel_unit,Thermal meter,Requires observation actual fuel unit & LHV basis
+MET-ENG-05C,thermal_mj,DERIVED_QUANTITY,DRV-THERMAL-INPUT-MJ,ENT-MRD,MJ,thermal_energy,"MJ, kg or L",Thermal asset,FLD-028 * EXT-FUEL-LHV-MJ
+MET-ENG-05C,qualified_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),"MJ, kg or L",Thermal asset,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-ENG-06A,refrig_kwh,UNRESOLVED_PREREQ,UNRES-ENG-REFRIG-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kg or L",Chiller header,Chiller/refrigeration header submeter
+MET-ENG-06A,qualified_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),"kWh, kg or L",Chiller header,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-ENG-06B,air_kwh,UNRESOLVED_PREREQ,UNRES-ENG-AIR-KWH,ENT-MRD,kWh,electrical_energy,"kWh, kg or L",Compressor header,Compressed air header submeter
+MET-ENG-06B,qualified_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),"kWh, kg or L",Compressor header,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-ENG-07A,cip_kwh,UNRESOLVED_PREREQ,UNRES-ENG-CIP-KWH,ENT-CIP,kWh,electrical_energy,"kWh, count",CIP skid,CIP electrical submeter
+MET-ENG-07A,cip_cycles,DERIVED_QUANTITY,DRV-CIP-CYCLE-COUNT,ENT-CIP,count,count,"kWh, count",CIP skid,Count of distinct FLD-032
+MET-ENG-07B,cip_mj,UNRESOLVED_PREREQ,UNRES-ENG-CIP-MJ,ENT-CIP,MJ,thermal_energy,"MJ, count",CIP skid,CIP thermal meter
+MET-ENG-07B,cip_cycles,DERIVED_QUANTITY,DRV-CIP-CYCLE-COUNT,ENT-CIP,count,count,"MJ, count",CIP skid,Count of distinct FLD-032
+MET-ENG-08,recovered_mj,UNRESOLVED_PREREQ,UNRES-ENG-RECOVERED-MJ,ENT-MRD,MJ,thermal_energy,"MJ, MJ",Heat recovery loop,Heat recovery meter
+MET-ENG-08,gross_thermal_mj,DERIVED_QUANTITY,DRV-THERMAL-INPUT-MJ,ENT-MRD,MJ,thermal_energy,"MJ, MJ",Heat recovery loop,FLD-028 * EXT-FUEL-LHV-MJ
+MET-FIN-01A,waste_qty,UNRESOLVED_PREREQ,UNRES-MAT-WASTE-QTY,ENT-WST,kg or L (scoped),mass or volume (no mixing),"kg/L, Currency/unit",MFCA Quantity Centre,Scoped waste quantity
+MET-FIN-01A,unit_costs,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/unit",MFCA Quantity Centre,Requires owner-approved tariff/accounting policy
+MET-FIN-01B,recovered_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/unit",By-product/salvage,Requires owner-approved tariff/accounting policy
+MET-FIN-01B,credit_rate,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/unit",By-product/salvage,Requires owner-approved tariff/accounting policy
+MET-FIN-01C,gross_waste,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"Currency, Currency",MFCA Quantity Centre,Requires owner-approved tariff/accounting policy
+MET-FIN-01C,recovery_credit,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"Currency, Currency",MFCA Quantity Centre,Requires owner-approved tariff/accounting policy
+MET-FIN-02A,kwh_t,CANONICAL_FIELD,FLD-024,ENT-MRD,kWh,electrical_energy,"kWh, Currency/kWh",Utility meter,Canonical interval electrical kWh
+MET-FIN-02A,tou_rate_t,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kWh, Currency/kWh",Utility meter,Requires owner-approved tariff/accounting policy
+MET-FIN-02B,billing_peak_kw,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kW, Currency/kW",Utility billing meter,Requires owner-approved tariff/accounting policy
+MET-FIN-02B,demand_tariff,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kW, Currency/kW",Utility billing meter,Requires owner-approved tariff/accounting policy
+MET-FIN-02C,fuel_qty,CANONICAL_FIELD,FLD-028,ENT-MRD,m3 or kg (scoped),fuel_volume_mass,"fuel_u, Currency/u",Thermal meter,Requires observation actual fuel unit & LHV basis
+MET-FIN-02C,fuel_price,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"fuel_u, Currency/u",Thermal meter,Requires owner-approved tariff/accounting policy
+MET-FIN-03A,purchased_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/u",Procurement PO,Requires owner-approved tariff/accounting policy
+MET-FIN-03A,po_unit_price,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/u",Procurement PO,Requires owner-approved tariff/accounting policy
+MET-FIN-03B,consumed_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/u",Production issue,Requires owner-approved tariff/accounting policy
+MET-FIN-03B,inventory_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/u",Production issue,Requires owner-approved tariff/accounting policy
+MET-FIN-04A1,rework_qty,UNRESOLVED_PREREQ,UNRES-MAT-REWORK-QTY,ENT-MIN,kg or L (scoped),mass or volume (no mixing),"kg/L, Currency/u",Line rework,Authorized rework quantity
+MET-FIN-04A1,rework_unit_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg/L, Currency/u",Line rework,Requires owner-approved tariff/accounting policy
+MET-FIN-04B,giveaway_l,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"L, Currency/L",Filler head,Requires owner-approved tariff/accounting policy
+MET-FIN-04B,liquid_unit_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"L, Currency/L",Filler head,Requires owner-approved tariff/accounting policy
+MET-FIN-04C,pkg_scrap_kg,CANONICAL_FIELD,FLD-021,ENT-WST,kg,mass,"kg, Currency/kg",Packing line,Canonical packaging_scrap_kg
+MET-FIN-04C,pkg_unit_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency/kg",Packing line,Requires owner-approved tariff/accounting policy
+MET-FIN-05A1,water_m3,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"m3, Currency/m3",Plant water meter,Requires owner-approved tariff/accounting policy
+MET-FIN-05A1,water_tariff,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"m3, Currency/m3",Plant water meter,Requires owner-approved tariff/accounting policy
+MET-FIN-05B,chem_kg,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency",CIP skid,Requires owner-approved tariff/accounting policy
+MET-FIN-05B,chem_price,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency",CIP skid,Requires owner-approved tariff/accounting policy
+MET-FIN-05B,cip_energy_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency",CIP skid,Requires owner-approved tariff/accounting policy
+MET-FIN-05C,changeover_loss_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,Currency,Line changeover,Requires owner-approved tariff/accounting policy
+MET-FIN-06A1,direct_labor,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,Currency,Plant Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-06A1,machine_overhead,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,Currency,Plant Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-06B,CoQ components,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,Currency,Plant Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-07A1,expected_std_cost,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,Currency,Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-07B,recognized_gl_cost,CANONICAL_FIELD,FLD-050,ENT-FINP,Currency,currency,Currency,Cost Center,Canonical recognized_amount
+MET-FIN-08A,P_act,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"Currency/u, kg",Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-08A,P_std,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"Currency/u, kg",Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-08A,Q_act,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"Currency/u, kg",Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-08B,Q_act,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency/u",Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-08B,Q_std,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency/u",Cost Center,Requires owner-approved tariff/accounting policy
+MET-FIN-08B,P_std,UNRESOLVED_PREREQ,UNRES-OWN-DEC-05,ENT-FINPOL,Currency,currency,"kg, Currency/u",Cost Center,Requires owner-approved tariff/accounting policy
+MET-INV-01,expiring_stock_qty,EXTERNAL_INPUT,EXT-INV-EXPIRING-STOCK,ENT-WIP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse as-of,WMS/ERP stock within expiry threshold
+MET-INV-01,total_stock_qty,EXTERNAL_INPUT,EXT-INV-TOTAL-STOCK,ENT-WIP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse as-of,WMS/ERP total on-hand stock
+MET-INV-02,period_consumed_qty,EXTERNAL_INPUT,EXT-INV-CONSUMED-QTY,ENT-MIN,kg or L (scoped),mass or volume (no mixing),"kg/L, kg/L",Warehouse,ERP period inventory issue
+MET-INV-02,stock_snapshots,EXTERNAL_INPUT,EXT-INV-SNAPSHOTS,ENT-WIP,kg or L (scoped),mass or volume (no mixing),"kg/L, kg/L",Warehouse,WMS periodic stock snapshot series
+MET-INV-03,storage_loss,UNRESOLVED_PREREQ,UNRES-INV-STORAGE-LOSS,ENT-WST,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse,Warehouse storage shrink
+MET-INV-03,spoilage,UNRESOLVED_PREREQ,UNRES-INV-SPOILAGE,ENT-WST,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse,Warehouse spoilage write-off
+MET-INV-03,open,EXTERNAL_INPUT,EXT-INV-OPENING-STOCK,ENT-WIP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse,WMS/ERP opening inventory balance
+MET-INV-03,receipts,EXTERNAL_INPUT,EXT-INV-RECEIPTS,ENT-SUP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Warehouse,WMS/ERP period receipts
+MET-MAT-01A,waste_quantity_kg,CANONICAL_FIELD,FLD-019,ENT-WST,kg,mass,kg,Line exit,Canonical waste_quantity_kg
+MET-MAT-01B,waste_quantity_l,CANONICAL_FIELD,FLD-020,ENT-WST,L,volume,L,Filler/line exit,Canonical waste_quantity_l
+MET-MAT-01C,waste_kg,CANONICAL_FIELD,FLD-019,ENT-WST,kg,mass,"kg, kg",Line inlet to exit,Canonical waste_quantity_kg
+MET-MAT-01C,actual_input_kg,CANONICAL_FIELD,FLD-008,ENT-MIN,kg,mass,"kg, kg",Line inlet to exit,Canonical actual_raw_material_kg
+MET-MAT-01D,waste_l,CANONICAL_FIELD,FLD-020,ENT-WST,L,volume,"L, L",Filler exit,Canonical waste_quantity_l
+MET-MAT-01D,actual_output_l,CANONICAL_FIELD,FLD-051,ENT-MOUT,L,volume,"L, L",Filler exit,Requires observation actual unit=L & quantity_kind=volume
+MET-MAT-01E,waste_kg,CANONICAL_FIELD,FLD-019,ENT-WST,kg,mass,"kg, kg",Line exit,Canonical waste_quantity_kg
+MET-MAT-01E,actual_output_kg,CANONICAL_FIELD,FLD-051,ENT-MOUT,kg,mass,"kg, kg",Line exit,Requires observation actual unit=kg & quantity_kind=mass
+MET-MAT-01F,waste_qty,UNRESOLVED_PREREQ,UNRES-MAT-WASTE-QTY,ENT-WST,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Batch plan vs exit,Scoped waste quantity
+MET-MAT-01F,planned_qty,UNRESOLVED_PREREQ,UNRES-MAT-PLANNED-QTY,ENT-PLN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Batch plan vs exit,BOM standard planned material quantity
+MET-MAT-01G,rework_qty,UNRESOLVED_PREREQ,UNRES-MAT-REWORK-QTY,ENT-MIN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Disposition gate,Authorized rework quantity
+MET-MAT-01G,disposed_qty,UNRESOLVED_PREREQ,UNRES-MAT-DISPOSED-QTY,ENT-WST,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Disposition gate,Disposed material quantity
+MET-MAT-01H,rework_qty,UNRESOLVED_PREREQ,UNRES-MAT-REWORK-QTY,ENT-MIN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Disposition gate,Authorized rework quantity
+MET-MAT-01H,disposed_qty,UNRESOLVED_PREREQ,UNRES-MAT-DISPOSED-QTY,ENT-WST,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Disposition gate,Disposed material quantity
+MET-MAT-02A,balance flows,DERIVED_QUANTITY,DRV-MASS-BALANCE-FLOWS,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Stage boundary with WIP,"Tuple(FLD-008, FLD-022, FLD-023, FLD-051, FLD-019)"
+MET-MAT-02B,discrepancy,DERIVED_QUANTITY,DRV-MATERIAL-DISCREPANCY,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Stage boundary,DRV-ELIGIBLE-INPUT-MASS - (FLD-051 + FLD-019)
+MET-MAT-02B,eligible_in,DERIVED_QUANTITY,DRV-ELIGIBLE-INPUT-MASS,ENT-MIN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Stage boundary,FLD-008 + FLD-022 - FLD-023
+MET-MAT-03,good_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Inlet to QA exit,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-MAT-03,actual_input,CANONICAL_FIELD,FLD-008,ENT-MIN,kg,mass,kg or L (sep),Inlet to QA exit,Canonical actual_raw_material_kg (mass scope)
+MET-MLO-00A,request_id,EXTERNAL_INPUT,EXT-MLO-REQUEST-ID,ENT-PREQ,N/A,identity,count,Inference API,Shared Core prediction request lineage ID
+MET-MLO-00A,is_what_if,CANONICAL_FIELD,FLD-037,ENT-PREQ,N/A,flag,count,Inference API,Canonical is_what_if
+MET-MLO-01,predicted_batches,EXTERNAL_INPUT,EXT-MLO-PREDICTED-BATCHES,ENT-PREQ,count,count,count,Inference vs schedule,Shared Core logged prediction batch count
+MET-MLO-01,expected_batches,CANONICAL_FIELD,FLD-038,ENT-EPOP,N/A,identity,count,Inference vs schedule,Canonical expected_event_id
+MET-MLO-02B,y_pred,EXTERNAL_INPUT,EXT-MLO-PREDICTED-SERIES,ENT-PREQ,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Shared Core logged prediction value
+MET-MLO-02B,y_act,EXTERNAL_INPUT,EXT-MLO-ACTUAL-SERIES,ENT-MRD,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Matched post-run ground-truth observation
+MET-MLO-02C,y_pred,EXTERNAL_INPUT,EXT-MLO-PREDICTED-SERIES,ENT-PREQ,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Shared Core logged prediction value
+MET-MLO-02C,y_act,EXTERNAL_INPUT,EXT-MLO-ACTUAL-SERIES,ENT-MRD,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Matched post-run ground-truth observation
+MET-MLO-02D,y_pred,EXTERNAL_INPUT,EXT-MLO-PREDICTED-SERIES,ENT-PREQ,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Shared Core logged prediction value
+MET-MLO-02D,y_act,EXTERNAL_INPUT,EXT-MLO-ACTUAL-SERIES,ENT-MRD,kWh or kg (scoped),energy or mass,kg/L/kWh,Matched CONFIRMED+VALID,Matched post-run ground-truth observation
+MET-MLO-03,pending_batches,EXTERNAL_INPUT,EXT-MLO-PENDING-BATCHES,ENT-PREQ,count,count,count,Inference vs outcome,Batches awaiting ground-truth closure
+MET-MLO-03,pred_batches,EXTERNAL_INPUT,EXT-MLO-PREDICTED-BATCHES,ENT-PREQ,count,count,count,Inference vs outcome,Shared Core logged prediction batch count
+MET-MLO-04A,missing_rate_t,DERIVED_QUANTITY,DRV-MISSING-RATE-CURRENT,ENT-PREQ,ratio,ratio,ratio,Inference inputs,Current window missing observation fraction
+MET-MLO-04A,missing_rate_ref,DERIVED_QUANTITY,DRV-MISSING-RATE-REF,ENT-PREQ,ratio,ratio,ratio,Inference inputs,Reference window missing observation fraction
+MET-PRC-01,accepted_qty,UNRESOLVED_PREREQ,UNRES-PRC-ACCEPTED-QTY,ENT-SUP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Receiving QA,Receiving QA accepted quantity
+MET-PRC-01,incoming_qty,CANONICAL_FIELD,FLD-047,ENT-SUP,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Receiving QA,Canonical incoming_qty
+MET-PRC-02,otif_deliveries,UNRESOLVED_PREREQ,UNRES-PRC-OTIF-DELIVERIES,ENT-SUP,count,count,count,Receiving dock,ERP on-time-in-full delivery count
+MET-PRC-02,scheduled_deliveries,EXTERNAL_INPUT,EXT-SCHEDULED-DELIVERIES,ENT-SUP,count,count,count,Receiving dock,ERP procurement scheduled delivery count
+MET-PRC-03,assay_val,UNRESOLVED_PREREQ,UNRES-PRC-ASSAY-VAL,ENT-QUA,ratio,ratio,"assay, kg",Receiving lab,Incoming COA/lab assay value
+MET-PRC-03,lot_qty,UNRESOLVED_PREREQ,UNRES-PRC-LOT-QTY,ENT-LOT,kg or L (scoped),mass or volume (no mixing),"assay, kg",Receiving lab,Receiving lot quantity
+MET-PRD-00A,planned_output,CANONICAL_FIELD,FLD-042,ENT-PLN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Schedule,Requires observation actual unit & compatible quantity_kind
+MET-PRD-00B,actual_output,CANONICAL_FIELD,FLD-051,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Line exit,Requires observation actual unit & compatible quantity_kind
+MET-PRD-00C,qualified_good_output,DERIVED_QUANTITY,DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),kg or L (sep),QA release exit,Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded)
+MET-PRD-01A,actual_prod_time_min,CANONICAL_FIELD,FLD-030,ENT-TIM,min,duration,"min, min",Production line,Canonical actual_operating_time_min
+MET-PRD-01A,planned_busy_time_min,CANONICAL_FIELD,FLD-029,ENT-TIM,min,duration,"min, min",Production line,Canonical planned_busy_time_min
+MET-PRD-01B,actual_units,UNRESOLVED_PREREQ,UNRES-PRD-ACTUAL-UNITS,ENT-MOUT,unit,count,"units, min/u, min",Discrete line,Discrete unit counter on line exit
+MET-PRD-01B,ideal_cycle_min,CANONICAL_FIELD,FLD-031,ENT-EQP,min/unit,duration_per_unit,"units, min/u, min",Discrete line,Canonical ideal_cycle_time_min
+MET-PRD-01B,prod_time_min,CANONICAL_FIELD,FLD-030,ENT-TIM,min,duration,"units, min/u, min",Discrete line,Canonical actual_operating_time_min
+MET-PRD-01C,good_units,UNRESOLVED_PREREQ,UNRES-PRD-GOOD-UNITS,ENT-QUA,unit,count,"units, units",QA gate,Discrete good unit counter after QA gate
+MET-PRD-01C,actual_units,UNRESOLVED_PREREQ,UNRES-PRD-ACTUAL-UNITS,ENT-MOUT,unit,count,"units, units",QA gate,Discrete unit counter on line exit
+MET-PRD-02,A,DERIVED_QUANTITY,DRV-OEE-AVAILABILITY,ENT-TIM,ratio,ratio,"ratio, ratio, ratio",Discrete line,FLD-030 / FLD-029
+MET-PRD-02,P,DERIVED_QUANTITY,DRV-OEE-PERFORMANCE,ENT-EQP,ratio,ratio,"ratio, ratio, ratio",Discrete line,(FLD-031 * DRV-ACTUAL-UNITS) / FLD-030
+MET-PRD-02,Q,DERIVED_QUANTITY,DRV-OEE-QUALITY,ENT-QUA,ratio,ratio,"ratio, ratio, ratio",Discrete line,FLD-049 / DRV-ACTUAL-UNITS
+MET-PRD-03A,unplanned_downtime_hr,CANONICAL_FIELD,FLD-043,ENT-MNT,hr,duration,hr,Asset/Line,Canonical unplanned_downtime_hr
+MET-PRD-03B,repair_hr,UNRESOLVED_PREREQ,UNRES-MNT-REPAIR-HR,ENT-MNT,hr,duration,"hr, count",Asset/Line,CMMS active repair duration
+MET-PRD-03B,failure_count,UNRESOLVED_PREREQ,UNRES-MNT-FAILURE-COUNT,ENT-MNT,count,count,"hr, count",Asset/Line,CMMS equipment failure event count
+MET-PRD-04A,actual_output,CANONICAL_FIELD,FLD-051,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Line,Requires observation actual unit & compatible quantity_kind
+MET-PRD-04A,planned_output,CANONICAL_FIELD,FLD-042,ENT-PLN,kg or L (scoped),mass or volume (no mixing),kg or L (sep),Line,Requires observation actual unit & compatible quantity_kind
+MET-PRD-04B,on_time_batches,UNRESOLVED_PREREQ,UNRES-PRD-ON-TIME-BATCHES,ENT-PLN,count,count,"count, count",Line schedule,MES schedule adherence timestamp comparison
+MET-PRD-04B,planned_batches,EXTERNAL_INPUT,EXT-PLANNED-BATCH-COUNT,ENT-PLN,count,count,"count, count",Line schedule,MES/ERP scheduled batch count
+MET-PRD-05A,actual_output,CANONICAL_FIELD,FLD-051,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),"kg or L, hr",Line,Requires observation actual unit & compatible quantity_kind
+MET-PRD-05A,actual_operating_hr,DERIVED_QUANTITY,DRV-ACTUAL-OPERATING-HR,ENT-TIM,hr,duration,"kg or L, hr",Line,FLD-030 / 60.0
+MET-PRD-05B,batch_cycle_min,UNRESOLVED_PREREQ,UNRES-PRD-BATCH-CYCLE-MIN,ENT-TIM,min,duration,min,Batch,Batch start/end cycle duration
+MET-PRD-06,actual_operating_hr,DERIVED_QUANTITY,DRV-ACTUAL-OPERATING-HR,ENT-TIM,hr,duration,"hr, hr",Plant/Line,FLD-030 / 60.0
+MET-PRD-06,installed_capacity_hr,EXTERNAL_INPUT,EXT-INSTALLED-CAPACITY-HR,ENT-EQP,hr,duration,"hr, hr",Plant/Line,Engineering Asset Register installed calendar hours
+MET-PRD-07,actual_operating_hr,DERIVED_QUANTITY,DRV-ACTUAL-OPERATING-HR,ENT-TIM,hr,duration,"hr, count",Critical asset,FLD-030 / 60.0
+MET-PRD-07,failure_count,UNRESOLVED_PREREQ,UNRES-MNT-FAILURE-COUNT,ENT-MNT,count,count,"hr, count",Critical asset,CMMS equipment failure event count
+MET-QUA-01,first_pass_qty,CANONICAL_FIELD,FLD-049,ENT-QUA,kg or L (scoped),mass or volume (no mixing),kg/L/u,QA gate,Strict first-pass output before rework (FLD-049)
+MET-QUA-01,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA gate,Requires QA/HACCP specification
+MET-QUA-02A,rejected_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA gate,Requires QA/HACCP specification
+MET-QUA-02A,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA gate,Requires QA/HACCP specification
+MET-QUA-02B,rework_qty,UNRESOLVED_PREREQ,UNRES-MAT-REWORK-QTY,ENT-MIN,kg or L (scoped),mass or volume (no mixing),kg/L/u,QA gate,Authorized rework quantity
+MET-QUA-02B,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA gate,Requires QA/HACCP specification
+MET-QUA-03,in_spec_batches,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,QA Lab,Requires QA/HACCP specification
+MET-QUA-03,tested_batches,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,QA Lab,Requires QA/HACCP specification
+MET-QUA-04,qa_released_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA Release,Requires QA/HACCP specification
+MET-QUA-04,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L/u,QA Release,Requires QA/HACCP specification
+MET-SAF-01,complete_ccp_logs,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,HACCP CCP,Requires QA/HACCP specification
+MET-SAF-01,expected_ccp_logs,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,HACCP CCP,Requires QA/HACCP specification
+MET-SAF-02A,quarantined_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L,QA Hold,Requires QA/HACCP specification
+MET-SAF-02A,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L,QA Hold,Requires QA/HACCP specification
+MET-SAF-02B,spoilage_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L,Cold store/QA,Requires QA/HACCP specification
+MET-SAF-02B,total_produced_qty,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,kg/L,Cold store/QA,Requires QA/HACCP specification
+MET-SAF-03,verified_readings,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,CCP sensors,Requires QA/HACCP specification
+MET-SAF-03,expected_readings,UNRESOLVED_PREREQ,UNRES-OWN-DEC-04,ENT-QUA,N/A,quality_compliance,count,CCP sensors,Requires QA/HACCP specification

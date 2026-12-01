@@ -1,0 +1,10 @@
+# External Research Archives (Retained Outside Git)
+
+- `FOOD_BEVERAGE_BA_Checkpoint_A_Evidence.zip` (`59029` B, SHA-256 `a4de872094fe2823061dad0fca2c8661afc1363ad30c2caf07b8368e7c35a271`)
+- `FOOD_BEVERAGE_BA_Checkpoint_A1_Evidence.zip` (`84169` B, SHA-256 `43e4332d03b452f8634f8284c99edc9fa041fbdcf87d12444c16fc028362d1ba`)
+- `FOOD_BEVERAGE_BA_Checkpoint_B_Evidence.zip` (`76854` B, SHA-256 `191843d3ef12424cd3583831585f74b1f4d2e6cdc262ca514284b406bac5263e`)
+- `FOOD_BEVERAGE_BA_Checkpoint_B1_Evidence.zip` (`67991` B, SHA-256 `56e9020f25c579c18394fe579aa0428ca84b7523ccba3fb8361c9f6cf6504b37`)
+- `FOOD_BEVERAGE_BA_Checkpoint_C_Evidence.zip` (`126732` B, SHA-256 `f6da6352b41cdfc467e5fa92d842f269b1849890e9195f9d1355bd2c2a6a9eab`)
+- `FOOD_BEVERAGE_BA_Checkpoint_D_Evidence.zip` (`84959` B, SHA-256 `af70bd0b1a24d9f13b58a86a5f54dd3d90cf86b0c8cc216086835c58ec7cc0c7`)
+- `FOOD_BEVERAGE_BA_Checkpoint_E_Evidence.zip` (`777160` B, SHA-256 `3ddad7973d74a6a5ecc4253ab9ccb11d4c61e57ba7c6469cab59838779614aa2`)
+- `FOOD_BEVERAGE_BA_Checkpoint_F_Evidence.zip` (`91960` B, SHA-256 `4750360d25cd091b3d7e385e1a36d55a9bb064dd41d73a1c9b6d3f69b5f78dec`)

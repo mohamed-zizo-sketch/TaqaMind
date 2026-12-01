@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TaqaMind F&B Analytics — Executive Overview</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<header><h1>TaqaMind F&B Analytics — Executive Overview</h1><nav aria-label="Dashboard navigation"><a href="index.html" aria-current="page">Executive Overview</a><a href="bakery.html" aria-current="false">Bakery</a><a href="dairy.html" aria-current="false">Dairy</a><a href="beverage.html" aria-current="false">Beverage</a><a href="operations_and_finance.html" aria-current="false">Energy, Ops, Finance & MLOps</a><a href="index_ar.html" aria-current="false">العربية (RTL)</a></nav></header>
+<div class="banner">RESEARCH PROTOTYPE ONLY — All 6 ML tasks remain COLLECTION_MODE_ONLY. Synthetic / public-proxy values only; UNAVAILABLE never renders as 0.</div>
+<main><div class="grid"><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>Bakery Mass Waste Intensity (MET-MAT-01E)</h2>
+<div class="val">Unavailable — 0 qualified factory batches</div>
+<div class="meta">Unit: kg/kg | Origin: Measured | Pop: 0/0 expected</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Requires ENT-BAT, ENT-WST, ENT-AREV (CONFIRMED+VALID) and independent ENT-EPOP.</p></details>
+</section><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>Dairy Dry-Solids Recovery (MET-DAI-01A)</h2>
+<div class="val">Unavailable — Missing factory solids/whey</div>
+<div class="meta">Unit: kg/kg | Origin: Measured</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Dry-solids balance requires reception fat/protein/solids & non-milk additions.</p></details>
+</section><section class="card">
+<span class="badge b-ok">[VALID (Public Proxy)]</span>
+<h2>Dairy Facility Boiler Load Factor (MET-ENG-03)</h2>
+<div class="val">0.2101 ratio</div>
+<div class="meta">DS-06 Zenodo 22877098 (8784 hrs, mean=101.70 kW, max=484.0 kW)</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Facility boiler proxy only; max 484 kW is NOT utility billing demand or batch electrical kWh.</p></details>
+</section><section class="card">
+<span class="badge b-warn">[PARTIAL (Prototype)]</span>
+<h2>Qualified Measurement Coverage (MET-DQR-01)</h2>
+<div class="val">30.0% (Synthetic 3/10 expected)</div>
+<div class="meta">Origin: Synthetic Reference | Policy: complete_required_population</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Observed-only completeness (75%) differs from independent expected-population coverage (30%).</p></details>
+</section><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>Net MFCA Waste Valuation (MET-FIN-01C)</h2>
+<div class="val">Unavailable — Missing Owner Policy (OWN-DEC-05)</div>
+<div class="meta">Unit: Currency | policy_approved=False</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Never hardcode tariffs or display unavailable financial metrics as 0.00.</p></details>
+</section><section class="card">
+<span class="badge b-unav">[DEFERRED]</span>
+<h2>ML Prediction MAE / RMSE (MET-MLO-02B/C)</h2>
+<div class="val">Deferred — COLLECTION_MODE_ONLY</div>
+<div class="meta">WP09 integration pending WP10</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>What-if and failed responses excluded; BA does not grant training or promotion authority.</p></details>
+</section></div></main>
+</body></html>

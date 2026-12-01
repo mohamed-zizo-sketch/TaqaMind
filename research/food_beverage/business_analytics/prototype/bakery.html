@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bakery Dashboard (Research Prototype)</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<header><h1>Bakery Dashboard (Research Prototype)</h1><nav aria-label="Dashboard navigation"><a href="index.html" aria-current="false">Executive Overview</a><a href="bakery.html" aria-current="page">Bakery</a><a href="dairy.html" aria-current="false">Dairy</a><a href="beverage.html" aria-current="false">Beverage</a><a href="operations_and_finance.html" aria-current="false">Energy, Ops, Finance & MLOps</a><a href="index_ar.html" aria-current="false">العربية (RTL)</a></nav></header>
+<div class="banner">RESEARCH PROTOTYPE ONLY — All 6 ML tasks remain COLLECTION_MODE_ONLY. Synthetic / public-proxy values only; UNAVAILABLE never renders as 0.</div>
+<main><div class="grid"><section class="card">
+<span class="badge b-ok">[VALID (Synthetic Ref)]</span>
+<h2>Bakery Dry-Solids Yield (MET-BAK-01)</h2>
+<div class="val">0.9866 kg/kg</div>
+<div class="meta">Synthetic: 85 kg baked (35% moist) / 100 kg dough (44% moist)</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Separates intended baking evaporation (14.25 kg) from dry-solids loss.</p></details>
+</section><section class="card">
+<span class="badge b-ok">[VALID (Synthetic Ref)]</span>
+<h2>Wet Baked Yield (MET-BAK-02B)</h2>
+<div class="val">0.8500 kg/kg</div>
+<div class="meta">Synthetic Reference | Not avoidable waste</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Wet mass drop reflects 14.25 kg intended moisture removal.</p></details>
+</section><section class="card">
+<span class="badge b-unav">[UNAVAILABLE]</span>
+<h2>Baked Weight CV (MET-BAK-04)</h2>
+<div class="val">Unavailable — Checkweigher sample missing</div>
+<div class="meta">Unit: ratio | Requires n >= 2</div>
+<details><summary>Evidence &amp; Provenance Drill-Down</summary><p>Requires ENT-QUA unit_weight_g (FLD-048).</p></details>
+</section></div></main>
+</body></html>
