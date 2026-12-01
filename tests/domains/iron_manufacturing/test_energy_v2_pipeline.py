@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -19,10 +21,13 @@ from taqamind.core.contracts import (
 )
 from taqamind.core.interfaces import (
     AcceptancePolicy,
+    DataAccessDeniedError,
     EvaluationDecision,
     ModelScope,
     ModelStatus,
     PredictionStatus,
+    PromotionComparison,
+    RegressionMetric,
     TrainingMode,
 )
 from taqamind.domains.iron_manufacturing import (
@@ -74,10 +79,7 @@ def test_v2_energy_contracts_separated_and_unconfirmed_by_default(
 
     assert waste_task.module == PlatformModule.WASTE_MANAGEMENT
     assert energy_task.module == PlatformModule.ENERGY_EFFICIENCY
-    assert (
-        energy_task.dataset_contract.target.confirmation.status
-        == ConfirmationStatus.UNCONFIRMED
-    )
+    assert energy_task.dataset_contract.target.confirmation.status == ConfirmationStatus.UNCONFIRMED
     assert not energy_task.dataset_contract.target.is_confirmed
     assert energy_task.dataset_contract.target.feature.name == "total_electrical_energy_kwh"
     assert energy_task.dataset_contract.target.feature.unit == "kWh"
@@ -86,9 +88,9 @@ def test_v2_energy_contracts_separated_and_unconfirmed_by_default(
         assert col not in energy_task.dataset_contract.predictor_names
 
 
-def test_unconfirmed_energy_target_blocks_training(tmp_path: Path) -> None:
+def test_unconfirmed_energy_target_blocks_training(tmp_path: Path, storage_root: Path) -> None:
     factory_id = uuid4()
-    service = IronEnergyPipelineService(tmp_path / "platform")
+    service = IronEnergyPipelineService(storage_root)
     unconfirmed_contract = get_iron_energy_dataset_contract(EAF_PROCESS_ID)
     train_csv = tmp_path / "eaf_train.csv"
     generate_synthetic_iron_energy_dataset(EAF_PROCESS_ID, n_rows=60, seed=42).to_csv(
@@ -111,9 +113,11 @@ def test_unconfirmed_energy_target_blocks_training(tmp_path: Path) -> None:
         )
 
 
-def test_leakage_columns_rejected_on_ingest_and_prediction(tmp_path: Path) -> None:
+def test_leakage_columns_rejected_on_ingest_and_prediction(
+    tmp_path: Path, storage_root: Path
+) -> None:
     factory_id = uuid4()
-    service = IronEnergyPipelineService(tmp_path / "platform")
+    service = IronEnergyPipelineService(storage_root)
     contract = get_iron_energy_dataset_contract(
         EAF_PROCESS_ID,
         confirmation=build_synthetic_iron_energy_confirmation(),
@@ -175,12 +179,13 @@ def test_leakage_columns_rejected_on_ingest_and_prediction(tmp_path: Path) -> No
 )
 def test_end_to_end_energy_lifecycle_zero_retraining_and_factory_isolation(
     tmp_path: Path,
+    storage_root: Path,
     monkeypatch: pytest.MonkeyPatch,
     process_id: str,
 ) -> None:
     factory_a = uuid4()
     factory_b = uuid4()
-    store_dir = tmp_path / f"platform_{process_id}"
+    store_dir = storage_root
     service = IronEnergyPipelineService(store_dir)
     confirmation = build_synthetic_iron_energy_confirmation()
     contract = get_iron_energy_dataset_contract(process_id, confirmation=confirmation)
@@ -229,6 +234,10 @@ def test_end_to_end_energy_lifecycle_zero_retraining_and_factory_isolation(
         raise AssertionError("Fitting/training must NEVER occur during prediction!")
 
     monkeypatch.setattr(TabularPreprocessor, "fit", _forbid_fit)
+    if importlib.util.find_spec("taqamind.core.automl.candidate_preprocessing") is not None:
+        cp_mod = importlib.import_module("taqamind.core.automl.candidate_preprocessing")
+        monkeypatch.setattr(cp_mod.CandidatePreprocessor, "fit", _forbid_fit)
+        monkeypatch.setattr(cp_mod.CandidatePreprocessor, "_fit_validated", _forbid_fit)
     monkeypatch.setattr(ControlledAutoMLTrainer, "train", _forbid_fit)
     monkeypatch.setattr(Ridge, "fit", _forbid_fit)
     monkeypatch.setattr(HistGradientBoostingRegressor, "fit", _forbid_fit)
@@ -244,8 +253,7 @@ def test_end_to_end_energy_lifecycle_zero_retraining_and_factory_isolation(
         assert preds.successful_count == 10
         assert all(p.status == PredictionStatus.SUCCEEDED for p in preds.predictions)
         assert all(
-            p.predicted_value is not None and p.predicted_value > 0.0
-            for p in preds.predictions
+            p.predicted_value is not None and p.predicted_value > 0.0 for p in preds.predictions
         )
         assert all(
             p.derived_rate is not None and p.derived_rate.value is not None
@@ -262,9 +270,11 @@ def test_end_to_end_energy_lifecycle_zero_retraining_and_factory_isolation(
         )
 
 
-def test_v2_energy_retraining_promotion_and_version_history(tmp_path: Path) -> None:
+def test_v2_energy_retraining_promotion_and_version_history(
+    tmp_path: Path, storage_root: Path
+) -> None:
     factory_id = uuid4()
-    service = IronEnergyPipelineService(tmp_path / "platform_retrain")
+    service = IronEnergyPipelineService(storage_root)
     contract = get_iron_energy_dataset_contract(
         EAF_PROCESS_ID,
         confirmation=build_synthetic_iron_energy_confirmation(),
@@ -326,9 +336,9 @@ def test_v2_energy_retraining_promotion_and_version_history(tmp_path: Path) -> N
         mode=TrainingMode.RETRAINING,
         previous_model_version_id=out_v1.model_entry.version.model_version_id,
     )
-    assert out_v2.activated is True
+    assert out_v2.activated is False
     assert out_v2.model_entry.version.version_number == 2
-    assert out_v2.model_entry.status == ModelStatus.ACTIVE
+    assert out_v2.model_entry.status == ModelStatus.VALIDATED
 
     scope = ModelScope(
         factory_id=factory_id,
@@ -342,10 +352,35 @@ def test_v2_energy_retraining_promotion_and_version_history(tmp_path: Path) -> N
         scope=scope,
         model_version_id=out_v1.model_entry.version.model_version_id,
     )
-    assert v1_after.status == ModelStatus.ARCHIVED
+    assert v1_after.status == ModelStatus.ACTIVE
+
+    # IR-C01 / CIR-IRON-005: Caller-created PromotionComparison cannot authorize Energy V2
+    # replacement promotion until WP07/WP08 active-vs-challenger authority exists.
+    with pytest.raises(DataAccessDeniedError, match="PROMOTION_AUTHORITY_UNAVAILABLE"):
+        service.promote_model(
+            factory_id=factory_id,
+            process_id=EAF_PROCESS_ID,
+            target_model_version_id=out_v2.model_entry.version.model_version_id,
+            comparison=PromotionComparison(
+                scope=scope,
+                active_model_version_id=out_v1.model_entry.version.model_version_id,
+                challenger_model_version_id=out_v2.model_entry.version.model_version_id,
+                evaluation_dataset_revision_id=prep_v2.artifact.metadata.revision_id,
+                evaluation_record_ids=out_v2.manifest.test.record_ids,
+                metric=RegressionMetric.MAE,
+                active_mae=out_v2.evaluation.baseline_mae,
+                challenger_mae=out_v2.evaluation.selected_mae,
+                minimum_improvement_pct=1.0,
+            ),
+            requested_by="energy_engineer",
+            reason="Attempt unsupported replacement promotion.",
+        )
+    assert service.core.model_registry.get_active(scope=scope).version.model_version_id == (  # type: ignore[union-attr]
+        out_v1.model_entry.version.model_version_id
+    )
 
 
-def test_v2_energy_templates_and_cli_parity(tmp_path: Path) -> None:
+def test_v2_energy_templates_and_cli_parity(tmp_path: Path, storage_root: Path) -> None:
     for process_id in (EAF_PROCESS_ID, REBAR_PROCESS_ID, SCRAP_YARD_PROCESS_ID):
         files = generate_energy_process_templates(process_id, tmp_path / "tpl" / process_id)
         hist_df = pd.read_csv(files["historical_template"])
@@ -356,7 +391,7 @@ def test_v2_energy_templates_and_cli_parity(tmp_path: Path) -> None:
         assert len(hist_df) == 3
         assert len(pred_df) == 3
 
-    store = tmp_path / "cli_store"
+    store = storage_root
     factory_id = uuid4()
     train_csv = tmp_path / "scrap_train.csv"
     pred_csv = tmp_path / "scrap_pred.csv"

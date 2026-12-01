@@ -1,0 +1,19 @@
+{
+  "verified_publications_and_official_reports": 16,
+  "verified_discovery_records": 17,
+  "verified_dataset_leads_excluding_article_only_and_probable_duplicate": 12,
+  "accessible_distinct_dataset_candidates_at_listing_or_mirror": 12,
+  "acquired_this_checkpoint": 4,
+  "inspected_including_preexisting": 7,
+  "direct": 0,
+  "conditional": 2,
+  "auxiliary_inspected": 5,
+  "current_predictors_by_task": {
+    "EAF Waste": 21,
+    "EAF Energy": 12,
+    "Rebar Waste": 13,
+    "Rebar Energy": 7,
+    "Scrap Waste": 7,
+    "Scrap Energy": 5
+  }
+}

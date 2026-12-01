@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="310" role="img" aria-labelledby="title desc">
+<title id="title">Loads with zero recorded contaminant components by plant</title>
+<desc id="desc">Percentage with soil plus water plus other equal to zero among source records. Recording methods and transport mixes differ by plant.</desc>
+<rect width="750" height="310" fill="#f8fafb"/>
+<g font-family="Arial,sans-serif" fill="#233b50">
+<text x="25" y="40" font-size="22" font-weight="bold">Loads with zero recorded contaminant components</text>
+<text x="25" y="67" font-size="13">ALCHIMIA source rows across all recorded modes</text>
+<line x1="124" y1="91" x2="124" y2="229" stroke="#e0e8ed"/>
+<text x="124" y="249" text-anchor="middle" font-size="12">0%</text>
+<line x1="209" y1="91" x2="209" y2="229" stroke="#e0e8ed"/>
+<text x="209" y="249" text-anchor="middle" font-size="12">5%</text>
+<line x1="294" y1="91" x2="294" y2="229" stroke="#e0e8ed"/>
+<text x="294" y="249" text-anchor="middle" font-size="12">10%</text>
+<line x1="379" y1="91" x2="379" y2="229" stroke="#e0e8ed"/>
+<text x="379" y="249" text-anchor="middle" font-size="12">15%</text>
+<line x1="464" y1="91" x2="464" y2="229" stroke="#e0e8ed"/>
+<text x="464" y="249" text-anchor="middle" font-size="12">20%</text>
+<line x1="549" y1="91" x2="549" y2="229" stroke="#e0e8ed"/>
+<text x="549" y="249" text-anchor="middle" font-size="12">25%</text>
+<line x1="634" y1="91" x2="634" y2="229" stroke="#e0e8ed"/>
+<text x="634" y="249" text-anchor="middle" font-size="12">30%</text>
+<text x="25" y="120" font-size="14">Plant A</text>
+<rect x="124" y="100" width="447.4" height="28" fill="#336b87"/>
+<text x="579.4" y="120" font-size="13">26.32%</text>
+<text x="25" y="165" font-size="14">Plant B</text>
+<rect x="124" y="145" width="149.1" height="28" fill="#336b87"/>
+<text x="281.1" y="165" font-size="13">8.77%</text>
+<text x="25" y="210" font-size="14">Plant C</text>
+<rect x="124" y="190" width="30.3" height="28" fill="#336b87"/>
+<text x="162.3" y="210" font-size="13">1.78%</text>
+<text x="25" y="283" font-size="12">Recorded zeros depend on inspection, recording and transport mix.</text>
+</g></svg>

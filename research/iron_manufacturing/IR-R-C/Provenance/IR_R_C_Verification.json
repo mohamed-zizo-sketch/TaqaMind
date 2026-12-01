@@ -1,0 +1,36 @@
+{
+  "production_head": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "tracked_checkout_clean": true,
+  "notebooks_fresh_kernel": {
+    "06_Historical_Rate_Feasibility": {
+      "executed_cells": 3,
+      "saved_outputs": 3,
+      "errors": 0
+    },
+    "07_EAF_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "08_Rebar_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "09_Scrap_Yard_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "10_Data_Scarcity_and_Sensitivity_Analysis": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    }
+  },
+  "scenario_rows": 19,
+  "dimensional_domain_checks": "Five numerical identities and six invalid-input checks passed.",
+  "required_artifact_count": 15,
+  "model_fits": 0,
+  "added_factory_observations": 0
+}

@@ -1,0 +1,11 @@
+plant,scope,condition,n_inside_groups_with_repeats,levels,within_centered_pearson
+A,Reported mode unavailable,ScrapType,16369,11,0.07911729588052831
+A,Reported mode unavailable,Supplier,16368,37,0.01816758850064962
+B,Boat,ScrapType,494,7,0.7461741768819833
+B,Boat,Supplier,494,25,0.7492478804375071
+B,Truck,ScrapType,14367,11,0.19430792632203822
+B,Truck,Supplier,14329,270,0.1843889780833923
+C,Rail car,ScrapType,2023,11,0.16004857592551958
+C,Rail car,Supplier,2023,20,-0.14561557400782574
+C,Truck,ScrapType,7373,14,0.37158048592726356
+C,Truck,Supplier,7370,124,0.142419788710129

@@ -21,12 +21,40 @@ from taqamind.core.interfaces.lineage import (
     RecordIdentity,
     RecordIdentityStatus,
     RecordMatchStatus,
+    RecordScope,
     RecordVersion,
     calculate_record_fingerprint,
 )
-from taqamind.domains.iron_manufacturing.adapters.readiness_and_splitting import (
-    build_record_scope,
+from taqamind.core.interfaces.storage import DatasetArtifactStorage
+from taqamind.domains.iron_manufacturing._core_compat import (
+    read_verified_artifact_dataframe,
 )
+
+
+def build_record_scope(
+    context: PipelineContext,
+    *,
+    identity_namespace: str = "production_record",
+    identity_version: str = "1.0.0",
+) -> RecordScope:
+    """Create the deterministic Core-aligned RecordScope for a PipelineContext."""
+    return RecordScope(
+        factory_id=context.factory_id,
+        domain=context.domain,
+        process=context.process,
+        dataset_id=context.dataset_id,
+        identity_namespace=identity_namespace,
+        identity_version=identity_version,
+    )
+
+
+def read_artifact_df(
+    storage: DatasetArtifactStorage,
+    factory_id: UUID,
+    artifact: DatasetArtifact,
+) -> pd.DataFrame:
+    """Read a verified CSV dataset artifact via Core SafeCsvReader with byte bounds."""
+    return read_verified_artifact_dataframe(storage, factory_id, artifact)
 
 
 @dataclass(frozen=True)
@@ -52,6 +80,12 @@ def _normalize_fingerprint_value(
     if data_type == DataType.FLOAT:
         return round(float(value), 8)
     if data_type == DataType.BOOLEAN:
+        if isinstance(value, str):
+            norm = value.strip().lower()
+            if norm in {"true", "1", "yes"}:
+                return True
+            if norm in {"false", "0", "no"}:
+                return False
         return bool(value)
     return str(value).strip()
 

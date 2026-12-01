@@ -48,13 +48,20 @@ from taqamind.core.interfaces.processing import (
 from taqamind.core.interfaces.processing_models import ApprovedMapping
 from taqamind.core.interfaces.results import ExecutionStatus
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
-from taqamind.domains.iron_manufacturing.adapters._store import (
-    read_artifact_df as _read_artifact_df,
+from taqamind.domains.iron_manufacturing._core_compat import (
+    calculate_authoritative_contract_sha256,
+    core_uses_rem02_prediction_observations,
 )
-from taqamind.domains.iron_manufacturing.common.hashing import calculate_contract_sha256
-from taqamind.domains.iron_manufacturing.common.normalization import safe_export_csv
+from taqamind.domains.iron_manufacturing.common.normalization import (
+    read_bounded_csv_bytes,
+    safe_export_csv,
+)
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
+    build_record_scope,
     register_dataset_lineage,
+)
+from taqamind.domains.iron_manufacturing.services.lineage_service import (
+    read_artifact_df as _read_artifact_df,
 )
 
 
@@ -87,9 +94,7 @@ class PredictionOutcome:
             "successful_predictions": (
                 self.batch_result.successful_count if self.batch_result else 0
             ),
-            "rejected_predictions": (
-                self.batch_result.rejected_count if self.batch_result else 0
-            ),
+            "rejected_predictions": (self.batch_result.rejected_count if self.batch_result else 0),
             "target_name": self.batch_result.target_name if self.batch_result else None,
             "target_unit": self.batch_result.target_unit if self.batch_result else None,
             "blocked_reason": self.blocked_reason,
@@ -168,7 +173,7 @@ class IronPredictionService:
             )
 
         # 2. Verify contract compatibility against persisted model version
-        current_contract_sha = calculate_contract_sha256(contract)
+        current_contract_sha = calculate_authoritative_contract_sha256(contract)
         if active_entry.version.contract_sha256 != current_contract_sha:
             return PredictionOutcome(
                 status="blocked",
@@ -188,7 +193,7 @@ class IronPredictionService:
             )
 
         # 3. Create prediction PipelineContext bound to active model version
-        raw_bytes = Path(csv_path).read_bytes()
+        raw_bytes = read_bounded_csv_bytes(csv_path)
         source_sha = calculate_bytes_sha256(raw_bytes)
         raw_revision_id = uuid4()
         context = PipelineContext.from_task(
@@ -362,29 +367,59 @@ class IronPredictionService:
             )
         self._dataset_registry.register(factory_id=factory_id, artifact=eng_res.output_artifact)
 
-        # 5. Match record identities via trusted business keys (distinguishing old vs new rows)
+        # 5 & 6. Execute inference using saved ACTIVE model only (zero fit/training).
+        # IR-R09 (REM-02): On WP05+ Core, prediction observations MUST NOT be written
+        # to historical training memberships (`memberships/`). CorePredictionEngine
+        # resolves and persists verified `PredictionObservationBatch` entries instead.
         eng_df = _read_artifact_df(self._dataset_storage, factory_id, eng_res.output_artifact)
-        lineage_summary = register_dataset_lineage(
-            context=context,
-            artifact=eng_res.output_artifact,
-            df=eng_df,
-            contract=contract,
-            lineage_registry=self._lineage_registry,
-            register_new_records=True,
-        )
-
-        # 6. Execute inference using saved ACTIVE model only (zero fit/training)
-        batch_result = self._prediction_engine.predict(
-            context=context,
-            artifact=eng_res.output_artifact,
-            contract=contract,
-            model=active_entry.version.identity,
-        )
+        row_history_statuses: tuple[str, ...]
+        if core_uses_rem02_prediction_observations(self._lineage_registry):
+            batch_result = self._prediction_engine.predict(
+                context=context,
+                artifact=eng_res.output_artifact,
+                contract=contract,
+                model=active_entry.version.identity,
+            )
+            obs_batch = self._lineage_registry.get_prediction_observations(  # type: ignore[attr-defined]
+                scope=build_record_scope(context),
+                dataset_revision_id=eng_res.output_artifact.metadata.revision_id,
+            )
+            obs_by_pos = {obs.row_position: obs for obs in obs_batch.observations}
+            ordered_obs = [obs_by_pos[idx] for idx in range(len(eng_df))]
+            previously_known_count = sum(
+                1 for obs in ordered_obs if obs.resolution_status.value == "known_historical"
+            )
+            new_record_count = sum(
+                1
+                for obs in ordered_obs
+                if obs.resolution_status.value == "new_observation_candidate"
+            )
+            row_history_statuses = tuple(obs.resolution_status.value for obs in ordered_obs)
+        else:
+            # Pre-REM-02 `develop` (5455cc8) compatibility path: develop CorePredictionEngine
+            # requires a registered DatasetMembershipManifest for the prediction revision.
+            lineage_summary = register_dataset_lineage(
+                context=context,
+                artifact=eng_res.output_artifact,
+                df=eng_df,
+                contract=contract,
+                lineage_registry=self._lineage_registry,
+                register_new_records=True,
+            )
+            batch_result = self._prediction_engine.predict(
+                context=context,
+                artifact=eng_res.output_artifact,
+                contract=contract,
+                model=active_entry.version.identity,
+            )
+            previously_known_count = lineage_summary.exact_matches
+            new_record_count = lineage_summary.new_records
+            row_history_statuses = tuple(s.value for s in lineage_summary.row_match_statuses)
 
         warnings: list[str] = []
-        if lineage_summary.exact_matches > 0:
+        if previously_known_count > 0:
             warnings.append(
-                f"{lineage_summary.exact_matches} record(s) matched previously registered "
+                f"{previously_known_count} record(s) matched previously registered "
                 "identities; inference generated without retraining and must NOT be treated "
                 "as unseen evaluation evidence."
             )
@@ -395,9 +430,11 @@ class IronPredictionService:
             bkey_col = contract.business_keys[0] if contract.business_keys else None
             for idx, rec_pred in enumerate(batch_result.predictions):
                 row_dict: dict[str, Any] = {
-                    "record_id": str(rec_pred.record_id),
+                    "record_id": (
+                        str(rec_pred.record_id) if rec_pred.record_id is not None else ""
+                    ),
                     "business_key": str(eng_df.iloc[idx][bkey_col]) if bkey_col else None,
-                    "record_history_status": lineage_summary.row_match_statuses[idx].value,
+                    "record_history_status": row_history_statuses[idx],
                     "prediction_status": rec_pred.status.value,
                     f"predicted_{batch_result.target_name}": (
                         round(rec_pred.predicted_value, 6)
@@ -434,8 +471,8 @@ class IronPredictionService:
             model_artifact_sha256=active_entry.version.artifact.content_sha256,
             batch_result=batch_result,
             validation_report=sem_res.report,
-            previously_known_record_count=lineage_summary.exact_matches,
-            new_record_count=lineage_summary.new_records,
+            previously_known_record_count=previously_known_count,
+            new_record_count=new_record_count,
             blocked_reason=None,
             output_csv_path=exported_path,
             warnings=tuple(warnings),

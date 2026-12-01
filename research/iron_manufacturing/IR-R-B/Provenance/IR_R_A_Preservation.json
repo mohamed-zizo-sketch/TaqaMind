@@ -1,0 +1,30 @@
+{
+  "archive_relative": "IR-R-A/IRON_Research_Checkpoint_A.zip",
+  "archive_bytes": 1329117,
+  "archive_sha256": "a214da994f1de13ff6c6d3aad9b0a326557a5eec53ece36313c3e5856f559ff5",
+  "archive_members": 38,
+  "manifest_files_verified": 37,
+  "loose_files_matched": 38,
+  "raw": [
+    {
+      "relative_from_research_parent": "IR-R-A/Iron_Manufacturing_Data_Research/06_Datasets_Raw/ALCHIMIA-A/scrap_A.csv",
+      "bytes": 1552459,
+      "sha256": "b83385d1859e549d40fd6c2bc9516b26ef1460746ecf8bd7dd49efe76077fc4b"
+    },
+    {
+      "relative_from_research_parent": "IR-R-A/Iron_Manufacturing_Data_Research/06_Datasets_Raw/ALCHIMIA-B/scrap_B.csv",
+      "bytes": 1002330,
+      "sha256": "534579552974cc845d14556e29bfa26ad5279baa5dfab6a6c1b15c3f133b535e"
+    },
+    {
+      "relative_from_research_parent": "IR-R-A/Iron_Manufacturing_Data_Research/06_Datasets_Raw/ALCHIMIA-C/scrap_C.csv",
+      "bytes": 948571,
+      "sha256": "e71ef2dba0a5449edb4350f5a1c0260f9b6bdbc17a7210320bd352bf14773692"
+    },
+    {
+      "relative_from_research_parent": "IR-R-A/Iron_Manufacturing_Data_Research/06_Datasets_Raw/UCI-851/steel+industry+energy+consumption.zip",
+      "bytes": 481973,
+      "sha256": "d82d28b33780ff1582507fcf08ae764ff648af459d58234370c551e62aadeaef"
+    }
+  ]
+}

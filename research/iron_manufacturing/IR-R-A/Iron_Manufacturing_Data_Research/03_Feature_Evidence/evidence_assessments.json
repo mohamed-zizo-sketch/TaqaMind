@@ -1,0 +1,527 @@
+{
+  "current": {
+    "furnace_id": {
+      "grade": "C",
+      "mechanism": "Furnace and meter topology stratify thermal and yield variation.",
+      "interactions": "Grade, capacity and maintenance vary by furnace.",
+      "risk": "Asset version and relines can invalidate stable IDs.",
+      "direction": "No universal direction."
+    },
+    "shift_code": {
+      "grade": "D",
+      "mechanism": "Shift can proxy crew, scheduling and maintenance.",
+      "interactions": "Furnace, grade and product mix may be uneven by shift.",
+      "risk": "Use schedule as of cutoff and compare to UTC hour.",
+      "direction": "Circular and factory dependent."
+    },
+    "steel_grade_code": {
+      "grade": "B",
+      "mechanism": "Grade sets chemistry, temperature and processing requirements.",
+      "interactions": "Compare within furnace or mill and product geometry.",
+      "risk": "Final QA grade can encode acceptance and target events.",
+      "direction": "Categorical and interactive."
+    },
+    "planned_scrap_mass_t": {
+      "grade": "B",
+      "mechanism": "Charge mass controls material handled or melted.",
+      "interactions": "Density, grade, DRI share and furnace capacity vary.",
+      "risk": "Use signed pre-event plan and weigh actuals separately.",
+      "direction": "Energy generally rises at fixed composition and process."
+    },
+    "planned_dri_mass_t": {
+      "grade": "B",
+      "mechanism": "DRI metallization and gangue affect sensible/reduction heat and slag load.",
+      "interactions": "Interactions with temperature, metallization and charge mix.",
+      "risk": "Grade/batch linkage and plan revisions need checks.",
+      "direction": "Direction conditional on DRI quality and thermal state."
+    },
+    "planned_tap_mass_t": {
+      "grade": "B",
+      "mechanism": "Planned heat size proxies workload and a planned balance reference.",
+      "interactions": "Furnace capacity and hot heel matter.",
+      "risk": "Actual tapped steel would leak. Audit revision history.",
+      "direction": "Increases workload at comparable conditions."
+    },
+    "planned_scrap_grade_mix_code": {
+      "grade": "B",
+      "mechanism": "Grade codes proxy density, metallic fraction and contaminants.",
+      "interactions": "Supplier, origin and furnace recipe confound.",
+      "risk": "Code equivalence across plants requires a dictionary.",
+      "direction": "Categorical and interacting."
+    },
+    "expected_scrap_contaminant_pct": {
+      "grade": "C",
+      "mechanism": "Pre-charge impurity estimate can proxy nonmetal burden.",
+      "interactions": "Scrap type, weather, sampling and estimation method confound.",
+      "risk": "Never compute from same-load final inspection after cutoff.",
+      "direction": "More nonmetal burden at fixed scrap mass."
+    },
+    "dri_metallization_pct": {
+      "grade": "B",
+      "mechanism": "Metallization changes reducible oxide burden and iron yield.",
+      "interactions": "DRI temperature and composition modify effects.",
+      "risk": "Use receipted lot assay known before scheduling.",
+      "direction": "Higher metallization usually reduces residual oxide burden."
+    },
+    "dri_gangue_pct": {
+      "grade": "B",
+      "mechanism": "Gangue loads slag and changes flux needs.",
+      "interactions": "Basicity, chemistry and metallurgy interact.",
+      "risk": "Verify vendor certificate and lot sampling.",
+      "direction": "Higher gangue increases slag burden at fixed DRI."
+    },
+    "planned_hot_heel_mass_t": {
+      "grade": "C",
+      "mechanism": "Retained steel changes starting inventory and heat balance.",
+      "interactions": "Sequence and furnace outages drive both heel and losses.",
+      "risk": "Actual reconciled final heel is beyond cutoff.",
+      "direction": "No universal direction for net reconciled loss."
+    },
+    "planned_lime_flux_kg": {
+      "grade": "B",
+      "mechanism": "Flux affects slag volume and physicochemistry.",
+      "interactions": "Basicity, oxygen and scrap/DRI composition modify effects.",
+      "risk": "Planned additions differ from achieved additions.",
+      "direction": "Potentially nonlinear."
+    },
+    "planned_oxygen_nm3": {
+      "grade": "B",
+      "mechanism": "Oxygen alters oxidation losses and chemical heating.",
+      "interactions": "Carbon, burner protocol and injection timing interact.",
+      "risk": "Actual blow total is in-process.",
+      "direction": "Conflicting effects by practice and chemistry."
+    },
+    "target_tap_temp_c": {
+      "grade": "B",
+      "mechanism": "Temperature setpoint governs heat delivered and may reflect residence time.",
+      "interactions": "Grade and initial temperature are major confounders.",
+      "risk": "Use recipe target, not final pyrometer reading.",
+      "direction": "Higher setpoint raises sensible heat all else equal."
+    },
+    "refractory_lining_heat_age": {
+      "grade": "C",
+      "mechanism": "Wear, geometry and insulation change over furnace campaigns.",
+      "interactions": "Reline history, maintenance and duty matter.",
+      "risk": "Count only through the last closed heat.",
+      "direction": "Potential nonlinear drift."
+    },
+    "planned_total_metallic_charge_t": {
+      "grade": "B",
+      "mechanism": "Charge-mass sum is a workload proxy and Waste scale denominator.",
+      "interactions": "Composition and heel change actual metallic inventory.",
+      "risk": "Avoid duplicate influence alongside components.",
+      "direction": "Positive workload effect under fixed composition."
+    },
+    "planned_dri_share_pct": {
+      "grade": "B",
+      "mechanism": "Mix fraction proxies reduction and slag/thermal demand.",
+      "interactions": "DRI quality and initial temperature modify relationship.",
+      "risk": "Undefined at zero charge. Audit time parity of components.",
+      "direction": "Potentially nonlinear."
+    },
+    "planned_charge_to_tap_ratio": {
+      "grade": "C",
+      "mechanism": "Plan-to-plan ratio proxies scheduled yield expectations.",
+      "interactions": "Scheduling assumptions, heel and mix dominate.",
+      "risk": "Actual tap or plan overwritten by reconciliation leaks.",
+      "direction": "No reliable direction for measured waste."
+    },
+    "planned_flux_kg_per_t_charge": {
+      "grade": "B",
+      "mechanism": "Normalized flux loading reflects planned slag-forming practice.",
+      "interactions": "Interactions with basicity, gangue and oxygen.",
+      "risk": "Small denominator amplifies uncertainty.",
+      "direction": "Nonlinear direction by chemistry."
+    },
+    "planned_oxygen_nm3_per_t_charge": {
+      "grade": "B",
+      "mechanism": "Normalized oxygen intensity proxies oxidation and chemical energy.",
+      "interactions": "Fuel, injected carbon and DRI share interact.",
+      "risk": "Small charge mass or actual gas total invalidates use.",
+      "direction": "No universal net-waste or electricity direction."
+    },
+    "planned_expected_dirt_mass_t": {
+      "grade": "C",
+      "mechanism": "Planned scrap mass multiplied by expected impurity share gives expected nonmetal burden.",
+      "interactions": "Sampling, supplier and time window affect estimate.",
+      "risk": "Target-proxy leakage if same-load inspection informs input.",
+      "direction": "Positive for impurity burden only."
+    },
+    "rated_kw": {
+      "grade": "C",
+      "mechanism": "Power capacity bounds a simple scheduling envelope.",
+      "interactions": "Equipment duty and efficiency govern actual use.",
+      "risk": "Check active kW vs kVA and meter component coverage.",
+      "direction": "Positive envelope effect at fixed duration/utilization."
+    },
+    "planned_duration_hr": {
+      "grade": "C",
+      "mechanism": "Booked runtime scales the envelope under constant load.",
+      "interactions": "Process delays, power-off time and concurrent equipment matter.",
+      "risk": "Actual elapsed time is in-process or post-event.",
+      "direction": "Positive envelope effect at fixed power."
+    },
+    "planned_utilization_pct": {
+      "grade": "D",
+      "mechanism": "A load-factor assumption scales nominal electrical work.",
+      "interactions": "Duty cycles, standby and dispatch plans differ by site.",
+      "risk": "Actual meter-derived factor is target leakage. Missing is not full load.",
+      "direction": "Positive envelope effect by construction."
+    },
+    "theoretical_nameplate_energy_kwh": {
+      "grade": "C",
+      "mechanism": "Rated power times planned hours times planned fraction provides an engineering envelope.",
+      "interactions": "Different equipment blocks, intermittent loads and overlapping events matter.",
+      "risk": "100% default carries systematic bias. Metered kWh remains separate.",
+      "direction": "Monotone in inputs by construction."
+    },
+    "mill_line_id": {
+      "grade": "C",
+      "mechanism": "Line identifies drive capacity, equipment design and waste practices.",
+      "interactions": "Product grade and campaigns are assigned by line.",
+      "risk": "Line reconfigurations need effective dates.",
+      "direction": "Categorical and factory specific."
+    },
+    "rebar_diameter_mm": {
+      "grade": "B",
+      "mechanism": "Section change influences passes, slitting and yield mechanisms.",
+      "interactions": "Billet geometry, product grade and roll schedule interact.",
+      "risk": "Use product-order size before reheating.",
+      "direction": "No universal direction."
+    },
+    "target_rebar_diameter_mm": {
+      "grade": "B",
+      "mechanism": "Section change influences deformation work and pass schedule.",
+      "interactions": "Billet geometry, steel grade and line interact.",
+      "risk": "Use ordered size before charging.",
+      "direction": "Nonlinear with reduction sequence."
+    },
+    "planned_input_billet_mass_t": {
+      "grade": "B",
+      "mechanism": "Input mass scales campaign throughput and waste exposure.",
+      "interactions": "Campaign mix, crop policy and billet count vary.",
+      "risk": "Use planned mass checkpoint. Retain actual mass for reconciliation.",
+      "direction": "Higher mass can raise aggregate waste at fixed process rate."
+    },
+    "planned_billet_mass_t": {
+      "grade": "B",
+      "mechanism": "Planned tonnage scales deformation and handling workload.",
+      "interactions": "Reduction ratio, grade, entry temperature and line matter.",
+      "risk": "Actual tonnage would change the forecast task.",
+      "direction": "Higher at fixed specific electrical energy."
+    },
+    "slitting_strands_count": {
+      "grade": "C",
+      "mechanism": "Slitting changes load distribution, product size and potential cobbles.",
+      "interactions": "Stand setup, maintenance and bar diameter interact.",
+      "risk": "Use pre-set pass plan and verify timestamp.",
+      "direction": "Likely nonlinear by strand count."
+    },
+    "planned_billet_count": {
+      "grade": "B",
+      "mechanism": "Counts repeated billet starts/ends and crop opportunities.",
+      "interactions": "Billet length and mass interact.",
+      "risk": "Plans and completed counts require distinct fields.",
+      "direction": "Positive crop-count exposure at fixed trim."
+    },
+    "charging_mode_hot_or_cold": {
+      "grade": "B",
+      "mechanism": "Hot charge reduces reheating demand and alters exposure history.",
+      "interactions": "Entry temperature, residence and line constraints matter.",
+      "risk": "Record route and cutoff. An assumed hot/cold split loses resolution.",
+      "direction": "Electrical effect depends on meter boundary."
+    },
+    "target_reheat_temp_c": {
+      "grade": "B",
+      "mechanism": "Reheating setpoint affects oxidation and material resistance.",
+      "interactions": "Atmosphere and residence time influence actual scale growth.",
+      "risk": "Setpoint differs from actual billet temperature.",
+      "direction": "Scale can increase with thermal exposure."
+    },
+    "finishing_roll_groove_tonnage_age_t": {
+      "grade": "C",
+      "mechanism": "Service tonnage proxies groove wear and defect risk.",
+      "interactions": "Roll material, cooling and diameter drive wear rate.",
+      "risk": "Use cumulative mass up to the changeover and cutoff.",
+      "direction": "Threshold and nonlinear effects likely."
+    },
+    "planned_mill_speed_mps": {
+      "grade": "C",
+      "mechanism": "Speed interacts with throughput, cooling and pass stability.",
+      "interactions": "Grade, diameter and changeovers affect practical speeds.",
+      "risk": "Actual rolling speed is after the cutoff.",
+      "direction": "No unconditional direction."
+    },
+    "planned_input_billet_mass_kg": {
+      "grade": "A",
+      "mechanism": "Exact dimensional conversion supports kg/kg rate accounting.",
+      "interactions": "Same underlying quantity as tonne field.",
+      "risk": "Potentially redundant predictor. Validate conversion once.",
+      "direction": "Monotone by identity."
+    },
+    "planned_single_billet_mass_t": {
+      "grade": "C",
+      "mechanism": "Average mass proxies billet size and per-piece trim exposure.",
+      "interactions": "Within-lot dimensions and count distributions matter.",
+      "risk": "Reject zero divisor and avoid completed count.",
+      "direction": "No universal direction."
+    },
+    "is_multi_slit_flag": {
+      "grade": "C",
+      "mechanism": "Binary proxy distinguishes multi-strand from single-pass configurations.",
+      "interactions": "Diameter and mill design modify effects.",
+      "risk": "Derived duplicate of strand count. Flag null per contract.",
+      "direction": "Categorical threshold."
+    },
+    "supplier_code": {
+      "grade": "C",
+      "mechanism": "Pre-existing supplier identity may proxy material sorting and storage practices.",
+      "interactions": "Supplier grade mix, contract and inspection crew confound.",
+      "risk": "Avoid future history and train/test supplier overlap where deployment requires transfer.",
+      "direction": "Categorical, no portable direction."
+    },
+    "scrap_grade_code": {
+      "grade": "B",
+      "mechanism": "Grade describes scrap source/condition and can separate impurity profiles.",
+      "interactions": "Supplier, transport, weather and inspection policy confound.",
+      "risk": "Pre-entry supplier declaration and post-inspection regrade differ.",
+      "direction": "Categorical, factory codebook required."
+    },
+    "gross_delivery_mass_kg": {
+      "grade": "C",
+      "mechanism": "Entry-measured gross-equivalent mass can scale physical contaminant load.",
+      "interactions": "Tare, mode, load mix and grade matter.",
+      "risk": "Post-exit net or deduction-adjusted weight may leak or change denominator.",
+      "direction": "Positive at fixed burden per unit of charge."
+    },
+    "warehouse_zone": {
+      "grade": "D",
+      "mechanism": "Zone may proxy routing, scale or inspection equipment.",
+      "interactions": "Supplier and grade determine assignment.",
+      "risk": "Use only a fixed pre-inspection route. Final routing can encode outcomes.",
+      "direction": "No physical universal direction."
+    },
+    "transport_mode": {
+      "grade": "C",
+      "mechanism": "Mode changes payload size, exposure and inspection granularity.",
+      "interactions": "Route, packaging and scrap type interact.",
+      "risk": "Use declared mode pre-entry. Rail/boat may span multiple deliveries.",
+      "direction": "Categorical and group dependent."
+    },
+    "delivery_mass_metric_ton": {
+      "grade": "A",
+      "mechanism": "Exact kg-to-ton mass conversion.",
+      "interactions": "Source weight semantics carry forward unchanged.",
+      "risk": "Redundant with kg predictor and inherits weighbridge risk.",
+      "direction": "Monotone by identity."
+    },
+    "entry_hour_of_day": {
+      "grade": "D",
+      "mechanism": "UTC hour may proxy queue, crew and weather exposure.",
+      "interactions": "Shift, season and site time zone confound.",
+      "risk": "Preserve raw timestamp and site offset. Never derive from exit.",
+      "direction": "Circular effect. Verify Cairo shift interpretation."
+    },
+    "planned_scrap_mass_t__yard": {
+      "grade": "B",
+      "mechanism": "Handled mass scales lifting work and handling cycle demand.",
+      "interactions": "Equipment choice, lift height and sorting intensity matter.",
+      "risk": "Use scheduled mass known before the batch.",
+      "direction": "Positive at fixed lift height and route."
+    }
+  },
+  "proposed": [
+    [
+      "EAF both",
+      "scrap_bulk_density_kg_m3",
+      "kg/m3",
+      "Weighbridge plus measured basket volume",
+      "C",
+      "Density affects basket count and space/heat transfer. Vessel design and scrap geometry modify the effect."
+    ],
+    [
+      "EAF both",
+      "scrap_entry_moisture_pct",
+      "%",
+      "Approved receiving lab result available by cutoff",
+      "C",
+      "Moisture contributes nonmetal mass and evaporative load. Sampling, storage and weather can dominate. Use plant safety procedures."
+    ],
+    [
+      "EAF both",
+      "planned_charge_mix_mass_by_grade",
+      "metric_ton",
+      "Frozen recipe and material grade inventory",
+      "B",
+      "Metallic fraction and thermal/slag properties differ by scrap, DRI, hot metal and pig iron. Match each supplier grade with a documented composition range."
+    ],
+    [
+      "EAF Energy",
+      "planned_charge_initial_temp_c",
+      "degC",
+      "Charging temperature instrument or recipe record",
+      "B",
+      "Initial sensible heat changes electrical demand. Confirm instrument and when the value is visible."
+    ],
+    [
+      "EAF both",
+      "last_closed_heat_heel_estimate_t",
+      "metric_ton",
+      "Reconciled prior-heat inventory only",
+      "C",
+      "Inventory and retained heat influence balance. Do not import current-heat actuals."
+    ],
+    [
+      "EAF Energy",
+      "planned_power_on_min",
+      "min",
+      "Frozen furnace recipe or dispatch plan",
+      "C",
+      "Planned powered minutes may explain workload. PLC actual duration is unavailable before charging."
+    ],
+    [
+      "EAF both",
+      "planned_injected_carbon_kg",
+      "kg",
+      "Frozen heat recipe",
+      "B",
+      "Carbon influences oxidation, foamy slag and chemical heat. Confirm oxygen and DRI interactions."
+    ],
+    [
+      "EAF Waste",
+      "slag_fe_reconciliation_kg",
+      "kg Fe",
+      "Post-tap slag mass plus representative assay",
+      "B",
+      "Account for metallic Fe and iron oxides in the response reconciliation. POST_PRODUCTION_ANALYTICS_ONLY."
+    ],
+    [
+      "EAF both",
+      "actual_tap_mass_and_temperature",
+      "kg and degC",
+      "Ladle scale and final pyrometer",
+      "B",
+      "Response and KPI reconciliation. POST_PRODUCTION_ANALYTICS_ONLY."
+    ],
+    [
+      "Rebar both",
+      "planned_billet_geometry",
+      "mm",
+      "Billet recipe dimensions and count",
+      "B",
+      "Section and length enter pass design and trim quantities. Record exact shape and dimensions."
+    ],
+    [
+      "Rebar both",
+      "planned_reheat_residence_min",
+      "min",
+      "Schedule and furnace recipe",
+      "C",
+      "Residence interacts with atmosphere and temperature for scale and heating."
+    ],
+    [
+      "Rebar both",
+      "planned_reduction_and_pass_schedule",
+      "ratio",
+      "Frozen rolling schedule",
+      "B",
+      "Plastic deformation and mill stability depend on reduction per stand and grade."
+    ],
+    [
+      "Rebar Waste",
+      "planned_crop_length_mm",
+      "mm",
+      "Cutting recipe",
+      "C",
+      "Nominal cut length and section imply planned trim. Actual weighed crops belong to response accounting."
+    ],
+    [
+      "Rebar Waste",
+      "billet_defect_flag_preheat",
+      "category",
+      "Linked QA inspection completed before cutoff",
+      "C",
+      "Surface defects can contribute to rejects. Visibility and inspected fraction require validation."
+    ],
+    [
+      "Rebar Energy",
+      "planned_billet_entry_temp_c",
+      "degC",
+      "Pyrometer before cutoff or archived route estimate",
+      "B",
+      "Temperature influences flow stress and heating workload. Measured values need prediction-time auditing."
+    ],
+    [
+      "Rebar Waste",
+      "weighed_crop_cobble_reject_scale",
+      "kg",
+      "Separate calibrated bins and documented scale reconciliation",
+      "B",
+      "Quantifies distinct loss mechanisms before aggregation. POST_PRODUCTION_ANALYTICS_ONLY."
+    ],
+    [
+      "Scrap Waste",
+      "verified_tare_known_at_entry_kg",
+      "kg",
+      "Vehicle register or certified tare posted before prediction",
+      "C",
+      "Permits documented separation of vehicle and material mass. Do not impute from future exit weights."
+    ],
+    [
+      "Scrap Waste",
+      "antecedent_rainfall_mm",
+      "mm",
+      "Local weather history through delivery cutoff",
+      "C",
+      "Exposure can change water burden. Supplier storage coverage and timing are confounders."
+    ],
+    [
+      "Scrap Waste",
+      "prior_supplier_grade_contaminant_ratio",
+      "ratio",
+      "Versioned historical inspection records earlier than prediction",
+      "C",
+      "Lagged supplier-grade ratio may stabilize estimates. Handle scarce history and never include future deliveries."
+    ],
+    [
+      "Scrap Waste",
+      "declared_origin_and_storage",
+      "category",
+      "Supplier waybill or preshipment QA",
+      "C",
+      "Collection and exposure affect dirt/water. Validation should distinguish declared from verified."
+    ],
+    [
+      "Scrap Waste",
+      "pre_unload_visual_quality",
+      "category",
+      "Standardized entry inspection before prediction, where practical",
+      "C",
+      "Imaging or visual category may proxy visible impurities. Keep independently measured response."
+    ],
+    [
+      "Scrap Energy",
+      "planned_lifts_and_lift_height",
+      "count and m",
+      "Dispatch cycle plan and crane geometry",
+      "B",
+      "Lift work scales with mass and vertical travel. Idle and travel motors matter separately."
+    ],
+    [
+      "Scrap Energy",
+      "planned_equipment_mix_and_sorting_intensity",
+      "category",
+      "Frozen resource dispatch and sort plan",
+      "C",
+      "Equipment, cycles and duty govern kWh. Shared equipment requires reliable event attribution."
+    ],
+    [
+      "Scrap Energy",
+      "planned_handling_route_length_m",
+      "m",
+      "Yard routing plan",
+      "C",
+      "Travel load and time influence energy. Verify approved route is known at prediction cutoff."
+    ]
+  ]
+}

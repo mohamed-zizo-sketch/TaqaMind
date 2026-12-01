@@ -1,0 +1,31 @@
+{
+  "execution": "Independent fresh Jupyter kernel per notebook in bundled Python 3.12",
+  "fitted_estimators": 0,
+  "runs": {
+    "06_Historical_Rate_Feasibility": {
+      "executed_cells": 3,
+      "saved_outputs": 3,
+      "errors": 0
+    },
+    "07_EAF_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "08_Rebar_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "09_Scrap_Yard_Physical_Modeling_Assessment": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    },
+    "10_Data_Scarcity_and_Sensitivity_Analysis": {
+      "executed_cells": 2,
+      "saved_outputs": 2,
+      "errors": 0
+    }
+  }
+}

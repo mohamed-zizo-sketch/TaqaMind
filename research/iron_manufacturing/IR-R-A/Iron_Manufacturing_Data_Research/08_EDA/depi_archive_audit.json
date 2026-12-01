@@ -1,0 +1,268 @@
+[
+  {
+    "dataset": "DEPI-BLEND",
+    "name": "Complete_Synchronized_Full_Package.zip",
+    "bytes": 4402145,
+    "sha256": "722a8a8dce9d73bc99d061bd0cc69cabf768eb1a9970bebdb499448af68a6015",
+    "publisher_md5": "1cec25b70c952f686ca44436173de16f",
+    "member_count": 123,
+    "selected_tables": [
+      {
+        "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/industrial_cho_samples.csv",
+        "rows": 9,
+        "columns": [
+          "sample",
+          "Cu_wt_pct",
+          "Sn_wt_pct",
+          "Ni_wt_pct",
+          "As_wt_pct",
+          "S_wt_pct",
+          "observed"
+        ],
+        "blank_cells": 0
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/materials.csv",
+        "rows": 7,
+        "columns": [
+          "name",
+          "type",
+          "yield_mean",
+          "yield_sd",
+          "yield_min",
+          "yield_max",
+          "price_mean_usd_2024",
+          "price_sd_usd",
+          "route_co2_kg_per_t_liquid",
+          "route_co2_sd",
+          "route_basis_yield",
+          "max_liquid_fraction",
+          "min_liquid_fraction",
+          "is_scrap",
+          "is_clean_iron",
+          "Cu_mean_wt_pct",
+          "Cu_sd_wt_pct",
+          "Sn_mean_wt_pct",
+          "Sn_sd_wt_pct",
+          "Ni_mean_wt_pct",
+          "Ni_sd_wt_pct",
+          "Cr_mean_wt_pct",
+          "Cr_sd_wt_pct",
+          "Mo_mean_wt_pct",
+          "Mo_sd_wt_pct",
+          "rho_Cu",
+          "rho_Sn",
+          "rho_Ni",
+          "rho_Cr",
+          "rho_Mo",
+          "total_fe_range_wt_pct",
+          "metallic_fe_range_wt_pct",
+          "carbon_range_wt_pct",
+          "gangue_range_wt_pct",
+          "data_status",
+          "source_ids",
+          "source_note"
+        ],
+        "blank_cells": 16
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/product_quality_scenarios.csv",
+        "rows": 3,
+        "columns": [
+          "scenario",
+          "display_name",
+          "Cu_limit_wt_pct",
+          "Sn_limit_wt_pct",
+          "Ni_limit_wt_pct",
+          "Cr_limit_wt_pct",
+          "Mo_limit_wt_pct",
+          "total_limit_wt_pct",
+          "alpha",
+          "min_scrap_liquid_fraction",
+          "max_clean_iron_liquid_fraction",
+          "optimization_seed",
+          "deterministic_evaluation_seed",
+          "stochastic_evaluation_seed",
+          "optimization_scenarios",
+          "evaluation_scenarios",
+          "data_status",
+          "source_ids",
+          "source_note"
+        ],
+        "blank_cells": 14
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/source_registry.csv",
+        "rows": 12,
+        "columns": [
+          "source_id",
+          "reference",
+          "doi_or_url",
+          "input_use"
+        ],
+        "blank_cells": 0
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/industrial_cho_samples.csv",
+        "rows": 9,
+        "columns": [
+          "sample",
+          "Cu_wt_pct",
+          "Sn_wt_pct",
+          "Ni_wt_pct",
+          "As_wt_pct",
+          "S_wt_pct",
+          "observed"
+        ],
+        "blank_cells": 0
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/materials.csv",
+        "rows": 7,
+        "columns": [
+          "name",
+          "type",
+          "yield_mean",
+          "yield_sd",
+          "yield_min",
+          "yield_max",
+          "price_mean_usd_2024",
+          "price_sd_usd",
+          "route_co2_kg_per_t_liquid",
+          "route_co2_sd",
+          "route_basis_yield",
+          "max_liquid_fraction",
+          "min_liquid_fraction",
+          "is_scrap",
+          "is_clean_iron",
+          "Cu_mean_wt_pct",
+          "Cu_sd_wt_pct",
+          "Sn_mean_wt_pct",
+          "Sn_sd_wt_pct",
+          "Ni_mean_wt_pct",
+          "Ni_sd_wt_pct",
+          "Cr_mean_wt_pct",
+          "Cr_sd_wt_pct",
+          "Mo_mean_wt_pct",
+          "Mo_sd_wt_pct",
+          "rho_Cu",
+          "rho_Sn",
+          "rho_Ni",
+          "rho_Cr",
+          "rho_Mo",
+          "total_fe_range_wt_pct",
+          "metallic_fe_range_wt_pct",
+          "carbon_range_wt_pct",
+          "gangue_range_wt_pct",
+          "data_status",
+          "source_ids",
+          "source_note"
+        ],
+        "blank_cells": 16
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/product_quality_scenarios.csv",
+        "rows": 3,
+        "columns": [
+          "scenario",
+          "display_name",
+          "Cu_limit_wt_pct",
+          "Sn_limit_wt_pct",
+          "Ni_limit_wt_pct",
+          "Cr_limit_wt_pct",
+          "Mo_limit_wt_pct",
+          "total_limit_wt_pct",
+          "alpha",
+          "min_scrap_liquid_fraction",
+          "max_clean_iron_liquid_fraction",
+          "optimization_seed",
+          "deterministic_evaluation_seed",
+          "stochastic_evaluation_seed",
+          "optimization_scenarios",
+          "evaluation_scenarios",
+          "data_status",
+          "source_ids",
+          "source_note"
+        ],
+        "blank_cells": 14
+      },
+      {
+        "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/source_registry.csv",
+        "rows": 12,
+        "columns": [
+          "source_id",
+          "reference",
+          "doi_or_url",
+          "input_use"
+        ],
+        "blank_cells": 0
+      }
+    ],
+    "doi": "10.5281/zenodo.22162000"
+  },
+  {
+    "dataset": "DEPI-FLEX",
+    "name": "steel_vpp_reproducibility_v1.0.0.zip",
+    "bytes": 205875,
+    "sha256": "e582772486495c8957af2309b0a6426685493d307a7f9b6e04877c8d0c75ed2f",
+    "publisher_md5": "eb797f5654d348a89ae882b5e84da269",
+    "member_count": 86,
+    "selected_tables": [
+      {
+        "member": "steel_vpp_reproducibility/data/inputs/parameter_provenance.csv",
+        "rows": 42,
+        "columns": [
+          "parameter_id",
+          "category",
+          "parameter_name",
+          "symbol",
+          "unit",
+          "value_or_setting",
+          "source_type",
+          "source_evidence",
+          "derivation_or_freeze_rule",
+          "uncertainty_or_range",
+          "sensitive",
+          "intended_use",
+          "verification_status",
+          "blocks_analysis",
+          "required_action"
+        ],
+        "blank_cells": 0
+      },
+      {
+        "member": "steel_vpp_reproducibility/reference_outputs/representative_baseline/baseline_power_profile_15min.csv",
+        "rows": 96,
+        "columns": [
+          "namespace",
+          "grid_min",
+          "interval_start_min",
+          "interval_end_min",
+          "eaf_avg_power_mw",
+          "lf_avg_power_mw",
+          "cc_avg_power_mw",
+          "total_avg_power_mw"
+        ],
+        "blank_cells": 0
+      },
+      {
+        "member": "steel_vpp_reproducibility/reference_outputs/representative_baseline/baseline_schedule.csv",
+        "rows": 24,
+        "columns": [
+          "namespace",
+          "heat_id",
+          "heat_order",
+          "stage",
+          "mode",
+          "device",
+          "start_min",
+          "end_min",
+          "duration_min",
+          "power_mw"
+        ],
+        "blank_cells": 0
+      }
+    ],
+    "doi": "10.5281/zenodo.21447633"
+  }
+]

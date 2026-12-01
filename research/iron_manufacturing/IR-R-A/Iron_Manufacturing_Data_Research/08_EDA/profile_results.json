@@ -1,0 +1,180 @@
+{
+  "tables": [
+    {
+      "dataset": "ALCHIMIA-A",
+      "file": "scrap_A.csv",
+      "rows": 16369,
+      "columns": 11,
+      "duplicate_rows": 0,
+      "component_totals_available": 16369,
+      "component_total_zero": 4309,
+      "component_total_exceeds_weight": 0,
+      "weight_nonpositive": 0,
+      "component_negative_rows": 0,
+      "exit_before_entry": 0
+    },
+    {
+      "dataset": "ALCHIMIA-B",
+      "file": "scrap_B.csv",
+      "rows": 15029,
+      "columns": 10,
+      "duplicate_rows": 91,
+      "component_totals_available": 15029,
+      "component_total_zero": 1318,
+      "component_total_exceeds_weight": 0,
+      "weight_nonpositive": 168,
+      "component_negative_rows": 0,
+      "transport_counts": {
+        "Truck": 14535,
+        "Boat": 494
+      }
+    },
+    {
+      "dataset": "ALCHIMIA-C",
+      "file": "scrap_C.csv",
+      "rows": 9399,
+      "columns": 11,
+      "duplicate_rows": 0,
+      "component_totals_available": 9399,
+      "component_total_zero": 167,
+      "component_total_exceeds_weight": 0,
+      "weight_nonpositive": 0,
+      "component_negative_rows": 0,
+      "exit_before_entry": 0,
+      "transport_counts": {
+        "Truck": 7376,
+        "Rail car": 2023
+      }
+    },
+    {
+      "dataset": "UCI-851",
+      "file": "Steel_industry_data.csv",
+      "rows": 35040,
+      "columns": 11,
+      "duplicate_rows": 0,
+      "quarter_hour_steps": 35039
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_arc_en.csv",
+      "rows": 14876,
+      "columns": 5,
+      "duplicate_rows": 0,
+      "arc_end_before_start": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_bulk_en.csv",
+      "rows": 3129,
+      "columns": 16,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_bulk_time_en.csv",
+      "rows": 3129,
+      "columns": 16,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_gas_en.csv",
+      "rows": 3239,
+      "columns": 2,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_temp_en.csv",
+      "rows": 15907,
+      "columns": 3,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_wire_en.csv",
+      "rows": 3081,
+      "columns": 10,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_wire_time_en.csv",
+      "rows": 3081,
+      "columns": 10,
+      "duplicate_rows": 0
+    }
+  ],
+  "files": [
+    {
+      "dataset": "ALCHIMIA-A",
+      "name": "scrap_A.csv",
+      "bytes": 1552459,
+      "sha256": "b83385d1859e549d40fd6c2bc9516b26ef1460746ecf8bd7dd49efe76077fc4b"
+    },
+    {
+      "dataset": "ALCHIMIA-B",
+      "name": "scrap_B.csv",
+      "bytes": 1002330,
+      "sha256": "534579552974cc845d14556e29bfa26ad5279baa5dfab6a6c1b15c3f133b535e"
+    },
+    {
+      "dataset": "ALCHIMIA-C",
+      "name": "scrap_C.csv",
+      "bytes": 948571,
+      "sha256": "e71ef2dba0a5449edb4350f5a1c0260f9b6bdbc17a7210320bd352bf14773692"
+    },
+    {
+      "dataset": "UCI-851",
+      "name": "steel+industry+energy+consumption.zip",
+      "bytes": 481973,
+      "sha256": "d82d28b33780ff1582507fcf08ae764ff648af459d58234370c551e62aadeaef"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_arc_en.csv",
+      "bytes": 1100614,
+      "sha256": "e1dc7dd35ea5a24e85788839aa5e626101afab56b420cbc24ec0dfe5d46004c1"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_bulk_en.csv",
+      "bytes": 115186,
+      "sha256": "5f39170b5c69d87ad0a2e0c2b5406b0c6cfc8c3b1da778b98f1785ac09ec84d4"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_bulk_time_en.csv",
+      "bytes": 273664,
+      "sha256": "cf7a315fdc2f08b31fb8cc14a30444a77f764769b2974549a8424ebe529ae657"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_gas_en.csv",
+      "bytes": 63779,
+      "sha256": "e30235e4b3e866b923d16ad2c43a9496459fdea292769c461ac719d4feb6cd4b"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_temp_en.csv",
+      "bytes": 486058,
+      "sha256": "71cab3161f74dc24c2957eabdb075545bbe6777a8905960ae4c09693d3e46898"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_wire_en.csv",
+      "bytes": 91486,
+      "sha256": "eaaffe54d05b790d433d72d4e8115a1bc7b6dcc0d47e27445122027002d11ceb"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "name": "data_wire_time_en.csv",
+      "bytes": 124703,
+      "sha256": "40c22cc3b76c86bb5e5c391011df923352566a4d4d9d93cf3a5ce65903c88ff9"
+    }
+  ],
+  "arc_heat_keys": {
+    "intersection_all_tables": 3022,
+    "union_all_tables": 3241
+  }
+}

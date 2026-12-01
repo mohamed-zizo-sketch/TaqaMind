@@ -1,0 +1,57 @@
+plant,scope,pattern,rows
+A,Mode unavailable,000,4309
+A,Mode unavailable,001,0
+A,Mode unavailable,010,73
+A,Mode unavailable,011,0
+A,Mode unavailable,100,10782
+A,Mode unavailable,101,527
+A,Mode unavailable,110,525
+A,Mode unavailable,111,153
+B,All reported modes,000,1318
+B,All reported modes,001,1
+B,All reported modes,010,40
+B,All reported modes,011,0
+B,All reported modes,100,12151
+B,All reported modes,101,523
+B,All reported modes,110,948
+B,All reported modes,111,48
+B,Boat,000,417
+B,Boat,001,0
+B,Boat,010,0
+B,Boat,011,0
+B,Boat,100,77
+B,Boat,101,0
+B,Boat,110,0
+B,Boat,111,0
+B,Truck,000,901
+B,Truck,001,1
+B,Truck,010,40
+B,Truck,011,0
+B,Truck,100,12074
+B,Truck,101,523
+B,Truck,110,948
+B,Truck,111,48
+C,All reported modes,000,167
+C,All reported modes,001,16
+C,All reported modes,010,0
+C,All reported modes,011,0
+C,All reported modes,100,7527
+C,All reported modes,101,1688
+C,All reported modes,110,1
+C,All reported modes,111,0
+C,Rail car,000,17
+C,Rail car,001,11
+C,Rail car,010,0
+C,Rail car,011,0
+C,Rail car,100,503
+C,Rail car,101,1492
+C,Rail car,110,0
+C,Rail car,111,0
+C,Truck,000,150
+C,Truck,001,5
+C,Truck,010,0
+C,Truck,011,0
+C,Truck,100,7024
+C,Truck,101,196
+C,Truck,110,1
+C,Truck,111,0

@@ -1,0 +1,21 @@
+{
+  "pinned_production_commit": "ed695e04336cbccdaef822e29a670ea9217214d1",
+  "tracked_checkout_clean": true,
+  "checkpoint_a_sha256": "a214da994f1de13ff6c6d3aad9b0a326557a5eec53ece36313c3e5856f559ff5",
+  "verified_a_manifest_rows": 37,
+  "executed_notebooks": {
+    "01_Scrap_Waste_Data_Quality_and_Distributions.ipynb": 3,
+    "02_Scrap_Waste_Relationships_and_Leakage.ipynb": 3,
+    "03_EAF_Auxiliary_Grain_and_Energy_Boundaries.ipynb": 2,
+    "04_Rebar_Auxiliary_Facility_Energy_and_Target_Gaps.ipynb": 2,
+    "05_Scrap_Yard_Energy_Feeder_Coverage.ipynb": 2
+  },
+  "feature_rows": 122,
+  "grades": {
+    "D": 24,
+    "C": 51,
+    "B": 45,
+    "Identity": 2
+  },
+  "delivered_production_model_fits": 0
+}
