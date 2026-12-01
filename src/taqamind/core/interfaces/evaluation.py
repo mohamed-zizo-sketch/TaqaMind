@@ -254,6 +254,7 @@ class ActiveComparisonEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     model_version_id: UUID | None = None
     source_evaluation_id: UUID | None = None
+    active_generation: int | None = Field(default=None, ge=1)
     artifact_id: UUID | None = None
     artifact_sha256: SHA256Digest | None = None
     artifact_size_bytes: int | None = Field(default=None, gt=0)
@@ -275,9 +276,13 @@ class ActiveComparisonEvidence(BaseModel):
 
     @model_validator(mode="after")
     def validate_comparison(self) -> Self:
+        if self.active_generation is not None and self.model_version_id is None:
+            raise ValueError("active_generation requires model_version_id.")
         if self.result is None:
             if self.unavailable_reason is None:
                 raise ValueError("Unavailable comparison requires a reason.")
+            if self.unavailable_reason == "NO_ACTIVE_MODEL" and self.active_generation is not None:
+                raise ValueError("NO_ACTIVE_MODEL cannot bind active_generation.")
         elif (
             self.unavailable_reason is not None
             or any(

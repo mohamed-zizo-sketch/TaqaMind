@@ -89,9 +89,13 @@ from taqamind.core.registry import (
     LocalDatasetArtifactStorage,
     LocalDatasetRegistry,
     LocalModelArtifactStorage,
-    LocalModelRegistry,
 )
 from taqamind.core.splitting.split_registry import LocalRecordUsageRegistry, LocalSplitRegistry
+from tests.core._lifecycle_test_doubles import (
+    create_test_model_registry,
+    promotion_comparison,
+    register_and_validate_with_double,
+)
 
 
 def _scope(factory_id=None) -> RecordScope:
@@ -406,7 +410,10 @@ class TestModelTransitionRollback:
 
     def test_failed_target_write_restores_previous_active_model(self, tmp_path: Path):
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
-        reg = LocalModelRegistry(root_dir=tmp_path / "reg", model_storage=model_storage)
+        reg, auth = create_test_model_registry(
+            root_dir=tmp_path / "reg",
+            model_storage=model_storage,
+        )
         factory_id = uuid4()
         scope = ModelScope(
             factory_id=factory_id,
@@ -459,26 +466,8 @@ class TestModelTransitionRollback:
 
         v1 = _make_version(1)
         v2 = _make_version(2)
-        e1 = reg.register_candidate(scope=scope, version=v1)
-        e2 = reg.register_candidate(scope=scope, version=v2)
-
-        # Manually mark both validated and activate v1.
-        from taqamind.core.interfaces.model_registry import ModelRegistryEntry, PromotionComparison
-        from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
-
-        for e in (e1, e2):
-            validated = ModelRegistryEntry(
-                version=e.version,
-                status=ModelStatus.VALIDATED,
-                evaluation_id=uuid4(),
-                updated_at=datetime.now(UTC),
-            )
-            atomic_write_text(
-                reg._version_path(scope, e.version.model_version_id),
-                dump_json_model(validated),
-            )
-
-        reg.transition(
+        e1, _ = register_and_validate_with_double(reg=reg, auth=auth, scope=scope, version=v1)
+        active_v1 = reg.transition(
             request=ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
@@ -488,8 +477,20 @@ class TestModelTransitionRollback:
                 reason="Activate v1",
             )
         )
+        e2, eval_v2 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v2,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=0.5,
+            challenger_mae=0.1,
+        )
 
         target_path = reg._version_path(scope, v2.model_version_id)
+        from taqamind.core.registry._json_store import atomic_write_text
+
         real_atomic = atomic_write_text
         call_count = {"n": 0}
 
@@ -514,16 +515,11 @@ class TestModelTransitionRollback:
                     expected_active_model_version_id=v1.model_version_id,
                     requested_by="admin",
                     reason="Promote v2",
-                    comparison=PromotionComparison(
+                    comparison=promotion_comparison(
                         scope=scope,
-                        active_model_version_id=v1.model_version_id,
-                        challenger_model_version_id=v2.model_version_id,
-                        evaluation_dataset_revision_id=uuid4(),
-                        evaluation_record_ids=(uuid4(),),
-                        metric=RegressionMetric.MAE,
-                        active_mae=0.5,
-                        challenger_mae=0.1,
-                        minimum_improvement_pct=1.0,
+                        active_entry=active_v1,
+                        challenger_entry=e2,
+                        evaluation=eval_v2,
                     ),
                 )
             )

@@ -34,7 +34,12 @@ from taqamind.core.interfaces.evaluation import (
     TestMetricResult,
 )
 from taqamind.core.interfaces.ml import FinalModelEvaluator
-from taqamind.core.interfaces.model_registry import ModelRegistry, ModelScope, ModelStatus
+from taqamind.core.interfaces.model_registry import (
+    ActiveModelSnapshot,
+    ModelRegistry,
+    ModelScope,
+    ModelStatus,
+)
 from taqamind.core.interfaces.results import StageTiming
 from taqamind.core.interfaces.splitting import SplitManifest
 from taqamind.core.interfaces.storage import (
@@ -138,12 +143,23 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
             metrics=compute_regression_metrics(y_true=y, y_pred=predicted, metrics=metrics),
         )
 
+    def _active_snapshot(self, scope: ModelScope):
+        if self._model_registry is None:
+            return None, None
+        snapshot_getter = getattr(self._model_registry, "get_active_snapshot", None)
+        if callable(snapshot_getter):
+            snapshot = snapshot_getter(scope=scope)
+            if isinstance(snapshot, ActiveModelSnapshot):
+                gen = snapshot.active_generation if snapshot.entry is not None else None
+                return snapshot.entry, gen
+        return self._model_registry.get_active(scope=scope), None
+
     def _pin_active(self, operation, scope, required_bytes):
         if self._model_registry is None:
-            return None, None, "UNKNOWN_PROVENANCE"
-        entry = self._model_registry.get_active(scope=scope)
+            return None, None, None, "UNKNOWN_PROVENANCE"
+        entry, active_generation = self._active_snapshot(scope)
         if entry is None:
-            return None, None, "NO_ACTIVE_MODEL"
+            return None, None, None, "NO_ACTIVE_MODEL"
         if entry.status != ModelStatus.ACTIVE or entry.version.scope != scope:
             raise DataAccessDeniedError(
                 "The active model registry returned incompatible scope or state."
@@ -159,21 +175,21 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
             or identity.target_version != context.target_version
             or spec.target_name != target.name
         ):
-            return entry, None, "INCOMPATIBLE_TASK_OR_TARGET"
+            return entry, active_generation, None, "INCOMPATIBLE_TASK_OR_TARGET"
         if (
             version.contract_sha256 != operation.selection.authority.contract_sha256
             or spec.target_unit != target.unit
         ):
-            return entry, None, "INCOMPATIBLE_CONTRACT_OR_UNITS"
+            return entry, active_generation, None, "INCOMPATIBLE_CONTRACT_OR_UNITS"
         if not set(spec.feature_names) <= set(self._contract.predictor_names):
-            return entry, None, "MISSING_INPUTS"
+            return entry, active_generation, None, "MISSING_INPUTS"
         try:
             previous = self._evaluation_registry.get_authoritative_evaluation(
                 factory_id=scope.factory_id,
                 evaluation_id=entry.evaluation_id,
             )
         except RegistryNotFoundError:
-            return entry, None, "UNKNOWN_PROVENANCE"
+            return entry, active_generation, None, "UNKNOWN_PROVENANCE"
         try:
             version.validate_selection(previous.selection)
             if (
@@ -182,11 +198,11 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
                 or previous.selection.training_run.provenance.implementation_sha256
                 != version.implementation_sha256
             ):
-                return entry, None, "UNKNOWN_PROVENANCE"
+                return entry, active_generation, None, "UNKNOWN_PROVENANCE"
         except ValueError:
-            return entry, None, "UNKNOWN_PROVENANCE"
+            return entry, active_generation, None, "UNKNOWN_PROVENANCE"
         if not self._evaluation_registry._verify_active_training_source(previous):
-            return entry, None, "UNKNOWN_PROVENANCE"
+            return entry, active_generation, None, "UNKNOWN_PROVENANCE"
         history = previous.split_manifest
         protected = set(operation.reservation.test_record_ids)
         seen = (
@@ -197,19 +213,19 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
         try:
             seen_versions = self._evaluation_registry._evaluated_record_versions(previous)
         except RegistryNotFoundError:
-            return entry, None, "UNKNOWN_PROVENANCE"
+            return entry, active_generation, None, "UNKNOWN_PROVENANCE"
         protected_versions = {
             item.record_version_id
             for item in operation.membership.memberships
             if item.record_id in protected
         }
         if protected & seen or protected_versions & seen_versions:
-            return entry, None, "PRIOR_EXPOSURE"
+            return entry, active_generation, None, "PRIOR_EXPOSURE"
         if (
             required_bytes + version.artifact.size_bytes
             > self._resource_bounds.retained_artifact_bytes
         ):
-            return entry, None, "RESOURCE_LIMIT"
+            return entry, active_generation, None, "RESOURCE_LIMIT"
         try:
             fitted = self._load_fitted(
                 version.artifact,
@@ -218,12 +234,12 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
                 preprocessing_version=previous.selection.training_run.provenance.preprocessing_version,
             )
         except (ArtifactIntegrityError, ArtifactNotFoundError):
-            return entry, None, "ARTIFACT_VERIFICATION_FAILED"
+            return entry, active_generation, None, "ARTIFACT_VERIFICATION_FAILED"
         except ArtifactSizeLimitError:
-            return entry, None, "RESOURCE_LIMIT"
+            return entry, active_generation, None, "RESOURCE_LIMIT"
         except DataAccessDeniedError:
-            return entry, None, "UNKNOWN_PROVENANCE"
-        return entry, fitted, None
+            return entry, active_generation, None, "UNKNOWN_PROVENANCE"
+        return entry, active_generation, fitted, None
 
     def _coverage(self, operation, access, y):
         groups, start, end = self._test_data_provider.coverage_metadata(access)
@@ -309,7 +325,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
             process=context.process,
             task_id=context.task_id,
         )
-        active, active_fitted, unavailable = self._pin_active(
+        active, active_generation, active_fitted, unavailable = self._pin_active(
             operation,
             scope,
             sum(ref.size_bytes for ref in references),
@@ -327,7 +343,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
                     access.test.columns
                 ):
                     active_fitted, unavailable = None, "MISSING_INPUTS"
-                elif self._model_registry.get_active(scope=scope) != active:
+                elif self._active_snapshot(scope) != (active, active_generation):
                     active_fitted, unavailable = None, "STALE_ACTIVE_MODEL"
             with self._test_data_provider.open_test(access=access) as stream:
                 frame = read_partition_dataframe(stream, resource_policy=self._resource_policy)
@@ -361,12 +377,13 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
                     records,
                     metrics,
                 )
-                if self._model_registry.get_active(scope=scope) != active:
+                if self._active_snapshot(scope) != (active, active_generation):
                     active_metrics, unavailable = None, "STALE_ACTIVE_MODEL"
             active_reference = active.version.artifact if active is not None else None
             comparison = ActiveComparisonEvidence(
                 model_version_id=active.version.model_version_id if active is not None else None,
                 source_evaluation_id=active.evaluation_id if active is not None else None,
+                active_generation=active_generation,
                 artifact_id=active_reference.artifact_id if active_reference else None,
                 artifact_sha256=active_reference.content_sha256 if active_reference else None,
                 artifact_size_bytes=active_reference.size_bytes if active_reference else None,

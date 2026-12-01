@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Protocol, Self, runtime_checkable
+from typing import Literal, Protocol, Self, runtime_checkable
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -118,9 +118,7 @@ class ModelFeatureSpecification(BaseModel):
             feature = contract.get_feature(name)
 
             if not contract.is_available_at_prediction(feature):
-                raise ValueError(
-                    f"Predictor '{name}' is unavailable at prediction time."
-                )
+                raise ValueError(f"Predictor '{name}' is unavailable at prediction time.")
 
 
 class ModelVersion(BaseModel):
@@ -217,18 +215,13 @@ class ModelVersion(BaseModel):
         if self.split_id != development.split_id:
             raise ValueError("Model split mismatch.")
 
-        if (
-            self.training_dataset_revision_id
-            != development.dataset_revision_id
-        ):
+        if self.training_dataset_revision_id != development.dataset_revision_id:
             raise ValueError("Model training dataset mismatch.")
 
         if self.candidate.candidate_id != selection.selected_candidate_id:
             raise ValueError("Model candidate does not match selection.")
 
-        selected_configuration = run.configuration.get_candidate(
-            selection.selected_candidate_id
-        )
+        selected_configuration = run.configuration.get_candidate(selection.selected_candidate_id)
 
         if self.candidate != selected_configuration:
             raise ValueError("Model candidate configuration mismatch.")
@@ -270,14 +263,10 @@ class ModelRegistryEntry(BaseModel):
 
         if self.status == ModelStatus.CANDIDATE:
             if self.evaluation_id is not None:
-                raise ValueError(
-                    "Candidate cannot contain a final evaluation."
-                )
+                raise ValueError("Candidate cannot contain a final evaluation.")
 
         elif self.evaluation_id is None:
-            raise ValueError(
-                "Non-candidate model requires a final evaluation."
-            )
+            raise ValueError("Non-candidate model requires a final evaluation.")
 
         return self
 
@@ -300,18 +289,14 @@ class ModelRegistryEntry(BaseModel):
         )
 
         if evaluation.decision != expected_decision:
-            raise ValueError(
-                "Model status conflicts with final evaluation decision."
-            )
+            raise ValueError("Model status conflicts with final evaluation decision.")
 
     def apply_evaluation(
         self,
         evaluation: FinalEvaluationResult,
     ) -> Self:
         if self.status != ModelStatus.CANDIDATE:
-            raise ValueError(
-                "Only candidate models can receive final evaluation."
-            )
+            raise ValueError("Only candidate models can receive final evaluation.")
 
         self.version.validate_selection(evaluation.selection)
 
@@ -374,19 +359,13 @@ class PromotionComparison(BaseModel):
         if self.active_mae == 0:
             return None
 
-        return (
-            (self.active_mae - self.challenger_mae)
-            / self.active_mae
-        ) * 100
+        return ((self.active_mae - self.challenger_mae) / self.active_mae) * 100
 
     @property
     def passes(self) -> bool:
         improvement = self.improvement_pct
 
-        return (
-            improvement is not None
-            and improvement >= self.minimum_improvement_pct
-        )
+        return improvement is not None and improvement >= self.minimum_improvement_pct
 
     @model_validator(mode="after")
     def validate_comparison(self) -> Self:
@@ -396,9 +375,7 @@ class PromotionComparison(BaseModel):
         if self.active_model_version_id == self.challenger_model_version_id:
             raise ValueError("Promotion requires different model versions.")
 
-        if len(self.evaluation_record_ids) != len(
-            set(self.evaluation_record_ids)
-        ):
+        if len(self.evaluation_record_ids) != len(set(self.evaluation_record_ids)):
             raise ValueError("Comparison record IDs must be unique.")
 
         return self
@@ -429,19 +406,12 @@ class ModelTransitionRequest(BaseModel):
     def validate_request(self) -> Self:
         if self.action == ModelTransitionAction.FIRST_ACTIVATION:
             if self.expected_active_model_version_id is not None:
-                raise ValueError(
-                    "First activation requires no existing active model."
-                )
+                raise ValueError("First activation requires no existing active model.")
 
         elif self.expected_active_model_version_id is None:
-            raise ValueError(
-                "Promotion and rollback require the current active model."
-            )
+            raise ValueError("Promotion and rollback require the current active model.")
 
-        if (
-            self.target_model_version_id
-            == self.expected_active_model_version_id
-        ):
+        if self.target_model_version_id == self.expected_active_model_version_id:
             raise ValueError("Target model is already active.")
 
         if self.action == ModelTransitionAction.PROMOTION:
@@ -451,27 +421,17 @@ class ModelTransitionRequest(BaseModel):
             if self.comparison.scope != self.scope:
                 raise ValueError("Promotion comparison scope mismatch.")
 
-            if (
-                self.comparison.active_model_version_id
-                != self.expected_active_model_version_id
-            ):
+            if self.comparison.active_model_version_id != self.expected_active_model_version_id:
                 raise ValueError("Comparison active model mismatch.")
 
-            if (
-                self.comparison.challenger_model_version_id
-                != self.target_model_version_id
-            ):
+            if self.comparison.challenger_model_version_id != self.target_model_version_id:
                 raise ValueError("Comparison challenger model mismatch.")
 
             if not self.comparison.passes:
-                raise ValueError(
-                    "Challenger does not meet promotion requirements."
-                )
+                raise ValueError("Challenger does not meet promotion requirements.")
 
         elif self.comparison is not None:
-            raise ValueError(
-                "Comparison is only supported for promotion requests."
-            )
+            raise ValueError("Comparison is only supported for promotion requests.")
 
         return self
 
@@ -495,11 +455,7 @@ def validate_model_transition(
         if active.status != ModelStatus.ACTIVE:
             raise ValueError("Current model must have active status.")
 
-    actual_active_id = (
-        active.version.model_version_id
-        if active is not None
-        else None
-    )
+    actual_active_id = active.version.model_version_id if active is not None else None
 
     if actual_active_id != request.expected_active_model_version_id:
         raise ValueError("Active model changed since request creation.")
@@ -522,18 +478,196 @@ def validate_model_transition(
         )
 
         for field in fields:
-            if (
-                getattr(active.version.identity, field)
-                != getattr(target.version.identity, field)
-            ):
-                raise ValueError(
-                    f"Model transition requires compatible '{field}'."
-                )
+            if getattr(active.version.identity, field) != getattr(target.version.identity, field):
+                raise ValueError(f"Model transition requires compatible '{field}'.")
 
         if target.version.contract_sha256 != active.version.contract_sha256:
+            raise ValueError("Model transition requires compatible contract content.")
+
+
+class ActiveScopeState(BaseModel):
+    """Authoritative active-model pointer and monotonic generation for a scope."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pointer_version: Literal[1] = 1
+
+    scope: ModelScope
+
+    initialized: bool = True
+
+    active_model_version_id: UUID | None = None
+
+    active_generation: int = Field(default=0, ge=0)
+
+    activation_id: UUID | None = None
+
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def validate_pointer(self) -> Self:
+        if self.updated_at.utcoffset() is None:
+            raise ValueError("Active pointer timestamp must be timezone-aware.")
+
+        if self.active_model_version_id is None:
+            if self.active_generation != 0 or self.activation_id is not None:
+                raise ValueError(
+                    "Empty active pointer cannot bind active_generation or activation_id."
+                )
+        elif self.active_generation < 1 or self.activation_id is None:
             raise ValueError(
-                "Model transition requires compatible contract content."
+                "Active pointer requires positive active_generation and activation_id."
             )
+
+        return self
+
+
+class ActiveModelSnapshot(BaseModel):
+    """Atomic active entry paired with its monotonic active_generation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    entry: ModelRegistryEntry | None = None
+
+    active_generation: int = Field(default=0, ge=0)
+
+    activation_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_snapshot(self) -> Self:
+        if self.entry is None:
+            if self.active_generation != 0 or self.activation_id is not None:
+                raise ValueError("Empty snapshot cannot bind generation or activation_id.")
+        else:
+            if self.entry.status != ModelStatus.ACTIVE:
+                raise ValueError("Active snapshot entry must have active status.")
+            if self.active_generation < 1:
+                raise ValueError("Active snapshot requires positive active_generation.")
+
+        return self
+
+
+class ModelTransitionRecord(BaseModel):
+    """Immutable per-transition lifecycle audit record."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    record_version: int = 1
+
+    sequence_number: int = Field(ge=1)
+
+    transition_id: UUID = Field(default_factory=uuid4)
+
+    request_id: UUID
+
+    request_sha256: SHA256Digest
+
+    scope: ModelScope
+
+    action: ModelTransitionAction
+
+    prior_target_status: ModelStatus
+
+    new_target_status: ModelStatus
+
+    previous_active_model_version_id: UUID | None = None
+
+    target_model_version_id: UUID
+
+    previous_active_generation: int = Field(ge=0)
+
+    new_active_generation: int = Field(ge=1)
+
+    activation_id: UUID
+
+    evaluation_id: UUID
+
+    policy_sha256: SHA256Digest
+
+    target_artifact_id: UUID
+
+    target_artifact_sha256: SHA256Digest
+
+    previous_artifact_id: UUID | None = None
+
+    previous_artifact_sha256: SHA256Digest | None = None
+
+    requested_by: NonEmptyString
+
+    reason: NonEmptyString
+
+    timestamp: datetime
+
+
+class ScopeReconciliationReport(BaseModel):
+    """Deterministic outcome of scope pending-journal and pointer reconciliation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    scope: ModelScope
+
+    active_model_version_id: UUID | None = None
+
+    active_generation: int = Field(ge=0)
+
+    recovered_pending_transition: bool = False
+
+    pending_outcome: Literal["none", "rolled_forward", "rolled_back"] = "none"
+
+    recovered_pending_registration: bool = False
+
+    registration_outcome: Literal["none", "rolled_forward", "rolled_back"] = "none"
+
+    pointer_repaired: bool = False
+
+    index_repaired: bool = False
+
+    legacy_initialized: bool = False
+
+    highest_version_number: int = Field(default=0, ge=0)
+
+    event_count: int = Field(default=0, ge=0)
+
+    reconciled_transition_id: UUID | None = None
+
+    reconciled_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+def build_promotion_comparison_from_evaluation(
+    *,
+    scope: ModelScope,
+    active_model_version_id: UUID,
+    challenger_model_version_id: UUID,
+    evaluation: FinalEvaluationResult,
+) -> PromotionComparison:
+    """Derive a PromotionComparison deterministically from registered WP07 evaluation evidence."""
+
+    if evaluation.evidence is None:
+        raise ValueError("Promotion requires authoritative WP07 evaluation evidence.")
+
+    active = evaluation.evidence.active
+
+    if active.result is None or active.model_version_id != active_model_version_id:
+        raise ValueError("Evaluation lacks comparable metrics for the expected active model.")
+
+    metric = evaluation.selection.training_run.configuration.primary_metric
+    active_metric = active.result.get_metric(metric)
+    challenger_metric = evaluation.selected_result.get_metric(metric)
+
+    if active_metric is None or challenger_metric is None:
+        raise ValueError(f"Evaluation is missing metric '{metric.value}'.")
+
+    return PromotionComparison(
+        scope=scope,
+        active_model_version_id=active_model_version_id,
+        challenger_model_version_id=challenger_model_version_id,
+        evaluation_dataset_revision_id=evaluation.split_manifest.dataset_revision_id,
+        evaluation_record_ids=evaluation.selected_result.record_ids,
+        metric=metric,
+        active_mae=active_metric,
+        challenger_mae=challenger_metric,
+        minimum_improvement_pct=evaluation.selection.policy.minimum_improvement_pct,
+    )
 
 
 @runtime_checkable
@@ -564,8 +698,7 @@ class ModelRegistry(Protocol):
         *,
         scope: ModelScope,
         model_version_id: UUID,
-    ) -> ModelRegistryEntry:
-        ...
+    ) -> ModelRegistryEntry: ...
 
     def get_active(
         self,
@@ -579,8 +712,7 @@ class ModelRegistry(Protocol):
         self,
         *,
         scope: ModelScope,
-    ) -> tuple[ModelRegistryEntry, ...]:
-        ...
+    ) -> tuple[ModelRegistryEntry, ...]: ...
 
     def transition(
         self,
@@ -595,3 +727,32 @@ class ModelRegistry(Protocol):
         Lifecycle changes must be recorded in an audit history.
         """
         ...
+
+
+@runtime_checkable
+class AuthoritativeModelLifecycleRegistry(ModelRegistry, Protocol):
+    """Extended WP08 model registry protocol with pointer state, audit events, and recovery."""
+
+    def get_active_state(
+        self,
+        *,
+        scope: ModelScope,
+    ) -> ActiveScopeState: ...
+
+    def get_active_snapshot(
+        self,
+        *,
+        scope: ModelScope,
+    ) -> ActiveModelSnapshot: ...
+
+    def list_transitions(
+        self,
+        *,
+        scope: ModelScope,
+    ) -> tuple[ModelTransitionRecord, ...]: ...
+
+    def reconcile_scope(
+        self,
+        *,
+        scope: ModelScope,
+    ) -> ScopeReconciliationReport: ...

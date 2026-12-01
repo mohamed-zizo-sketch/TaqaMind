@@ -30,7 +30,7 @@ from taqamind.core.interfaces.model_registry import (
     ModelTransitionAction,
     ModelTransitionRequest,
     ModelVersion,
-    PromotionComparison,
+    build_promotion_comparison_from_evaluation,
 )
 from taqamind.core.interfaces.prediction import PredictionModelIdentity, PredictionStatus
 from taqamind.core.interfaces.processing_models import ApprovedMapping
@@ -39,7 +39,6 @@ from taqamind.core.interfaces.training import (
     CandidateConfiguration,
     CandidateRole,
     ModelFamily,
-    RegressionMetric,
     TrainingConfiguration,
 )
 from taqamind.core.interfaces.training_registry import (
@@ -159,6 +158,7 @@ def _train_and_evaluate_model(
     contract,
     seed: int = 42,
     previous_model_version_id=None,
+    target_noise: float = 0.0,
 ):
     t0 = datetime.now(UTC) - timedelta(hours=1)
     rev_id = uuid4()
@@ -184,7 +184,8 @@ def _train_and_evaluate_model(
         ts = (base_ts + timedelta(hours=offset + idx)).isoformat()
         mass = 100.0 + (idx % 7) * 50.0
         line = "L1" if idx % 2 == 0 else "L2"
-        scrap = round(0.05 * mass + (12.0 if line == "L2" else 2.0), 3)
+        bias = target_noise if idx % 3 == 0 else -target_noise * 0.5
+        scrap = round(0.05 * mass + (12.0 if line == "L2" else 2.0) + bias, 3)
         lines.append(f"R{offset + idx:03d},{lot},{ts},{mass},{line},{scrap}")
     payload = ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -337,7 +338,9 @@ def test_p18_model_lifecycle_promotion_rollback_and_zero_retraining_prediction(
     contract = _build_contract()
     factory_id = uuid4()
 
-    v1 = _train_and_evaluate_model(services, factory_id=factory_id, contract=contract, seed=42)
+    v1 = _train_and_evaluate_model(
+        services, factory_id=factory_id, contract=contract, seed=42, target_noise=6.0
+    )
     scope = v1.version.scope
 
     # First activation
@@ -361,22 +364,22 @@ def test_p18_model_lifecycle_promotion_rollback_and_zero_retraining_prediction(
         seed=43,
         previous_model_version_id=v1.version.model_version_id,
     )
+    assert v2.evaluation_id is not None
+    eval_v2 = services.evaluation_registry.get_authoritative_evaluation(
+        factory_id=factory_id,
+        evaluation_id=v2.evaluation_id,
+    )
     promoted_v2 = services.model_registry.transition(
         request=ModelTransitionRequest(
             scope=scope,
             action=ModelTransitionAction.PROMOTION,
             target_model_version_id=v2.version.model_version_id,
             expected_active_model_version_id=v1.version.model_version_id,
-            comparison=PromotionComparison(
+            comparison=build_promotion_comparison_from_evaluation(
                 scope=scope,
                 active_model_version_id=v1.version.model_version_id,
                 challenger_model_version_id=v2.version.model_version_id,
-                evaluation_dataset_revision_id=uuid4(),
-                evaluation_record_ids=(uuid4(), uuid4()),
-                metric=RegressionMetric.MAE,
-                active_mae=2.0,
-                challenger_mae=1.5,
-                minimum_improvement_pct=1.0,
+                evaluation=eval_v2,
             ),
             requested_by="plant-admin",
             reason="Promote v2.",

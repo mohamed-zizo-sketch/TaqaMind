@@ -1218,6 +1218,12 @@ class LocalTrainingRegistry(TrainingRegistry):
             )
             return result
 
+    def get_authoritative_training_source(
+        self, *, factory_id: UUID, training_run_id: UUID
+    ) -> tuple[TrainingRunResult, TrainingIntent, AcceptancePolicy]:
+        """Resolve verified training run, intent, and acceptance policy without loading models."""
+        return self._evaluation_source(factory_id, training_run_id)
+
     def _evaluation_source(self, factory_id: UUID, run_id: UUID):
         """Resolve durable training and exact intent without loading fitted artifacts."""
         run = self.get_result(

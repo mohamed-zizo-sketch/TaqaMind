@@ -211,21 +211,33 @@ class TestModelRegistryLifecycleIntegrity:
     def test_first_activation_promotion_rollback_and_rejected_model_blocked(
         self, tmp_path: Path
     ) -> None:
+        from tests.core._lifecycle_test_doubles import (
+            create_test_model_registry,
+            promotion_comparison,
+            register_and_validate_with_double,
+        )
+
         factory_id = uuid4()
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
-        reg = LocalModelRegistry(root_dir=tmp_path / "reg", model_storage=model_storage)
+        reg, auth = create_test_model_registry(
+            root_dir=tmp_path / "reg", model_storage=model_storage
+        )
         scope = ModelScope(
             factory_id=factory_id, domain="textile", process="weaving", task_id="waste_target"
         )
         v1 = _make_model_version(model_storage, factory_id=factory_id, num=1)
-        v2 = _make_model_version(model_storage, factory_id=factory_id, num=2)
-        v_rej = _make_model_version(model_storage, factory_id=factory_id, num=3)
-        e1 = reg.register_candidate(scope=scope, version=v1)
-        e2 = reg.register_candidate(scope=scope, version=v2)
-        e_rej = reg.register_candidate(scope=scope, version=v_rej)
-        _mark_status(reg, scope, e1, ModelStatus.VALIDATED)
-        _mark_status(reg, scope, e2, ModelStatus.VALIDATED)
-        _mark_status(reg, scope, e_rej, ModelStatus.REJECTED)
+        v_rej = _make_model_version(model_storage, factory_id=factory_id, num=2)
+        v2 = _make_model_version(model_storage, factory_id=factory_id, num=3)
+        register_and_validate_with_double(reg=reg, auth=auth, scope=scope, version=v1)
+        e_rej, _ = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v_rej,
+            baseline_mae=5.0,
+            challenger_mae=8.0,
+        )
+        assert e_rej.status == ModelStatus.REJECTED
 
         # Rejected model cannot be activated.
         with pytest.raises(ValueError, match="invalid lifecycle status"):
@@ -242,7 +254,7 @@ class TestModelRegistryLifecycleIntegrity:
         assert reg.get_active(scope=scope) is None
 
         # First activation -> Promotion -> Rollback.
-        reg.transition(
+        active_v1 = reg.transition(
             request=ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
@@ -255,9 +267,28 @@ class TestModelRegistryLifecycleIntegrity:
         active = reg.get_active(scope=scope)
         assert active is not None and active.version.model_version_id == v1.model_version_id
 
+        e2, eval_v2 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v2,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=2.0,
+            challenger_mae=1.0,
+        )
+        promo_cmp = promotion_comparison(
+            scope=scope, active_entry=active_v1, challenger_entry=e2, evaluation=eval_v2
+        )
         reg.transition(
-            request=_promo_request(
-                scope, active_id=v1.model_version_id, target_id=v2.model_version_id
+            request=ModelTransitionRequest(
+                scope=scope,
+                action=ModelTransitionAction.PROMOTION,
+                target_model_version_id=v2.model_version_id,
+                expected_active_model_version_id=v1.model_version_id,
+                requested_by="admin",
+                reason="Promote challenger",
+                comparison=promo_cmp,
             )
         )
         active = reg.get_active(scope=scope)
@@ -278,42 +309,46 @@ class TestModelRegistryLifecycleIntegrity:
         )
         active = reg.get_active(scope=scope)
         assert active is not None and active.version.model_version_id == v1.model_version_id
-        audit_lines = reg._audit_log_path(scope).read_text(encoding="utf-8").strip().splitlines()
-        assert len(audit_lines) == 3
+        assert len(reg.list_transitions(scope=scope)) == 3
 
     def test_failure_injection_on_first_activation_target_active_audit_and_recovery_marker(
         self, tmp_path: Path
     ) -> None:
+        from tests.core._lifecycle_test_doubles import (
+            create_test_model_registry,
+            promotion_comparison,
+            register_and_validate_with_double,
+        )
+
         factory_id = uuid4()
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
-        reg = LocalModelRegistry(root_dir=tmp_path / "reg", model_storage=model_storage)
+        reg, auth = create_test_model_registry(
+            root_dir=tmp_path / "reg", model_storage=model_storage
+        )
         scope = ModelScope(
             factory_id=factory_id, domain="textile", process="weaving", task_id="waste_target"
         )
         v1 = _make_model_version(model_storage, factory_id=factory_id, num=1)
         v2 = _make_model_version(model_storage, factory_id=factory_id, num=2)
-        e1 = reg.register_candidate(scope=scope, version=v1)
-        e2 = reg.register_candidate(scope=scope, version=v2)
-        _mark_status(reg, scope, e1, ModelStatus.VALIDATED)
-        _mark_status(reg, scope, e2, ModelStatus.VALIDATED)
+        register_and_validate_with_double(reg=reg, auth=auth, scope=scope, version=v1)
 
         real_atomic = atomic_write_text
         v1_path = reg._version_path(scope, v1.model_version_id)
         v2_path = reg._version_path(scope, v2.model_version_id)
-        audit_path = reg._audit_log_path(scope)
+        events_dir = reg._events_dir(scope)
 
-        # 1) Failed first activation never exposes an unapproved active model.
-        def _fail_audit_once(path: Path, content: str) -> None:
-            if path == audit_path:
-                raise OSError("Audit write failed on first activation")
+        # 1) Failed first activation before commit point never exposes an unapproved active model.
+        def _fail_first_target_once(path: Path, content: str) -> None:
+            if path == v1_path:
+                raise OSError("Target write failed on first activation")
             real_atomic(path, content)
 
         with (
             patch(
                 "taqamind.core.registry.model_registry.atomic_write_text",
-                side_effect=_fail_audit_once,
+                side_effect=_fail_first_target_once,
             ),
-            pytest.raises(OSError, match="Audit write failed"),
+            pytest.raises(OSError, match="Target write failed"),
         ):
             reg.transition(
                 request=ModelTransitionRequest(
@@ -326,10 +361,10 @@ class TestModelRegistryLifecycleIntegrity:
                 )
             )
         assert reg.get_active(scope=scope) is None
-        assert not audit_path.exists()
+        assert reg.list_transitions(scope=scope) == ()
 
         # Succeed first activation of v1 cleanly.
-        reg.transition(
+        active_v1 = reg.transition(
             request=ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
@@ -339,7 +374,28 @@ class TestModelRegistryLifecycleIntegrity:
                 reason="Activate v1",
             )
         )
-        audit_before = audit_path.read_text(encoding="utf-8")
+        history_before = reg.list_transitions(scope=scope)
+        e2, eval_v2 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v2,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=2.0,
+            challenger_mae=1.0,
+        )
+        promo_req = ModelTransitionRequest(
+            scope=scope,
+            action=ModelTransitionAction.PROMOTION,
+            target_model_version_id=v2.model_version_id,
+            expected_active_model_version_id=v1.model_version_id,
+            requested_by="admin",
+            reason="Promote challenger",
+            comparison=promotion_comparison(
+                scope=scope, active_entry=active_v1, challenger_entry=e2, evaluation=eval_v2
+            ),
+        )
 
         # 2) Persistent target_path failure (WP03-F04 double-fault repro) still restores v1 ACTIVE!
         def _always_fail_target(path: Path, content: str) -> None:
@@ -354,17 +410,13 @@ class TestModelRegistryLifecycleIntegrity:
             ),
             pytest.raises(OSError, match="Persistent disk full"),
         ):
-            reg.transition(
-                request=_promo_request(
-                    scope, active_id=v1.model_version_id, target_id=v2.model_version_id
-                )
-            )
+            reg.transition(request=promo_req)
         active = reg.get_active(scope=scope)
         assert active is not None and active.version.model_version_id == v1.model_version_id
         assert reg.get(scope=scope, model_version_id=v2.model_version_id).status == (
             ModelStatus.VALIDATED
         )
-        assert audit_path.read_text(encoding="utf-8") == audit_before
+        assert reg.list_transitions(scope=scope) == history_before
 
         # 3) Failure on previous-active write leaves state completely untouched.
         def _fail_active_write(path: Path, content: str) -> None:
@@ -379,33 +431,31 @@ class TestModelRegistryLifecycleIntegrity:
             ),
             pytest.raises(OSError, match="Previous active write failed"),
         ):
-            reg.transition(
-                request=_promo_request(
-                    scope, active_id=v1.model_version_id, target_id=v2.model_version_id
-                )
-            )
+            reg.transition(request=promo_req)
         active = reg.get_active(scope=scope)
         assert active is not None and active.version.model_version_id == v1.model_version_id
 
-        # 4) Failure on audit log rolls back BOTH v1 and v2 and leaves audit log unchanged.
+        # 4) Failure on audit event AFTER target commit preserves pending journal, blocks reads,
+        # and deterministically reconciles forward without rolling back the committed target.
+        def _fail_event_once(path: Path, content: str) -> None:
+            if path.parent == events_dir:
+                raise OSError("Audit write failed after target commit")
+            real_atomic(path, content)
+
         with (
             patch(
                 "taqamind.core.registry.model_registry.atomic_write_text",
-                side_effect=_fail_audit_once,
+                side_effect=_fail_event_once,
             ),
             pytest.raises(OSError, match="Audit write failed"),
         ):
-            reg.transition(
-                request=_promo_request(
-                    scope, active_id=v1.model_version_id, target_id=v2.model_version_id
-                )
-            )
-        active = reg.get_active(scope=scope)
-        assert active is not None and active.version.model_version_id == v1.model_version_id
-        assert reg.get(scope=scope, model_version_id=v2.model_version_id).status == (
-            ModelStatus.VALIDATED
-        )
-        assert audit_path.read_text(encoding="utf-8") == audit_before
+            reg.transition(request=promo_req)
+        with pytest.raises(RegistryConsistencyError, match="MODEL_REGISTRY_RECOVERY_REQUIRED"):
+            reg.get_active(scope=scope)
+        reconciled = reg.reconcile_scope(scope=scope)
+        assert reconciled.pending_outcome == "rolled_forward"
+        assert reconciled.active_model_version_id == v2.model_version_id
+        assert len(reg.list_transitions(scope=scope)) == len(history_before) + 1
 
         # 5) Reopening fresh registry after interrupted transition fails closed.
         reg._pending_transition_path(scope).write_text(
@@ -418,19 +468,24 @@ class TestModelRegistryLifecycleIntegrity:
     def test_concurrent_active_reader_never_observes_zero_active_window_during_promotion(
         self, tmp_path: Path
     ) -> None:
+        from tests.core._lifecycle_test_doubles import (
+            create_test_model_registry,
+            promotion_comparison,
+            register_and_validate_with_double,
+        )
+
         factory_id = uuid4()
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
-        reg = LocalModelRegistry(root_dir=tmp_path / "reg", model_storage=model_storage)
+        reg, auth = create_test_model_registry(
+            root_dir=tmp_path / "reg", model_storage=model_storage
+        )
         scope = ModelScope(
             factory_id=factory_id, domain="textile", process="weaving", task_id="waste_target"
         )
         v1 = _make_model_version(model_storage, factory_id=factory_id, num=1)
         v2 = _make_model_version(model_storage, factory_id=factory_id, num=2)
-        e1 = reg.register_candidate(scope=scope, version=v1)
-        e2 = reg.register_candidate(scope=scope, version=v2)
-        _mark_status(reg, scope, e1, ModelStatus.VALIDATED)
-        _mark_status(reg, scope, e2, ModelStatus.VALIDATED)
-        reg.transition(
+        register_and_validate_with_double(reg=reg, auth=auth, scope=scope, version=v1)
+        active_v1 = reg.transition(
             request=ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
@@ -439,6 +494,16 @@ class TestModelRegistryLifecycleIntegrity:
                 requested_by="admin",
                 reason="Activate v1",
             )
+        )
+        e2, eval_v2 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v2,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=2.0,
+            challenger_mae=1.0,
         )
 
         stop_reading = threading.Event()
@@ -460,8 +525,19 @@ class TestModelRegistryLifecycleIntegrity:
         t.start()
         try:
             reg.transition(
-                request=_promo_request(
-                    scope, active_id=v1.model_version_id, target_id=v2.model_version_id
+                request=ModelTransitionRequest(
+                    scope=scope,
+                    action=ModelTransitionAction.PROMOTION,
+                    target_model_version_id=v2.model_version_id,
+                    expected_active_model_version_id=v1.model_version_id,
+                    requested_by="admin",
+                    reason="Promote challenger",
+                    comparison=promotion_comparison(
+                        scope=scope,
+                        active_entry=active_v1,
+                        challenger_entry=e2,
+                        evaluation=eval_v2,
+                    ),
                 )
             )
             reg.transition(

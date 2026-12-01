@@ -12,7 +12,10 @@ from typing import BinaryIO
 import numpy as np
 import pandas as pd
 
-from taqamind.core.automl.candidate_bundle import bundle_prediction
+from taqamind.core.automl.candidate_bundle import (
+    bundle_prediction,
+    validate_candidate_bundle,
+)
 from taqamind.core.automl.data_access import convert_dataframe_by_contract
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.ingestion.resource_policy import CsvResourcePolicy, resolve_internal_csv_policy
@@ -40,6 +43,7 @@ from taqamind.core.interfaces.model_registry import (
     ModelRegistry,
     ModelRegistryEntry,
     ModelScope,
+    ModelStatus,
 )
 from taqamind.core.interfaces.prediction import (
     DerivedRatePrediction,
@@ -243,6 +247,8 @@ class CorePredictionEngine(PredictionEngine):
         active = self._provider.get_active(scope=scope)
         if active is None:
             raise DataAccessDeniedError("No active model is registered for this scope.")
+        if active.status != ModelStatus.ACTIVE:
+            raise DataAccessDeniedError("Resolved model entry does not hold ACTIVE status.")
         if active.version.model_version_id != model.model_version_id:
             raise DataAccessDeniedError(
                 "Requested model version is not the currently active model."
@@ -254,6 +260,14 @@ class CorePredictionEngine(PredictionEngine):
             contract=contract,
         ) as bundle_stream:
             bundle = pickle.loads(bundle_stream.read())
+
+        if not isinstance(bundle, dict):
+            raise DataAccessDeniedError("Model bundle payload must be a mapping.")
+        validate_candidate_bundle(
+            bundle,
+            contract=contract,
+            family=active.version.candidate.family,
+        )
 
         expected_predictors = active.version.feature_specification.feature_names
         if tuple(bundle.get("predictor_names", ())) != expected_predictors:

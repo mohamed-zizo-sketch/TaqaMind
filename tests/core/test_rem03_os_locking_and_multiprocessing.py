@@ -22,7 +22,6 @@ import multiprocessing
 import queue
 import threading
 import time
-from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -37,7 +36,6 @@ from taqamind.core.interfaces import (
     FingerprintFormat,
     ModelFeatureSpecification,
     ModelScope,
-    ModelStatus,
     ModelTransitionAction,
     ModelTransitionRequest,
     ModelVersion,
@@ -49,9 +47,8 @@ from taqamind.core.interfaces import (
     RecordVersion,
     RegistryConflictError,
     RegistryConsistencyError,
-    RegressionMetric,
 )
-from taqamind.core.interfaces.model_registry import ModelRegistryEntry, PromotionComparison
+from taqamind.core.interfaces.model_registry import PromotionComparison
 from taqamind.core.lineage import LocalRecordLineageRegistry
 from taqamind.core.registry import LocalModelArtifactStorage, LocalModelRegistry
 from taqamind.core.registry._concurrency import (
@@ -59,7 +56,6 @@ from taqamind.core.registry._concurrency import (
     active_thread_lock_count,
     locked_path,
 )
-from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
 
 
 def _sha(text: str) -> str:
@@ -173,18 +169,27 @@ def _worker_reader_loop(reg_dir: str, scope_json: str, key_shas: list[str], resu
 def _worker_promote_model(
     reg_dir: str,
     storage_dir: str,
+    auth_dir: str,
     scope_json: str,
     active_id_str: str,
     target_id_str: str,
+    comparison_json: str,
     barrier_q,
     result_q,
 ) -> None:
     try:
+        from tests.core._lifecycle_test_doubles import create_test_model_registry
+
         storage = LocalModelArtifactStorage(Path(storage_dir))
-        reg = LocalModelRegistry(root_dir=Path(reg_dir), model_storage=storage)
+        reg, _ = create_test_model_registry(
+            root_dir=Path(reg_dir),
+            model_storage=storage,
+            authority_dir=Path(auth_dir),
+        )
         scope = ModelScope.model_validate_json(scope_json)
         active_id = UUID(active_id_str)
         target_id = UUID(target_id_str)
+        comparison = PromotionComparison.model_validate_json(comparison_json)
         barrier_q.get(timeout=15.0)
         reg.transition(
             request=ModelTransitionRequest(
@@ -194,17 +199,7 @@ def _worker_promote_model(
                 expected_active_model_version_id=active_id,
                 requested_by="mp_worker",
                 reason="Concurrent promotion test",
-                comparison=PromotionComparison(
-                    scope=scope,
-                    active_model_version_id=active_id,
-                    challenger_model_version_id=target_id,
-                    evaluation_dataset_revision_id=uuid4(),
-                    evaluation_record_ids=(uuid4(),),
-                    metric=RegressionMetric.MAE,
-                    active_mae=2.0,
-                    challenger_mae=1.0,
-                    minimum_improvement_pct=1.0,
-                ),
+                comparison=comparison,
             )
         )
         result_q.put(("promoted", target_id_str))
@@ -553,11 +548,22 @@ class TestMultiprocessLockingAndRegistryContention:
     def test_multiprocess_concurrent_model_promotions_preserve_single_active_model(
         self, tmp_path: Path
     ) -> None:
+        from tests.core._lifecycle_test_doubles import (
+            create_test_model_registry,
+            promotion_comparison,
+            register_and_validate_with_double,
+        )
+
         factory_id = uuid4()
         storage_dir = tmp_path / "models"
         reg_dir = tmp_path / "model_reg"
+        auth_dir = tmp_path / "model_auth"
         model_storage = LocalModelArtifactStorage(storage_dir)
-        reg = LocalModelRegistry(root_dir=reg_dir, model_storage=model_storage)
+        reg, auth = create_test_model_registry(
+            root_dir=reg_dir,
+            model_storage=model_storage,
+            authority_dir=auth_dir,
+        )
         scope = ModelScope(
             factory_id=factory_id,
             domain="textile",
@@ -565,7 +571,7 @@ class TestMultiprocessLockingAndRegistryContention:
             task_id="waste_target",
         )
 
-        def _make_validated(num: int) -> ModelVersion:
+        def _make_version(num: int) -> ModelVersion:
             payload = f"mp-bundle-{num}".encode()
             cand = CandidateConfiguration(family="ridge", role=CandidateRole.CHALLENGER)
             ref = CandidateModelReference(
@@ -576,7 +582,7 @@ class TestMultiprocessLockingAndRegistryContention:
                 size_bytes=len(payload),
             )
             model_storage.put(factory_id=factory_id, reference=ref, stream=BytesIO(payload))
-            ver = ModelVersion(
+            return ModelVersion(
                 identity=PredictionModelIdentity(
                     model_version_id=uuid4(),
                     factory_id=factory_id,
@@ -601,21 +607,10 @@ class TestMultiprocessLockingAndRegistryContention:
                 contract_sha256=_sha("c"),
                 implementation_sha256=_sha("i"),
             )
-            entry = reg.register_candidate(scope=scope, version=ver)
-            validated = ModelRegistryEntry(
-                version=entry.version,
-                status=ModelStatus.VALIDATED,
-                evaluation_id=uuid4(),
-                updated_at=datetime.now(UTC),
-            )
-            atomic_write_text(
-                reg._version_path(scope, ver.model_version_id),
-                dump_json_model(validated),
-            )
-            return ver
 
-        v1, v2, v3 = _make_validated(1), _make_validated(2), _make_validated(3)
-        reg.transition(
+        v1 = _make_version(1)
+        register_and_validate_with_double(reg=reg, auth=auth, scope=scope, version=v1)
+        active_v1 = reg.transition(
             request=ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
@@ -624,6 +619,34 @@ class TestMultiprocessLockingAndRegistryContention:
                 requested_by="admin",
                 reason="Activate v1",
             )
+        )
+
+        v2, v3 = _make_version(2), _make_version(3)
+        e2, ev2 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v2,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=2.0,
+            challenger_mae=1.0,
+        )
+        e3, ev3 = register_and_validate_with_double(
+            reg=reg,
+            auth=auth,
+            scope=scope,
+            version=v3,
+            active_entry=active_v1,
+            active_generation=1,
+            active_mae=2.0,
+            challenger_mae=1.0,
+        )
+        cmp2 = promotion_comparison(
+            scope=scope, active_entry=active_v1, challenger_entry=e2, evaluation=ev2
+        )
+        cmp3 = promotion_comparison(
+            scope=scope, active_entry=active_v1, challenger_entry=e3, evaluation=ev3
         )
 
         ctx = multiprocessing.get_context("spawn")
@@ -635,14 +658,16 @@ class TestMultiprocessLockingAndRegistryContention:
                 args=(
                     str(reg_dir),
                     str(storage_dir),
+                    str(auth_dir),
                     scope.model_dump_json(),
                     str(v1.model_version_id),
                     str(target.model_version_id),
+                    cmp.model_dump_json(),
                     barrier_q,
                     result_q,
                 ),
             )
-            for target in (v2, v3)
+            for target, cmp in ((v2, cmp2), (v3, cmp3))
         ]
         for p in procs:
             p.start()

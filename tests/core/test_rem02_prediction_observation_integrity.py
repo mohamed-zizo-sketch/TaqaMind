@@ -73,7 +73,6 @@ from taqamind.core.interfaces import (
     FingerprintFormat,
     ModelFeatureSpecification,
     ModelScope,
-    ModelStatus,
     ModelTransitionAction,
     ModelTransitionRequest,
     ModelVersion,
@@ -98,8 +97,7 @@ from taqamind.core.interfaces import (
     encode_canonical_v3_value,
     hash_canonical_v3_row,
 )
-from taqamind.core.interfaces.model_registry import ModelRegistryEntry, PromotionComparison
-from taqamind.core.interfaces.training import RegressionMetric
+from taqamind.core.interfaces.model_registry import ModelRegistryEntry
 from taqamind.core.lineage import (
     LocalRecordLineageRegistry,
     RecordMembershipBuilder,
@@ -114,7 +112,6 @@ from taqamind.core.registry import (
     LocalModelArtifactStorage,
     LocalModelRegistry,
 )
-from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
 
 # ---------------------------------------------------------------------------
 # Deterministic mock preprocessor / estimator for row-alignment verification
@@ -431,6 +428,15 @@ def _store_artifact(
     return DatasetArtifact(metadata=metadata, reference=ref)
 
 
+def _make_rem02_model_registry(
+    *, root_dir: Path, model_storage: LocalModelArtifactStorage
+) -> LocalModelRegistry:
+    from tests.core._lifecycle_test_doubles import create_test_model_registry
+
+    reg, _ = create_test_model_registry(root_dir=root_dir, model_storage=model_storage)
+    return reg
+
+
 def _register_active_model(
     *,
     model_storage: LocalModelArtifactStorage,
@@ -442,6 +448,12 @@ def _register_active_model(
     previous_model_version_id: UUID | None = None,
     task_id: str = "waste_regression",
 ) -> ModelRegistryEntry:
+    from tests.core._lifecycle_test_doubles import (
+        FileBackedAuthorityDouble,
+        promotion_comparison,
+        register_and_validate_with_double,
+    )
+
     bundle = {
         "predictor_names": tuple(contract.predictor_names),
         "preprocessor": _QtyExtractorPreprocessor(),
@@ -488,18 +500,15 @@ def _register_active_model(
         previous_model_version_id=previous_model_version_id,
     )
     m_scope = ModelScope.from_identity(model_identity)
-    entry = model_registry.register_candidate(scope=m_scope, version=version)
-    validated = ModelRegistryEntry(
-        version=entry.version,
-        status=ModelStatus.VALIDATED,
-        evaluation_id=uuid4(),
-        updated_at=datetime.now(UTC),
-    )
-    atomic_write_text(
-        model_registry._version_path(m_scope, version.model_version_id),
-        dump_json_model(validated),
-    )
+    auth = model_registry._evaluation_registry
+    assert isinstance(auth, FileBackedAuthorityDouble)
     if previous_model_version_id is None:
+        register_and_validate_with_double(
+            reg=model_registry,
+            auth=auth,
+            scope=m_scope,
+            version=version,
+        )
         return model_registry.transition(
             request=ModelTransitionRequest(
                 scope=m_scope,
@@ -510,6 +519,18 @@ def _register_active_model(
                 reason="Activate v1",
             )
         )
+    active_snap = model_registry.get_active_snapshot(scope=m_scope)
+    assert active_snap.entry is not None
+    challenger_entry, eval_res = register_and_validate_with_double(
+        reg=model_registry,
+        auth=auth,
+        scope=m_scope,
+        version=version,
+        active_entry=active_snap.entry,
+        active_generation=active_snap.active_generation,
+        active_mae=2.0,
+        challenger_mae=1.0,
+    )
     return model_registry.transition(
         request=ModelTransitionRequest(
             scope=m_scope,
@@ -518,16 +539,11 @@ def _register_active_model(
             expected_active_model_version_id=previous_model_version_id,
             requested_by="rem02_test",
             reason="Promote v2",
-            comparison=PromotionComparison(
+            comparison=promotion_comparison(
                 scope=m_scope,
-                active_model_version_id=previous_model_version_id,
-                challenger_model_version_id=version.model_version_id,
-                evaluation_dataset_revision_id=uuid4(),
-                evaluation_record_ids=(uuid4(),),
-                metric=RegressionMetric.MAE,
-                active_mae=2.0,
-                challenger_mae=1.0,
-                minimum_improvement_pct=1.0,
+                active_entry=active_snap.entry,
+                challenger_entry=challenger_entry,
+                evaluation=eval_res,
             ),
         )
     )
@@ -1145,7 +1161,9 @@ class TestCachedObservationProvenance:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1363,7 +1381,9 @@ class TestPredictionPhysicalRowAlignment:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1478,7 +1498,9 @@ class TestPredictionPhysicalRowAlignment:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
 
         active = _register_active_model(
@@ -1563,7 +1585,9 @@ class TestPredictionPhysicalRowAlignment:
             model_storage = LocalModelArtifactStorage(sub / "models")
             ds_reg = LocalDatasetRegistry(sub / "ds_reg", storage)
             lin_reg = LocalRecordLineageRegistry(sub / "lin_reg", dataset_registry=ds_reg)
-            model_reg = LocalModelRegistry(root_dir=sub / "model_reg", model_storage=model_storage)
+            model_reg = _make_rem02_model_registry(
+                root_dir=sub / "model_reg", model_storage=model_storage
+            )
             contract = _make_contract()
             active = _register_active_model(
                 model_storage=model_storage,
@@ -1618,7 +1642,9 @@ class TestPredictionExecutionBoundariesAndCompat:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1698,7 +1724,9 @@ class TestPredictionExecutionBoundariesAndCompat:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -1882,7 +1910,9 @@ class TestVerifiedFrameProvenanceBoundary:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
@@ -2055,7 +2085,9 @@ class TestVerifiedFrameProvenanceBoundary:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
 
@@ -2176,7 +2208,9 @@ class TestCachedHistoricalReferenceIntegrity:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope1 = _make_scope(factory_id=f1)
@@ -2329,7 +2363,9 @@ class TestCachedHistoricalReferenceIntegrity:
         storage = LocalDatasetArtifactStorage(tmp_path / "blobs")
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         contract = _make_contract()
         scope1 = _make_scope(factory_id=f1)
         scope2 = _make_scope(factory_id=f2)
@@ -2428,7 +2464,9 @@ class TestCachedHistoricalReferenceIntegrity:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
@@ -2503,7 +2541,9 @@ class TestAuthoritativeDatasetRegistryBoundary:
         storage = LocalDatasetArtifactStorage(tmp_path / "blobs")
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         lin_no_ds = LocalRecordLineageRegistry(tmp_path / "lin_no_ds")
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         provider = LocalActiveModelProvider(model_registry=model_reg, model_storage=model_storage)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
@@ -2548,7 +2588,9 @@ class TestAuthoritativeDatasetRegistryBoundary:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope1 = _make_scope(factory_id=f1)
@@ -2861,7 +2903,9 @@ class TestDirectRegistryObservationBoundary:
         model_storage = LocalModelArtifactStorage(tmp_path / "models")
         ds_reg = LocalDatasetRegistry(tmp_path / "ds_reg", storage)
         lin_reg = LocalRecordLineageRegistry(tmp_path / "lin_reg", dataset_registry=ds_reg)
-        model_reg = LocalModelRegistry(root_dir=tmp_path / "model_reg", model_storage=model_storage)
+        model_reg = _make_rem02_model_registry(
+            root_dir=tmp_path / "model_reg", model_storage=model_storage
+        )
         builder = RecordMembershipBuilder(storage, lin_reg, dataset_registry=ds_reg)
         contract = _make_contract()
         scope = _make_scope(factory_id=factory_id)
