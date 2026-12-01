@@ -37,6 +37,7 @@ from taqamind.domains.iron_manufacturing.adapters import (
     IronUnitAwareColumnMapper,
     ProcessFeatureEngineerRouter,
 )
+from taqamind.domains.iron_manufacturing.common.normalization import read_bounded_csv_bytes
 from taqamind.domains.iron_manufacturing.config import DOMAIN_ID
 from taqamind.domains.iron_manufacturing.domain import (
     PROCESS_DEFAULT_TASKS,
@@ -139,6 +140,7 @@ class IronManufacturingPipeline:
             splitter=self.splitter,
             leakage_validator=self.leakage_validator,
             model_trainer=self.model_trainer,
+            membership_builder=self.core.membership_builder,
         )
         self.prediction_service = IronPredictionService(
             dataset_storage=self.dataset_storage,
@@ -164,7 +166,7 @@ class IronManufacturingPipeline:
         """Inspect a CSV file: SHA-256, profiling, and proposed canonical column mappings."""
         task = get_iron_task(process_id)
         contract = task.dataset_contract
-        raw_bytes = Path(csv_path).read_bytes()
+        raw_bytes = read_bounded_csv_bytes(csv_path)
         source_sha = calculate_bytes_sha256(raw_bytes)
         context = PipelineContext.from_task(
             factory_id=factory_id,
@@ -241,7 +243,7 @@ class IronManufacturingPipeline:
         """Run ingestion, mapping, and contract-driven semantic validation without training."""
         task = get_iron_task(process_id, confirmation=confirmation)
         contract = task.dataset_contract
-        raw_bytes = Path(csv_path).read_bytes()
+        raw_bytes = read_bounded_csv_bytes(csv_path)
         source_sha = calculate_bytes_sha256(raw_bytes)
         model_id = uuid4() if purpose == DatasetPurpose.PREDICTION else None
         context = PipelineContext.from_task(
@@ -500,7 +502,7 @@ class IronManufacturingPipeline:
         factory_id: UUID,
         process_id: str,
         target_model_version_id: UUID,
-        comparison: PromotionComparison,
+        comparison: PromotionComparison | None = None,
         requested_by: str,
         reason: str,
     ) -> ModelRegistryEntry:

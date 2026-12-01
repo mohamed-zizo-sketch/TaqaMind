@@ -1,0 +1,131 @@
+{
+    "manifest_version":  "1.1.0",
+    "sector":  "iron_manufacturing",
+    "branch":  "feature/iron_manufacturing/sector-readiness-wp10",
+    "approved_parent_commit":  "5455cc8fd8114aaea7057f63ea1bfc708d91667a",
+    "pinned_wp05_compatibility_commit":  "27cce635d6d7cf371c9bbb86ebe37f8153c8c913",
+    "upstream_status":  {
+                            "wp06_published":  "416e4b6b8b3286eaa18d87f160d619a2c9eb3787",
+                            "wp07_published":  "afaa4d3ab92504a522854ed7cb3df356c21c620d",
+                            "wp08_status":  "Checkpoint A accepted; Checkpoint B authorized and in progress",
+                            "integrated_into_this_branch":  false
+                        },
+    "reviewed_baseline_patch":  {
+                                    "path":  "docs/domains/iron_manufacturing/IRON_Final.patch",
+                                    "size_bytes":  291391,
+                                    "sha256":  "e636bd10d1eb7f667610733d08369db38c9a96818d32376b6fdba023fcd10afa"
+                                },
+    "generated_at":  "2026-12-01T01:42:09.3977883+02:00",
+    "deliverables":  [
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Checkpoint_B_Implementation.md",
+                             "size_bytes":  25936,
+                             "sha256":  "9b1e0fa25d8a68acdded06a32e9629f308907afa1bb872910c781d0541f0f96a"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Checkpoint_C_Closure.md",
+                             "size_bytes":  21932,
+                             "sha256":  "c435af2a604e20a8bb58ccf915dec92f36151bd81ba8204303f21eb3e3edb741"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Checkpoint_C_Numerical_Closure.md",
+                             "size_bytes":  8186,
+                             "sha256":  "b6341a179261853524e0bb534a4eec42e1685b04b3caec22cc32fa248bdc4e0a"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Scientific_Decisions.md",
+                             "size_bytes":  17384,
+                             "sha256":  "3d653a126d92bcb8f7b724c81d0643381134f6a7157efbe1b5e6a8e4e9a7794d"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Core_Integration_Requests.md",
+                             "size_bytes":  14872,
+                             "sha256":  "e993be28068e95e3f39ff897dc5dfe81edebaf66b589e2241ad4cdf8d9010da8"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Final.patch",
+                             "size_bytes":  291391,
+                             "sha256":  "e636bd10d1eb7f667610733d08369db38c9a96818d32376b6fdba023fcd10afa"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_PreFix_Regression.log",
+                             "size_bytes":  53468,
+                             "sha256":  "04a24c9653296c2f196d9918ac266bc01e1af39ca2170eae7574deb0b26d5a98"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Develop_Regression.log",
+                             "size_bytes":  9289,
+                             "sha256":  "7cb97c2ba6e6ae1bb0b1ca3c1f3e3342cb6409fe3f188da874832fc9db729e38"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_WP05_Compatibility.log",
+                             "size_bytes":  21286,
+                             "sha256":  "fe44b9df09ae33ebf4825237848d3f82ab48457209a7c0578821b1387bec3bb0"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_Runtime_Benchmark.csv",
+                             "size_bytes":  2286,
+                             "sha256":  "40d43a1a8f122764c1e52dea8fa13a00458ded695a83db9f634acf61eb5c86e7"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_PreFix.log",
+                             "size_bytes":  5325,
+                             "sha256":  "c88ca087cd1bf593b53ef30ffc9a784076970ddebde230f764da6b1c105138ff"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Focused.log",
+                             "size_bytes":  5977,
+                             "sha256":  "63e3aab6fca72a3c8d2dfaba6e58bad17fa5f90b1209452c71d25fbd6f2d9c12"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Develop_Regression.log",
+                             "size_bytes":  9942,
+                             "sha256":  "2258ec261129c22fc9cc745a3f8e720292e6b439c5a05efe310d3a19dbb83e57"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_WP05_Compatibility.log",
+                             "size_bytes":  23251,
+                             "sha256":  "1a82d0ed7a269c50c1bdf55d424bf19a6e284c3ff11973027d1760d9f6311b0e"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Runtime_Benchmark.csv",
+                             "size_bytes":  1846,
+                             "sha256":  "1ce0b9ffa4101789f26815f7d4745d27a30ada12dae9312b834ed59798e576dd"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Numerical_PreFix.log",
+                             "size_bytes":  2905,
+                             "sha256":  "f3506713470604a8eb0ecc839ee1f4864cb64574cf937b9bad02be89fa145424"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Numerical_Focused.log",
+                             "size_bytes":  2633,
+                             "sha256":  "190c5489a82136cdd4c2ca7b01dd7ade3e252740f980ae34cfc5b353a64f066c"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Final_Develop_Regression.log",
+                             "size_bytes":  10054,
+                             "sha256":  "69ef052b83b232c7f51efb9f5b755ab8b094e143fef2761ff8735bd12e91e856"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Final_WP05_Compatibility.log",
+                             "size_bytes":  23434,
+                             "sha256":  "baefc2f2ddfeed7be6abefbdc056d34917710036b7ed0e1d1ecd93db3a4678bd"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/IRON_C_Numerical_Benchmark.csv",
+                             "size_bytes":  1442,
+                             "sha256":  "5c94895449c3974fececb2ed31ba6bef1c16bb391579196ce53c80729c461e6d"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/iron_checkpoint_c_benchmark.py",
+                             "size_bytes":  12393,
+                             "sha256":  "e5650e0a87915866934fed1194976edc03819a26c2798692ce00948570262e18"
+                         },
+                         {
+                             "path":  "docs/domains/iron_manufacturing/iron_runtime_benchmark.py",
+                             "size_bytes":  12771,
+                             "sha256":  "bc05c1133bdad65bf402523f5e797b34c5444599a35a6eb045a383b9f0e0bdf1"
+                         }
+                     ]
+}

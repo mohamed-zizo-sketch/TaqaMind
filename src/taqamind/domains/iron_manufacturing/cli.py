@@ -21,8 +21,6 @@ from taqamind.core.contracts import (
 from taqamind.core.interfaces import (
     AcceptancePolicy,
     ModelScope,
-    ModelTransitionAction,
-    ModelTransitionRequest,
     TrainingMode,
 )
 from taqamind.domains.iron_manufacturing.config import DOMAIN_ID
@@ -55,9 +53,7 @@ def _resolve_confirmation(args: argparse.Namespace) -> TargetConfirmation | None
     if confirmed_by:
         confirmed_at_raw = getattr(args, "confirmed_at", None)
         confirmed_at = (
-            datetime.fromisoformat(confirmed_at_raw)
-            if confirmed_at_raw
-            else datetime.now(UTC)
+            datetime.fromisoformat(confirmed_at_raw) if confirmed_at_raw else datetime.now(UTC)
         )
         return TargetConfirmation(
             status=ConfirmationStatus.CONFIRMED,
@@ -353,18 +349,12 @@ def _run_energy_cli(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "rollback":
-        active = service.core.model_registry.get_active(scope=scope)
-        entry = service.core.model_registry.transition(
-            request=ModelTransitionRequest(
-                scope=scope,
-                action=ModelTransitionAction.ROLLBACK,
-                target_model_version_id=args.target_version_id,
-                expected_active_model_version_id=(
-                    active.version.model_version_id if active is not None else None
-                ),
-                requested_by=args.requested_by,
-                reason=args.reason,
-            )
+        entry = service.rollback_model(
+            factory_id=args.factory_id,
+            process_id=args.process,
+            target_archived_version_id=args.target_version_id,
+            requested_by=args.requested_by,
+            reason=args.reason,
         )
         print(
             json.dumps(

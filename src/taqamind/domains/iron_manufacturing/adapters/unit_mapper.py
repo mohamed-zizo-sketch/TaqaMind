@@ -34,6 +34,7 @@ from taqamind.core.contracts import (
     ValidationSeverity,
 )
 from taqamind.core.feature_engineering import DerivedFeatureSpec, DeterministicFeatureEngineer
+from taqamind.core.ingestion.safe_csv import SafeCsvError
 from taqamind.core.interfaces.artifacts import (
     ArtifactFormat,
     ArtifactReference,
@@ -66,6 +67,9 @@ from taqamind.core.interfaces.results import (
 from taqamind.core.interfaces.storage import DatasetArtifactStorage
 from taqamind.core.mapping import DeterministicColumnMapper
 from taqamind.core.validation import ContractSemanticValidator
+from taqamind.domains.iron_manufacturing._core_compat import (
+    read_verified_artifact_dataframe,
+)
 from taqamind.domains.iron_manufacturing.common.normalization import normalize_header
 from taqamind.domains.iron_manufacturing.common.units import (
     UnitConversionError,
@@ -325,8 +329,7 @@ class IronUnitAwareColumnMapper(ColumnMapper):
                             severity=ValidationSeverity.CRITICAL,
                             impact=IssueImpact.BLOCKING,
                             message=(
-                                "Required contract columns were not mapped: "
-                                f"{list(missing_req)}."
+                                f"Required contract columns were not mapped: {list(missing_req)}."
                             ),
                             columns=missing_req,
                             recommendation=(
@@ -356,10 +359,12 @@ class IronUnitAwareColumnMapper(ColumnMapper):
             )
 
         # Validate every declared unit conversion before transforming values (AUD-001)
+        col_map = contract.column_map
         unit_issues: list[ValidationIssue] = []
         for entry in entries:
             if entry.canonical_unit is None:
                 continue
+            feature = col_map[entry.canonical_column]
             if entry.source_unit is None:
                 unit_issues.append(
                     ValidationIssue(
@@ -376,6 +381,20 @@ class IronUnitAwareColumnMapper(ColumnMapper):
                 )
                 continue
             if entry.source_unit != entry.canonical_unit:
+                if feature.data_type not in {DataType.INTEGER, DataType.FLOAT}:
+                    unit_issues.append(
+                        ValidationIssue(
+                            code="INVALID_UNIT_CONVERSION",
+                            stage=PipelineStage.COLUMN_MAPPING,
+                            severity=ValidationSeverity.ERROR,
+                            impact=IssueImpact.BLOCKING,
+                            message=(
+                                f"Unit conversion requires a numeric feature: '{feature.name}'."
+                            ),
+                            columns=(entry.canonical_column,),
+                        )
+                    )
+                    continue
                 try:
                     get_conversion_factor(entry.source_unit, entry.canonical_unit)
                 except UnitConversionError as exc:
@@ -397,12 +416,28 @@ class IronUnitAwareColumnMapper(ColumnMapper):
                 issues=unit_issues,
             )
 
-        # AUD-004: preserve string/category columns verbatim when reading CSV
-        with self._storage.open_verified(
-            factory_id=context.factory_id,
-            reference=artifact.reference,
-        ) as stream:
-            df = pd.read_csv(stream, keep_default_na=True, dtype=dtype_hints)
+        # AUD-004 & IR-R11: read verified artifact via Core SafeCsvReader (preserves strings)
+        try:
+            df = read_verified_artifact_dataframe(
+                self._storage,
+                context.factory_id,
+                artifact,
+            )
+        except SafeCsvError as exc:
+            return self._blocked_result(
+                context=context,
+                artifact=artifact,
+                started_at=started_at,
+                issues=[
+                    ValidationIssue(
+                        code=exc.code,
+                        stage=PipelineStage.COLUMN_MAPPING,
+                        severity=ValidationSeverity.CRITICAL,
+                        impact=IssueImpact.BLOCKING,
+                        message=str(exc),
+                    )
+                ],
+            )
 
         rename_map = {entry.source_column: entry.canonical_column for entry in entries}
         canonical_order = [
@@ -410,17 +445,37 @@ class IronUnitAwareColumnMapper(ColumnMapper):
         ]
         mapped_df = df[list(rename_map.keys())].rename(columns=rename_map)[canonical_order].copy()
 
+        conversion_issues: list[ValidationIssue] = []
         for entry in entries:
             if (
                 entry.canonical_unit is not None
                 and entry.source_unit is not None
                 and entry.source_unit != entry.canonical_unit
             ):
-                mapped_df[entry.canonical_column] = convert_series_unit(
-                    mapped_df[entry.canonical_column],
-                    entry.source_unit,
-                    entry.canonical_unit,
-                )
+                try:
+                    mapped_df[entry.canonical_column] = convert_series_unit(
+                        mapped_df[entry.canonical_column],
+                        entry.source_unit,
+                        entry.canonical_unit,
+                    )
+                except UnitConversionError as exc:
+                    conversion_issues.append(
+                        ValidationIssue(
+                            code="INVALID_UNIT_CONVERSION",
+                            stage=PipelineStage.COLUMN_MAPPING,
+                            severity=ValidationSeverity.ERROR,
+                            impact=IssueImpact.BLOCKING,
+                            message=str(exc),
+                            columns=(entry.canonical_column,),
+                        )
+                    )
+        if conversion_issues:
+            return self._blocked_result(
+                context=context,
+                artifact=artifact,
+                started_at=started_at,
+                issues=conversion_issues,
+            )
 
         mapped_bytes = mapped_df.to_csv(index=False).encode("utf-8")
         mapped_ref = ArtifactReference(
@@ -516,18 +571,16 @@ class IronSemanticValidator(SemanticValidator):
         artifact: DatasetArtifact,
         contract: DatasetContract,
     ) -> StageResult:
-        core_result = self._inner.validate(
-            context=context, artifact=artifact, contract=contract
-        )
+        core_result = self._inner.validate(context=context, artifact=artifact, contract=contract)
         validator_fn = self._process_validators.get(contract.process)
         if validator_fn is None or core_result.report is None:
             return core_result
 
-        with self._storage.open_verified(
-            factory_id=context.factory_id,
-            reference=artifact.reference,
-        ) as stream:
-            df = pd.read_csv(stream, keep_default_na=True)
+        df = read_verified_artifact_dataframe(
+            self._storage,
+            context.factory_id,
+            artifact,
+        )
 
         extra_issues = validator_fn(df)
         if not extra_issues:
