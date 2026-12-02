@@ -1,0 +1,2 @@
+record_label,factory_id,site_name,timezone,process_id,machine_id,machine_technology,machine_rated_power_kw,meter_id,metering_boundary
+SYNTHETIC_DRY_RUN_EXAMPLE_ONLY,FAC-EG-001,Example_Mill_A,Africa/Cairo,weaving,LOOM-AJ-01,air_jet,7.5,MTR-LOOM-AJ-01,machine_drive_only
