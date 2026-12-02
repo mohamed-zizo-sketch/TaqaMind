@@ -1,0 +1,15 @@
+metric_id,operation,actual_inputs,scenario_ref,expected_result,observed_result,verification_class,limitations
+KPI-W01,SUM(waste_qty_i),12+8 yd; 0+15 kg,WALK-WW; WALK-KW,20.0 yd; 15.0 kg,20.0 yd; 15.0 kg,INDIVIDUALLY_EXECUTED_ASSERTION,Synthetic fixture only
+KPI-W02A,100*SUM(w)/SUM(p),"[10,19]/[50,950]",ORIG-01A; ORIG-08; WALK-WW/KW,2.9%,2.9%,INDIVIDUALLY_EXECUTED_ASSERTION,Synthetic fixture only
+KPI-W03,100*SUM(acc)/SUM(cons),460/500 kg,ORIG-02,92.0%,92.0%,INDIVIDUALLY_EXECUTED_ASSERTION,Closed synthetic balance only
+KPI-W10,SUM(scrap*c_wip),20 yd * 20 CUR/yd; 15 kg * 120 CUR/kg,WALK-WW; SCEN-03,400.0 CUR; 1800.0 CUR,400.0 CUR; 1800.0 CUR,INDIVIDUALLY_EXECUTED_ASSERTION,Synthetic CUR only
+KPI-W11,Net accounting/cash waste+rework,1800-250+20+270 CUR,ORIG-03A; WALK-KW,1840.0 CUR,1840.0 CUR,INDIVIDUALLY_EXECUTED_ASSERTION,Excludes 350 CUR opportunity loss
+KPI-E01,SUM(measured_kwh_i),450+400; 180+320 kWh,WALK-WE; WALK-KE,850.0; 500.0 kWh,850.0; 500.0 kWh,INDIVIDUALLY_EXECUTED_ASSERTION,COLLECTION_MODE_ONLY; synthetic
+KPI-E02,Tariff component sum,300*1.5+200*2.4+40*15+100+0 other +14% tax,ORIG-05; WALK-KE,1858.2 CUR,1858.2 CUR,INDIVIDUALLY_EXECUTED_ASSERTION,No invented Egyptian tariffs
+KPI-E03,SUM(kwh)/SUM(output),"[180,320]/[150,250] kg",ORIG-04; WALK-KE; WALK-WE,1.25 kWh/kg,1.25 kWh/kg,INDIVIDUALLY_EXECUTED_ASSERTION,Homogeneous boundary only
+KPI-E08,Shared utility conserved alloc,"1000 kWh; shares A=0.45, B=0.40",SCEN-08A; SCEN-08B; WALK-WE,450/400/res=150 kWh,450.0/400.0/res=150.0 kWh,INDIVIDUALLY_EXECUTED_ASSERTION,Residual != proven physical leakage
+KPI-E10,TOU scenario delta,100 kWh peak->offpeak * 1.14,ORIG-06; WALK-KE,-102.6 CUR,-102.6 CUR,INDIVIDUALLY_EXECUTED_ASSERTION,HYPOTHETICAL_SCENARIO_ONLY
+PROXY-W01,SUM(Rej_and_cut_Piece),full_weaving_dataset.csv (121148 rows),TX-BA-B Descriptive Audit,1884097.0 raw units,1884097.0 raw units,EXECUTED_IN_PUBLIC_PROXY_AUDIT,Unconfirmed unit; 61.45% duplicates
+PROXY-W03,Construction target share,full_weaving_dataset.csv top Construction,TX-BA-B Descriptive Audit,40x40/110x90 = 37.18%,40x40/110x90 = 37.18%,EXECUTED_IN_PUBLIC_PROXY_AUDIT,Recorded target share ONLY; not KPI-W12
+PROXY-K01,SUM(Reject_Qty_valid),raw_data_production_reports_20222.xlsx (8120 valid),TX-BA-B Descriptive Audit,1875.85 kg,1875.85 kg,EXECUTED_IN_PUBLIC_PROXY_AUDIT,4448 missing + 1 invalid excluded
+PROXY-K02,100*valid_rows/total_rows,8120 / 12569 * 100,TX-BA-B Descriptive Audit,64.60%,64.60%,EXECUTED_IN_PUBLIC_PROXY_AUDIT,Numerical coverage; not scientific qualification
