@@ -1,0 +1,44 @@
+[
+  {
+    "name": "IRON_OR_Checkpoint_A_Evidence.zip",
+    "bytes": 72065,
+    "sha256": "f94f6c657b8a99c06ed3f15c08e580495323b7264ee8b2be70a4dc9030054acd",
+    "disposition": "Problem discovery and industrial qualification"
+  },
+  {
+    "name": "IRON_OR_Checkpoint_B_Evidence.zip",
+    "bytes": 51819,
+    "sha256": "f5ca5ccd1e5e59f99b2684ecb2692648a65d15cc5e0196250e48f0b4163f2a37",
+    "disposition": "Mathematical definitions and independent small oracles"
+  },
+  {
+    "name": "IRON_OR_Checkpoint_C_Evidence.zip",
+    "bytes": 64563,
+    "sha256": "1c9bbe35d5cb78b15163eed5d2f023b1f918143afd907715f202fec30cd1891a",
+    "disposition": "Canonical data architecture and scenario provenance"
+  },
+  {
+    "name": "IRON_OR_Checkpoint_D_Evidence.zip",
+    "bytes": 198371,
+    "sha256": "f4728bae4e1b546eeedd1c67c64a399e156146da18593404bb5bafbfa2e2ec93",
+    "disposition": "Original benchmark, retained with successor qualifications"
+  },
+  {
+    "name": "IRON_OR_D_Final_Assurance_Evidence.zip",
+    "bytes": 1044354,
+    "sha256": "5877da1a50246d678f6ebfdd400a65f161730241fcc81126ecb62b60b23a3e06",
+    "disposition": "Candidate preservation and numerical assurance, superseded for grant authority"
+  },
+  {
+    "name": "IRON_OR_D_Authority_Binding_Closure.zip",
+    "bytes": 77832,
+    "sha256": "8d19743db99c7d2748f743c783ad49f25ffeae240d43778f92bc3814cea61440",
+    "disposition": "Corrected authority for the historical candidate population"
+  },
+  {
+    "name": "IRON_OR_Checkpoint_E_Evidence.zip",
+    "bytes": 83381,
+    "sha256": "f57edd819b8a48851198c27a3fff6c1e66dbd13d40cd90ad17db0c1291a5753e",
+    "disposition": "Accepted bounded multi-objective and scenario research"
+  }
+]
