@@ -1,0 +1,6 @@
+capability_or_entity,owner_workstream,reconciliation,status
+"Canonical Instance Sealing, Numerical Policies & Solver Adapters",SHARED_OPTIMIZATION_CORE,Reconciled with Iron OR (d0b5349e) & Food OR (b6318168),UNFROZEN_RESEARCH
+"Unique Attempt Authorization, Captures, Verifier & Receipts",SHARED_OPTIMIZATION_CORE,Reconciled with Iron OR & Food OR,UNFROZEN_RESEARCH
+"Textile Weaving/Knitting Physics, BOM & Warp/Gauge Setups",TEXTILE_DOMAIN_EXTENSION,Bridges TX-BA (dcb6fcb9),FINAL_RESEARCH_SPEC
+"Immutable Instance, Authorization, Capture & Receipt Ledger",DB-R (Khaled),Logical persistence requirements only; zero PostgreSQL DDL,HANDOVER_READY
+Async App Job Identity vs Authoritative Optimization Execution,BE-R (Mohamed Mansour),Logical service boundary only; zero API routes/DTOs,HANDOVER_READY

@@ -1,0 +1,11 @@
+exp_id,instance_id,problem_family,native_status,verified_outcome,preservation_note
+EXP-D01,REF-W-P01-01,TX-OR-P01,NATIVE_OPTIMAL,"x=(62.5,37.5), cost=1075.0 CUR",Preserved TX-OR-D
+EXP-D02,REF-W-P01-02,TX-OR-P01,NATIVE_OPTIMAL,"3 beams (50m), cost=1700.0 CUR",Preserved TX-OR-D
+EXP-D03,REF-K-P01-04,TX-OR-P01,NATIVE_OPTIMAL,"80/40 kg, cost=2200.0 CUR, yarn=126 kg",Preserved TX-OR-D
+EXP-D04,REF-K-P01-04,TX-OR-P01,SOLVER_INELIGIBLE,Ineligible for MinCostFlow,Preserved TX-OR-D
+EXP-D05,REF-W-P02-06,TX-OR-P02,NATIVE_OPTIMAL,"T=0, S=2, Cmax=11 (outage 5..7)",Preserved TX-OR-D
+EXP-D06A,REF-W-P02-07,TX-OR-P02,NATIVE_OPTIMAL,"(T=2, S=3)",Preserved TX-OR-D
+EXP-D06B,REF-W-P02-07,TX-OR-P02,NATIVE_OPTIMAL,"(T=4, S=1)",Preserved TX-OR-D
+EXP-D07,REF-K-P02-08,TX-OR-P02,NATIVE_OPTIMAL,"T=0, Cmax=4 (parallel machines)",Preserved TX-OR-D
+EXP-D08,REF-K-P02-09,TX-OR-P02,NATIVE_OPTIMAL,T=1 (KJ2->KJ1 directional only),Preserved TX-OR-D
+EXP-D09,REF-W-P01-INF,TX-OR-P01,INFEASIBLE,Valid instance proven infeasible,Preserved TX-OR-D

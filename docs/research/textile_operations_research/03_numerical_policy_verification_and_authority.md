@@ -1,0 +1,8 @@
+# 03 — Numerical Policy, Independent Verification & Complete Attempt Authority
+
+- **Three Numerical Policies (`TX-OR-D-R01`):**
+  1. `DEC_1E12_1E18_EXACT`: Exact `Decimal` verification with bounded integer scaling (`<= 10^12` qty, `<= 10^18` obj, zero tiny-value erasure) — eliminates IEEE-754 float drift (`Decimal("0.3") == 3 * Decimal("0.1")`). Native HiGHS solving is explicitly distinguished from independent exact post-verification.
+  2. `DEC_LP_1E7_TOL`: Float64 LP verification with `MIN_SUPPORTED_LP_DEMAND = 1e-6` and explicit rejection of unfulfilled positive mandatory demand (`UNFULFILLED_MANDATORY_DEMAND`).
+  3. `INT_TICKS_V1`: Strict integer checks (`tol = 0`, rejecting `bool` and `float`).
+- **Complete Persisted Attempt Evidence & Offline Verification (`TX-OR-EF-R03`):** Every authorized run creates an immutable per-attempt directory persisting `instance.json`, `protocol.json`, `solver_config.json`, and `authorization.json` **before** invoking `scipy==1.18.1`, followed by `capture.json` (including `raw_x_values`, canonical `extracted_candidate`, `passed_options` vs `unsupported_options`, `bound_source`/`gap_source`, and `capture_digest`) and `receipt.json`. `verify_preserved_attempt_offline()` re-verifies digests and candidate feasibility directly from disk **without** rerunning any solver.
+- **Mandatory Campaign Success Gate (`TX-OR-EF-R04`):** `validate_campaign_success_gate()` enforces explicit non-`assert` checks (active under `Python -O`) over native termination, verifier feasibility, objective recomputation, constraint caps, offline re-verification, and continuous robust benchmarks — preserving evidence before raising on any failure.

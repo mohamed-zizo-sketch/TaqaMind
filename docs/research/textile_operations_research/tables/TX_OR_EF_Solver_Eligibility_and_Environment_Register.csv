@@ -1,0 +1,5 @@
+solver_family,env_status,eligible_scope,limitation_note
+HiGHS LP (scipy 1.18.1),INSTALLED_VERIFIED,P01-CONT (DEC_LP_1E7_TOL),"Passed: time_limit; unsupported in SciPy: threads, seed"
+HiGHS MILP (scipy 1.18.1),INSTALLED_VERIFIED,P01-FC/DISC; small bounded P02 (INT_TICKS_V1),"Passed: time_limit, mip_rel_gap; not a final production solver selection"
+OR-Tools MinCostFlow,NOT_INSTALLED,Strictly restricted unit-flow P01 only,REF-K-P01-04 mathematically SOLVER_INELIGIBLE
+OR-Tools CP-SAT,NOT_INSTALLED,Future multi-machine P02 target,Never fabricated without actual OR-Tools availability
