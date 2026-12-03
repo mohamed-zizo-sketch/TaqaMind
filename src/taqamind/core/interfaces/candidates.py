@@ -288,6 +288,7 @@ class TrainingExecutionProvenance(BaseModel):
 
     implementation_override_sha256: SHA256Digest | None = None
     execution_policy_version: Literal[1] | None = None
+    preparation_semantic_sha256: SHA256Digest | None = None
 
 
 class TrainingRunResult(BaseModel):

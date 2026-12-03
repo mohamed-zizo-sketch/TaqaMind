@@ -25,8 +25,23 @@ _DIR_FSYNC_UNSUPPORTED_ERRNOS = frozenset(
 def _strip_long_prefix(path: Path) -> Path:
     raw = str(path)
     if raw.startswith("\\\\?\\"):
+        if raw.startswith("\\\\?\\UNC\\"):
+            return Path("\\\\" + raw[8:])
         return Path(raw[4:])
     return path
+
+
+def _to_long_path(path: Path) -> Path:
+    """Apply Windows extended-length prefix when resolved path approaches MAX_PATH."""
+    if os.name != "nt":
+        return path
+    resolved = _strip_long_prefix(path).resolve()
+    raw = str(resolved)
+    if len(raw) < 240:
+        return resolved
+    if raw.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + raw.lstrip("\\"))
+    return Path("\\\\?\\" + raw)
 
 
 def safe_resolve(root: Path, *parts: str) -> Path:
@@ -62,18 +77,20 @@ def fsync_directory(directory: Path) -> None:
 
 def atomic_write_text(path: Path, content: str, *, fsync: bool = True) -> None:
     """Write text atomically via same-directory temp file, flush/fsync, and os.replace."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, raw_tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=path.parent)
-    tmp_path = Path(raw_tmp)
+    long_target = _to_long_path(path)
+    long_parent = long_target.parent
+    long_parent.mkdir(parents=True, exist_ok=True)
+    fd, raw_tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=long_parent)
+    tmp_path = _to_long_path(Path(raw_tmp))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content)
             handle.flush()
             if fsync:
                 os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
+        os.replace(tmp_path, long_target)
         if fsync:
-            fsync_directory(path.parent)
+            fsync_directory(long_parent)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise

@@ -24,13 +24,12 @@ from taqamind.domains.iron_manufacturing import (
     IronManufacturingPipeline,
     get_iron_task,
 )
-from taqamind.domains.iron_manufacturing.adapters.readiness_and_splitting import (
-    build_record_scope,
-)
 from taqamind.domains.iron_manufacturing.common.synthetic import (
     generate_synthetic_eaf_dataset,
 )
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
+    build_record_scope,
+    read_artifact_df,
     register_dataset_lineage,
 )
 from tests.domains.iron_manufacturing.conftest import FACTORY_A_ID, FACTORY_B_ID
@@ -63,11 +62,12 @@ def _make_engineered_artifact(
         metadata=DatasetMetadata.create_raw(context=ctx, source_file_sha256=sha),
         reference=ref,
     )
-    reg_res = pipeline.dataset_registry.register(factory_id=factory_id, artifact=raw_art)
-    ing = pipeline.ingestion.ingest(context=ctx, artifact=raw_art, contract=contract)
+    composed = pipeline.compose_process("eaf_meltshop")
+    reg_res = composed.dataset_registry.register(factory_id=factory_id, artifact=raw_art)
+    ing = composed.ingestion.ingest(context=ctx, artifact=raw_art, contract=contract)
     assert ing.output_artifact is not None
-    pipeline.dataset_registry.register(factory_id=factory_id, artifact=ing.output_artifact)
-    prop = pipeline.column_mapper.propose_mapping(
+    composed.dataset_registry.register(factory_id=factory_id, artifact=ing.output_artifact)
+    prop = composed.mapper.propose_mapping(
         context=ctx, artifact=ing.output_artifact, contract=contract
     )
     from taqamind.core.interfaces import ApprovedMapping
@@ -81,21 +81,19 @@ def _make_engineered_artifact(
     approved = ApprovedMapping(
         proposal=prop.model_copy(update={"entries": entries}),
         approved_by="tester",
-        confirmed_source_columns=tuple(
-            e.source_column for e in entries if e.requires_confirmation
-        ),
+        confirmed_source_columns=tuple(e.source_column for e in entries if e.requires_confirmation),
     )
-    mapped = pipeline.column_mapper.apply_mapping(
+    mapped = composed.mapper.apply_mapping(
         context=ctx, artifact=ing.output_artifact, contract=contract, mapping=approved
     )
     assert mapped.output_artifact is not None
-    pipeline.dataset_registry.register(factory_id=factory_id, artifact=mapped.output_artifact)
-    cleaned = pipeline.data_cleaner.clean(
+    composed.dataset_registry.register(factory_id=factory_id, artifact=mapped.output_artifact)
+    cleaned = composed.cleaner.clean(
         context=ctx, artifact=mapped.output_artifact, contract=contract
     )
     assert cleaned.output_artifact is not None
-    pipeline.dataset_registry.register(factory_id=factory_id, artifact=cleaned.output_artifact)
-    eng = pipeline.feature_engineer.engineer(
+    composed.dataset_registry.register(factory_id=factory_id, artifact=cleaned.output_artifact)
+    eng = composed.feature_engineer.engineer(
         context=ctx, artifact=cleaned.output_artifact, contract=contract
     )
     assert eng.output_artifact is not None
@@ -144,11 +142,7 @@ def test_identical_features_distinct_business_keys_and_corrected_versions(
     ctx1, contract, art1, _ = _make_engineered_artifact(
         pipeline, FACTORY_A_ID, df, synthetic_confirmation
     )
-    from taqamind.domains.iron_manufacturing.adapters._store import (
-        read_artifact_df as _read_artifact_df,
-    )
-
-    eng_df1 = _read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art1)
+    eng_df1 = read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art1)
     lin1 = register_dataset_lineage(
         context=ctx1,
         artifact=art1,
@@ -161,10 +155,8 @@ def test_identical_features_distinct_business_keys_and_corrected_versions(
     assert lin1.manifest.memberships[0].record_id != lin1.manifest.memberships[1].record_id
 
     # Re-upload exact same records -> EXACT_MATCH
-    ctx2, _, art2, _ = _make_engineered_artifact(
-        pipeline, FACTORY_A_ID, df, synthetic_confirmation
-    )
-    eng_df2 = _read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art2)
+    ctx2, _, art2, _ = _make_engineered_artifact(pipeline, FACTORY_A_ID, df, synthetic_confirmation)
+    eng_df2 = read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art2)
     lin2 = register_dataset_lineage(
         context=ctx2,
         artifact=art2,
@@ -182,7 +174,7 @@ def test_identical_features_distinct_business_keys_and_corrected_versions(
     ctx3, _, art3, _ = _make_engineered_artifact(
         pipeline, FACTORY_A_ID, df_corr, synthetic_confirmation
     )
-    eng_df3 = _read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art3)
+    eng_df3 = read_artifact_df(pipeline.dataset_storage, FACTORY_A_ID, art3)
     with pytest.raises(ValueError, match="explicit correction confirmation"):
         register_dataset_lineage(
             context=ctx3,
@@ -262,9 +254,10 @@ def test_cross_factory_isolation_enforced(
     assert pred_b.status == "blocked"
     assert "No active model" in (pred_b.blocked_reason or "")
 
-    assert pipeline.get_model_info(factory_id=FACTORY_B_ID, process_id="eaf_meltshop")[
-        "active_model"
-    ] is None
+    assert (
+        pipeline.get_model_info(factory_id=FACTORY_B_ID, process_id="eaf_meltshop")["active_model"]
+        is None
+    )
 
     with pytest.raises(RegistryNotFoundError):
         pipeline.dataset_registry.get(

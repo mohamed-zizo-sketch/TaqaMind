@@ -14,6 +14,7 @@ import pandas as pd
 
 from taqamind.core.automl.candidate_bundle import (
     bundle_prediction,
+    read_verified_model_payload,
     validate_candidate_bundle,
 )
 from taqamind.core.automl.data_access import convert_dataframe_by_contract
@@ -26,7 +27,7 @@ from taqamind.core.interfaces.data_access import (
     DataAccessDeniedError,
     validate_active_model_access,
 )
-from taqamind.core.interfaces.dataset import DatasetArtifact
+from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetState
 from taqamind.core.interfaces.dataset_registry import (
     DatasetRegistry,
     RecordLineageRegistry,
@@ -205,6 +206,7 @@ class CorePredictionEngine(PredictionEngine):
         artifact: DatasetArtifact,
         contract: DatasetContract,
         model: PredictionModelIdentity,
+        preparation_semantic_sha256: str | None = None,
     ) -> PredictionBatchResult:
         started_at = datetime.now(UTC)
         validate_prediction_request(
@@ -254,12 +256,81 @@ class CorePredictionEngine(PredictionEngine):
                 "Requested model version is not the currently active model."
             )
 
+        validate_active_model_access(context=context, entry=active, contract=contract)
+
+        model_prep_sha = active.version.preparation_semantic_sha256
+        artifact_trans = registered.metadata.transformation
+        artifact_prep_sha = (
+            artifact_trans.preparation_semantic_sha256 if artifact_trans is not None else None
+        )
+        if model_prep_sha is not None:
+            if preparation_semantic_sha256 is None:
+                raise DataAccessDeniedError(
+                    "PREDICTION_PREPARATION_REQUIRED: Active model requires verified "
+                    "preparation semantic identity."
+                )
+            if preparation_semantic_sha256 != model_prep_sha:
+                raise DataAccessDeniedError(
+                    "PREDICTION_PREPARATION_INCOMPATIBLE: Current preparation semantics "
+                    "do not match the active model's training preparation identity."
+                )
+            if registered.metadata.state != DatasetState.ENGINEERED or artifact_trans is None:
+                raise DataAccessDeniedError(
+                    "PREDICTION_ARTIFACT_STATE_INVALID: Prediction against a C0-governed "
+                    "model requires an authoritative ENGINEERED dataset revision."
+                )
+            if artifact_prep_sha is None:
+                raise DataAccessDeniedError(
+                    "HISTORICAL_PREPARATION_UNVERIFIED: Prediction artifact lacks verified "
+                    "preparation semantic identity."
+                )
+            if artifact_prep_sha != model_prep_sha:
+                raise DataAccessDeniedError(
+                    "PREDICTION_PREPARATION_INCOMPATIBLE: Registered prediction artifact "
+                    "preparation provenance does not match the active model."
+                )
+            if artifact_trans.execution_id != context.execution_id:
+                raise DataAccessDeniedError(
+                    "PREDICTION_EXECUTION_MISMATCH: Registered prediction artifact execution "
+                    "identity does not match the prediction context."
+                )
+            try:
+                raw_root = self._dataset_registry.get(
+                    factory_id=context.factory_id,
+                    dataset_revision_id=registered.metadata.root_revision_id,
+                )
+            except RegistryError as exc:
+                raise DataAccessDeniedError(
+                    f"Prediction raw root revision provenance check failed: {exc}"
+                ) from exc
+            if (
+                raw_root.metadata.state != DatasetState.RAW
+                or raw_root.metadata.source_file_sha256 != registered.metadata.source_file_sha256
+            ):
+                raise DataAccessDeniedError(
+                    "PREDICTION_RAW_LINEAGE_MISMATCH: Engineered artifact root lineage "
+                    "disagrees with registered RAW dataset revision."
+                )
+            try:
+                raw_root.metadata.validate_scope(context)
+            except ValueError as exc:
+                raise DataAccessDeniedError(
+                    f"Prediction raw root revision failed scope validation: {exc}"
+                ) from exc
+        elif preparation_semantic_sha256 is not None or artifact_prep_sha is not None:
+            raise DataAccessDeniedError(
+                "HISTORICAL_PREPARATION_UNVERIFIED: Active model lacks verified "
+                "preparation semantic identity."
+            )
+
         with self._provider.open_bundle(
             context=context,
             entry=active,
             contract=contract,
         ) as bundle_stream:
-            bundle = pickle.loads(bundle_stream.read())
+            bundle = pickle.loads(
+                read_verified_model_payload(bundle_stream, reference=active.version.artifact)
+            )
 
         if not isinstance(bundle, dict):
             raise DataAccessDeniedError("Model bundle payload must be a mapping.")

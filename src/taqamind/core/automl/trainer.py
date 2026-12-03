@@ -449,6 +449,7 @@ class ControlledAutoMLTrainer(ModelTrainer):
             return RandomForestRegressor(
                 n_estimators=params["n_estimators"],
                 max_depth=params["max_depth"],
+                min_samples_leaf=params["min_samples_leaf"],
                 random_state=random_seed,
                 n_jobs=1,
             )
@@ -636,6 +637,7 @@ class ControlledAutoMLTrainer(ModelTrainer):
         contract: DatasetContract,
         configuration: TrainingConfiguration,
         policy: AcceptancePolicy,
+        preparation_semantic_sha256: str | None = None,
     ) -> TrainingRunResult:
         started = monotonic()
         from taqamind.core.automl._candidate_execution import execute_trial
@@ -730,6 +732,7 @@ class ControlledAutoMLTrainer(ModelTrainer):
                     preprocessing_version=PREPROCESSING_VERSION,
                     implementation_override_sha256=self._implementation_override_sha256,
                     execution_policy_version=POLICY_VERSION,
+                    preparation_semantic_sha256=preparation_semantic_sha256,
                 ),
             )
         except BaseException as exc:

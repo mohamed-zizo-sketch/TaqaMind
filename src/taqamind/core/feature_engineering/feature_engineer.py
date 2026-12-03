@@ -1,7 +1,7 @@
 """Deterministic and leakage-safe industrial feature engineering engine."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from io import BytesIO
 
@@ -14,6 +14,7 @@ from taqamind.core.contracts.enums import (
     FeatureAvailability,
     FeatureOrigin,
     IssueImpact,
+    MissingValuePolicy,
     PipelineStage,
     ReadinessStatus,
     ValidationSeverity,
@@ -40,6 +41,7 @@ from taqamind.core.interfaces.dataset import (
     DatasetColumnSchema,
     DatasetState,
 )
+from taqamind.core.interfaces.preparation_identity import PreparationStageDescriptor
 from taqamind.core.interfaces.processing import (
     FeatureEngineer,
     validate_processing_input,
@@ -85,17 +87,22 @@ class DeterministicFeatureEngineer(FeatureEngineer):
         *,
         derived_specs: tuple[DerivedFeatureSpec, ...] = (),
         allow_unverified_callbacks: bool = False,
+        allow_missing_optional_dependencies: bool = False,
         implementation_version: str = "0.6.0",
         delimiter: str = ",",
         max_rows: int | None = None,
         resource_policy: CsvResourcePolicy | None = None,
     ) -> None:
+        if type(allow_missing_optional_dependencies) is not bool:
+            raise TypeError("allow_missing_optional_dependencies must be a bool.")
         names = [spec.feature_name for spec in derived_specs]
         if len(names) != len(set(names)):
             raise ValueError("DerivedFeatureSpec feature_name entries must be unique.")
         self._storage = storage
+        self._ordered_specs = derived_specs
         self._specs = {spec.feature_name: spec for spec in derived_specs}
         self._allow_unverified_callbacks = allow_unverified_callbacks
+        self.__allow_missing_optional_dependencies = allow_missing_optional_dependencies
         self._implementation_version = implementation_version
         self._resource_policy = resolve_internal_csv_policy(resource_policy, max_rows=max_rows)
         self._reader = SafeCsvReader(delimiter=delimiter, resource_policy=self._resource_policy)
@@ -107,15 +114,53 @@ class DeterministicFeatureEngineer(FeatureEngineer):
             )
             for spec in derived_specs
         }
+        config_extra: dict[str, object] = {
+            "allow_unverified_callbacks": allow_unverified_callbacks,
+            "derived_specs": spec_fingerprint,
+        }
+        if allow_missing_optional_dependencies:
+            config_extra["allow_missing_optional_dependencies"] = True
         self._configuration_sha256 = csv_configuration_sha256(
             self._resource_policy,
             delimiter=delimiter,
-            extra={
-                "allow_unverified_callbacks": allow_unverified_callbacks,
-                "derived_specs": spec_fingerprint,
-            },
+            extra=config_extra,
         )
         self._converter = ContractTypeConverter()
+
+    @property
+    def _allow_missing_optional_dependencies(self) -> bool:
+        return self.__allow_missing_optional_dependencies
+
+    def preparation_descriptor(self) -> PreparationStageDescriptor:
+        """Return deeply immutable stage descriptor, rejecting arbitrary callable specs."""
+        ordered_specs: list[dict] = []
+        for spec in self._ordered_specs:
+            if not spec.is_restricted_row_local or spec.transform is None:
+                raise ValueError(
+                    f"UNTRUSTED_PREPARATION_COMPONENT: Derived feature '{spec.feature_name}' "
+                    "uses an arbitrary callable and cannot participate in canonical "
+                    "preparation identity."
+                )
+            ordered_specs.append(
+                {
+                    "feature_name": spec.feature_name,
+                    "transform": spec.transform.model_dump(mode="json"),
+                }
+            )
+        policy: dict[str, object] = {
+            "delimiter": self._reader._delimiter,
+            "reader_version": self._reader.VERSION,
+            "resource_policy": asdict(self._resource_policy),
+            "allow_unverified_callbacks": self._allow_unverified_callbacks,
+            "derived_specs": ordered_specs,
+        }
+        if self._allow_missing_optional_dependencies:
+            policy["allow_missing_optional_dependencies"] = True
+        return PreparationStageDescriptor(
+            component=f"{type(self).__module__}.{type(self).__qualname__}",
+            implementation_version=self._implementation_version,
+            policy=policy,
+        )
 
     def engineer(
         self,
@@ -249,6 +294,7 @@ class DeterministicFeatureEngineer(FeatureEngineer):
         # Pre-execution structural, leakage, spec, and dependency validation.
         planned_available = set(engineered_df.columns)
         executable_derived: list = []
+        optional_na_features: set[str] = set()
 
         for feature in ordered_derived:
             if (
@@ -420,6 +466,36 @@ class DeterministicFeatureEngineer(FeatureEngineer):
                 dep for dep in feature.derived_from if dep not in planned_available
             )
             if missing_deps:
+                optional_deps_ok = (
+                    self._allow_missing_optional_dependencies
+                    and not feature.required
+                    and feature.nullable
+                    and feature.missing_policy == MissingValuePolicy.IMPUTE
+                    and all(
+                        (dep_f := column_map.get(dep)) is not None
+                        and not dep_f.required
+                        and dep_f.nullable
+                        for dep in missing_deps
+                    )
+                )
+                if optional_deps_ok:
+                    issues.append(
+                        ValidationIssue(
+                            code="OPTIONAL_DERIVED_DEPENDENCIES_ABSENT",
+                            stage=PipelineStage.FEATURE_ENGINEERING,
+                            severity=ValidationSeverity.INFO,
+                            impact=IssueImpact.NONE,
+                            message=(
+                                f"Optional derived feature '{feature.name}' skipped because "
+                                "optional dependencies are absent."
+                            ),
+                            columns=missing_deps,
+                        )
+                    )
+                    optional_na_features.add(feature.name)
+                    planned_available.add(feature.name)
+                    executable_derived.append((feature, spec))
+                    continue
                 issues.append(
                     ValidationIssue(
                         code="MISSING_DERIVED_DEPENDENCIES",
@@ -445,7 +521,19 @@ class DeterministicFeatureEngineer(FeatureEngineer):
             )
 
         # Execute validated derived transforms in topological order; fail closed on first error.
+        _na_dtypes = {
+            DataType.FLOAT: "Float64",
+            DataType.INTEGER: "Int64",
+            DataType.BOOLEAN: "boolean",
+        }
         for feature, spec in executable_derived:
+            if feature.name in optional_na_features:
+                engineered_df[feature.name] = pd.Series(
+                    [pd.NA] * len(engineered_df),
+                    index=engineered_df.index,
+                    dtype=_na_dtypes.get(feature.data_type, "string"),
+                )
+                continue
             dep_frame = engineered_df.loc[:, list(feature.derived_from)].copy()
             try:
                 if spec.transform is not None:

@@ -1,5 +1,7 @@
 """Deterministic canonical column mapping engine."""
 
+import re
+from dataclasses import asdict
 from datetime import UTC, datetime
 from io import BytesIO
 
@@ -9,6 +11,7 @@ from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.contracts.enums import (
     DatasetPurpose,
     DataType,
+    FeatureRole,
     IssueImpact,
     PipelineStage,
     ValidationSeverity,
@@ -31,6 +34,7 @@ from taqamind.core.interfaces.dataset import (
     DatasetColumnSchema,
     DatasetState,
 )
+from taqamind.core.interfaces.preparation_identity import PreparationStageDescriptor
 from taqamind.core.interfaces.processing import (
     ColumnMapper,
     validate_approved_mapping,
@@ -54,6 +58,44 @@ from taqamind.core.mapping.unit_conversion import (
     UnitConverter,
 )
 
+_IRON_ARABIC_DIACRITICS = re.compile(r"[\u064B-\u065F\u0670]")
+_IRON_AMBIGUOUS_RAW_HEADERS: frozenset[str] = frozenset(
+    {
+        "weight",
+        "mass",
+        "energy",
+        "power",
+        "temp",
+        "temperature",
+        "waste",
+        "scrap",
+        "yield",
+        "cost",
+        "output",
+        "input",
+        "quantity",
+        "amount",
+        "الوزن",
+        "الكميه",
+        "الطاقه",
+        "الحراره",
+        "الهالك",
+        "التكلفه",
+    }
+)
+
+
+def _normalize_iron_header(raw: str) -> str:
+    """Normalize English/Arabic column headers deterministically for Iron alias matching."""
+    text = str(raw).strip().casefold()
+    text = _IRON_ARABIC_DIACRITICS.sub("", text)
+    text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    text = text.replace("ة", "ه").replace("ى", "ي")
+    text = re.sub(r"[()\[\]{}/\\:;,\-]+", " ", text)
+    text = re.sub(r"_+", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
 
 class DeterministicColumnMapper(ColumnMapper):
     """Propose and apply canonical column mappings using contract names and aliases."""
@@ -64,12 +106,38 @@ class DeterministicColumnMapper(ColumnMapper):
         *,
         implementation_version: str = "0.4.0",
         resource_policy: CsvResourcePolicy | None = None,
+        textile_measurements: bool = False,
+        iron_measurements: bool = False,
+        food_measurements: bool = False,
     ) -> None:
         self._storage = storage
         self._implementation_version = implementation_version
-        self._unit_converter = UnitConverter()
+        self.__unit_converter = UnitConverter(
+            textile_measurements=textile_measurements,
+            iron_measurements=iron_measurements,
+            food_measurements=food_measurements,
+        )
         self._resource_policy = resolve_internal_csv_policy(resource_policy)
         self._reader = SafeCsvReader(resource_policy=self._resource_policy)
+
+    @property
+    def _unit_converter(self) -> UnitConverter:
+        """Use one converter for the profile identity and all mapping operations."""
+        return self.__unit_converter
+
+    def preparation_descriptor(self) -> PreparationStageDescriptor:
+        """Return deeply immutable stage descriptor for column mapping and unit rules."""
+        return PreparationStageDescriptor(
+            component=f"{type(self).__module__}.{type(self).__qualname__}",
+            implementation_version=self._implementation_version,
+            policy={
+                "delimiter": self._reader._delimiter,
+                "reader_version": self._reader.VERSION,
+                "resource_policy": asdict(self._resource_policy),
+                "unit_converter_version": self._unit_converter.VERSION,
+                "unit_rules_sha256": self._unit_converter.effective_rules_sha256(),
+            },
+        )
 
     def propose_mapping(
         self,
@@ -99,6 +167,16 @@ class DeterministicColumnMapper(ColumnMapper):
             for feature in candidate_features
             for alias in feature.aliases
         }
+        iron_mode = self._unit_converter._iron_measurements
+        iron_alias_lookup = (
+            {
+                _normalize_iron_header(alias): feature
+                for feature in candidate_features
+                for alias in feature.aliases
+            }
+            if iron_mode
+            else {}
+        )
 
         source_columns = [column.name for column in artifact.metadata.columns]
         matched_by_source: dict[str, ColumnMappingEntry] = {}
@@ -129,7 +207,13 @@ class DeterministicColumnMapper(ColumnMapper):
             if source_col in matched_by_source:
                 continue
             normalized = source_col.strip().casefold()
-            feature = alias_lookup.get(normalized)
+            if iron_mode:
+                iron_norm = _normalize_iron_header(source_col)
+                if iron_norm in _IRON_AMBIGUOUS_RAW_HEADERS:
+                    continue
+                feature = alias_lookup.get(normalized) or iron_alias_lookup.get(iron_norm)
+            else:
+                feature = alias_lookup.get(normalized)
             if feature is None or feature.name in claimed_canonicals:
                 continue
             claimed_canonicals.add(feature.name)
@@ -146,6 +230,8 @@ class DeterministicColumnMapper(ColumnMapper):
         # Pass 3: case-insensitive / whitespace-trimmed canonical name matches.
         for source_col in source_columns:
             if source_col in matched_by_source:
+                continue
+            if iron_mode and _normalize_iron_header(source_col) in _IRON_AMBIGUOUS_RAW_HEADERS:
                 continue
             normalized = source_col.strip().casefold()
             feature = casefold_lookup.get(normalized)
@@ -200,7 +286,10 @@ class DeterministicColumnMapper(ColumnMapper):
             if source_unit is None and canonical_unit is None:
                 continue
 
-            if source_unit is None or canonical_unit is None:
+            if source_unit is None:
+                raise UnitConversionError(f"Source unit for '{feature.name}' must be declared.")
+
+            if canonical_unit is None:
                 raise UnitConversionError(f"Incomplete unit definition for '{feature.name}'.")
 
             if entry.source_column not in confirmed_columns:
@@ -212,7 +301,14 @@ class DeterministicColumnMapper(ColumnMapper):
                 # Confirmed identical units, including domain-specific compound units.
                 continue
 
-            if feature.data_type not in {DataType.INTEGER, DataType.FLOAT}:
+            if feature.data_type not in {DataType.INTEGER, DataType.FLOAT} or (
+                (
+                    self._unit_converter._textile_measurements
+                    or self._unit_converter._iron_measurements
+                    or self._unit_converter._food_measurements
+                )
+                and feature.role in {FeatureRole.IDENTIFIER, FeatureRole.TIMESTAMP}
+            ):
                 raise UnitConversionError(
                     f"Unit conversion requires a numeric feature: '{feature.name}'."
                 )
@@ -345,10 +441,18 @@ class DeterministicColumnMapper(ColumnMapper):
             stream=BytesIO(mapped_bytes),
         )
 
-        config_sha256 = csv_configuration_sha256(
-            self._resource_policy,
-            extra=mapping.model_dump(mode="json"),
-        )
+        configuration = mapping.model_dump(mode="json")
+        if (
+            self._unit_converter._textile_measurements
+            or self._unit_converter._iron_measurements
+            or self._unit_converter._food_measurements
+        ):
+            configuration = {
+                "mapping": configuration,
+                "unit_profile_sha256": self._unit_converter.effective_rules_sha256(),
+                "implementation_version": self._implementation_version,
+            }
+        config_sha256 = csv_configuration_sha256(self._resource_policy, extra=configuration)
 
         columns = tuple(
             DatasetColumnSchema(

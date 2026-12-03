@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from taqamind.core.contracts import DomainContract, TargetConfirmation
+from taqamind.core.contracts import DomainContract, ProcessContract, TargetConfirmation
 from taqamind.core.registry import DomainRegistry
 from taqamind.domains.textile.knitting import (
     build_knitting_process_contract,
     build_synthetic_knitting_confirmation,
 )
+from taqamind.domains.textile.knitting.energy_contracts import build_knitting_energy_task_contract
 from taqamind.domains.textile.weaving import (
     build_synthetic_weaving_confirmation,
     build_weaving_process_contract,
 )
+from taqamind.domains.textile.weaving.energy_contracts import build_weaving_energy_task_contract
 
 TEXTILE_DOMAIN_ID = "textile"
 TEXTILE_DOMAIN_VERSION = "1.0.0"
@@ -30,6 +32,11 @@ def build_textile_domain_contract(
     k_conf = knitting_confirmation or (
         build_synthetic_knitting_confirmation() if use_synthetic_confirmations else None
     )
+    waste = (
+        build_weaving_process_contract(confirmation=w_conf),
+        build_knitting_process_contract(confirmation=k_conf),
+    )
+    energy = (build_weaving_energy_task_contract(), build_knitting_energy_task_contract())
     return DomainContract(
         domain_id=TEXTILE_DOMAIN_ID,
         version=TEXTILE_DOMAIN_VERSION,
@@ -38,9 +45,11 @@ def build_textile_domain_contract(
             "Egyptian textile manufacturing domain covering Weaving and Knitting "
             "with pre-production waste quantity prediction."
         ),
-        processes=(
-            build_weaving_process_contract(confirmation=w_conf),
-            build_knitting_process_contract(confirmation=k_conf),
+        processes=tuple(
+            ProcessContract.model_validate(
+                {**process.model_dump(), "tasks": (*process.tasks, energy_task)}
+            )
+            for process, energy_task in zip(waste, energy, strict=True)
         ),
     )
 

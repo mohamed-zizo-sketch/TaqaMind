@@ -92,6 +92,8 @@ class TransformationRecord(BaseModel):
 
     configuration_sha256: SHA256Digest | None = None
 
+    preparation_semantic_sha256: SHA256Digest | None = None
+
     description: NonEmptyString
 
     created_at: datetime = Field(
@@ -313,6 +315,7 @@ class DatasetMetadata(BaseModel):
         implementation_version: str,
         description: str,
         configuration_sha256: str | None = None,
+        preparation_semantic_sha256: str | None = None,
     ) -> Self:
         """Create a new immutable revision from this revision."""
 
@@ -338,6 +341,7 @@ class DatasetMetadata(BaseModel):
             operation=operation,
             implementation_version=implementation_version,
             configuration_sha256=configuration_sha256,
+            preparation_semantic_sha256=preparation_semantic_sha256,
             description=description,
         )
 

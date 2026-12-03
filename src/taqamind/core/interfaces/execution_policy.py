@@ -21,7 +21,7 @@ _DEFAULTS = {
     ModelFamily.HISTORICAL_RATE: {},
     ModelFamily.RIDGE: {"alpha": 1.0},
     ModelFamily.ELASTIC_NET: {"alpha": 0.1, "l1_ratio": 0.5, "max_iter": 2000},
-    ModelFamily.RANDOM_FOREST: {"n_estimators": 50, "max_depth": 8},
+    ModelFamily.RANDOM_FOREST: {"n_estimators": 50, "max_depth": 8, "min_samples_leaf": 1},
     ModelFamily.HIST_GRADIENT_BOOSTING: {"max_iter": 80, "learning_rate": 0.1, "max_depth": 6},
     ModelFamily.XGBOOST: {"n_estimators": 50, "learning_rate": 0.1, "max_depth": 4},
     ModelFamily.HURDLE_REGRESSION: {"max_iter": 200},
@@ -42,6 +42,10 @@ class EffectiveCandidate:
 def resolve_candidate(candidate: CandidateConfiguration) -> EffectiveCandidate:
     defaults = _DEFAULTS[candidate.family]
     supplied = candidate.parameter_map
+    # An explicit subsample participates in effective identity. The existing
+    # implicit XGBoost estimator default leaves historical plans unchanged.
+    if candidate.family == ModelFamily.XGBOOST and "subsample" in supplied:
+        defaults = {**defaults, "subsample": 1.0}
     unknown = supplied.keys() - defaults.keys()
     if unknown:
         raise ValueError(f"{candidate.family}: unknown parameter {min(unknown)}")
@@ -49,7 +53,7 @@ def resolve_candidate(candidate: CandidateConfiguration) -> EffectiveCandidate:
     for name, default in sorted(defaults.items()):
         value = supplied.get(name, default)
         if type(default) is int:
-            ceiling = {"max_depth": 16, "n_estimators": 1000}.get(name)
+            ceiling = {"max_depth": 16, "n_estimators": 1000, "min_samples_leaf": 100}.get(name)
             if ceiling is None:
                 ceiling = _ITERATIONS[candidate.family]
             if type(value) is not int or not 1 <= value <= ceiling:
@@ -63,7 +67,11 @@ def resolve_candidate(candidate: CandidateConfiguration) -> EffectiveCandidate:
                 raise ValueError(
                     f"{candidate.family}.{name} is outside the finite real range"
                 ) from exc
-            if not isfinite(value) or value <= 0 or (name == "l1_ratio" and value > 1):
+            if (
+                not isfinite(value)
+                or value <= 0
+                or (name in {"l1_ratio", "subsample"} and value > 1)
+            ):
                 raise ValueError(f"{candidate.family}.{name} is outside its permitted range")
         elif type(value) is not str or value not in ("mean", "median"):
             raise ValueError("dummy_regressor.strategy requires mean or median")

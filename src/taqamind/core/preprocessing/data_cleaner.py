@@ -1,5 +1,6 @@
 """Deterministic contract-driven data cleaning engine."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from io import BytesIO
 
@@ -35,6 +36,7 @@ from taqamind.core.interfaces.dataset import (
     DatasetColumnSchema,
     DatasetState,
 )
+from taqamind.core.interfaces.preparation_identity import PreparationStageDescriptor
 from taqamind.core.interfaces.processing import (
     DataCleaner,
     validate_processing_input,
@@ -71,6 +73,19 @@ class ContractDataCleaner(DataCleaner):
             self._resource_policy, delimiter=delimiter
         )
         self._converter = ContractTypeConverter()
+
+    def preparation_descriptor(self) -> PreparationStageDescriptor:
+        """Return deeply immutable canonical stage descriptor for data cleaning rules."""
+        return PreparationStageDescriptor(
+            component=f"{type(self).__module__}.{type(self).__qualname__}",
+            implementation_version=self._implementation_version,
+            policy={
+                "delimiter": self._reader._delimiter,
+                "reader_version": self._reader.VERSION,
+                "resource_policy": asdict(self._resource_policy),
+                "configuration_sha256": self._configuration_sha256,
+            },
+        )
 
     def clean(
         self,

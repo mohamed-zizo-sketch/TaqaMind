@@ -373,26 +373,108 @@ def validate_scrap_yard_physical_rules(df: pd.DataFrame) -> list[ValidationIssue
 
 
 def engineer_scrap_yard_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute verified deterministic pre-inspection scrap yard features."""
+    """DEPRECATED legacy DataFrame helper; pipeline uses Core DeterministicFeatureEngineer.
+
+    Retained temporarily for backward export compatibility pending WP10 cleanup.
+    Preserves UTC hour extraction and nullable Int64 semantics.
+    """
     out = df.copy()
     gross_kg = pd.to_numeric(out["gross_delivery_mass_kg"], errors="coerce")
-    out["delivery_mass_metric_ton"] = gross_kg / 1000.0
-    parsed_ts = pd.to_datetime(out["entry_ts"], errors="coerce")
-    out["entry_hour_of_day"] = parsed_ts.dt.hour.astype("float64")
+    out["delivery_mass_metric_ton"] = gross_kg * 0.001
+    src = out["entry_ts"]
+    na_mask = src.isna()
+    parsed_ts = pd.to_datetime(src, format="mixed", utc=True, errors="coerce")
+    if bool((parsed_ts.isna() & ~na_mask).any()):
+        raise ValueError("Invalid datetime value in column 'entry_ts'.")
+    out["entry_hour_of_day"] = parsed_ts.dt.hour.astype("Int64")
     return out
 
 
 def build_scrap_yard_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Build Shared Core DerivedFeatureSpec entries for scrap yard reception."""
+    """Build Shared Core DerivedFeatureSpec entries for scrap yard reception.
+
+    - On WP05+ Core (declarative RowLocalExpr enforced): returns 2 declarative
+      `RowLocalExpr` specifications (`UnitScaleExpr`, UTC `DatetimePartExpr`)
+      with zero Python callbacks and nullable `Int64` output.
+    - On pre-WP05 `develop` (5455cc8): returns equivalent deterministic row-local specs
+      preserving UTC hour extraction, strict invalid-timestamp rejection, and `Int64`.
+    """
+    from taqamind.domains.iron_manufacturing._core_compat import (
+        core_requires_declarative_transforms,
+    )
+
+    if core_requires_declarative_transforms():
+        from taqamind.core.feature_engineering import (
+            ColumnRef,
+            DatetimePart,
+            DatetimePartExpr,
+            UnitScaleExpr,
+        )
+
+        return (
+            DerivedFeatureSpec(
+                feature_name="delivery_mass_metric_ton",
+                transform=UnitScaleExpr(
+                    operand=ColumnRef(name="gross_delivery_mass_kg"),
+                    factor=0.001,
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="entry_hour_of_day",
+                transform=DatetimePartExpr(column="entry_ts", part=DatetimePart.HOUR),
+            ),
+        )
 
     def _mass_metric_ton(df: pd.DataFrame) -> pd.Series:
-        return pd.to_numeric(df["gross_delivery_mass_kg"], errors="coerce") / 1000.0
+        return pd.to_numeric(df["gross_delivery_mass_kg"], errors="coerce") * 0.001
 
     def _entry_hour(df: pd.DataFrame) -> pd.Series:
-        parsed = pd.to_datetime(df["entry_ts"], errors="coerce", utc=True)
-        return parsed.dt.hour.astype("float64")
+        src = df["entry_ts"]
+        na_mask = src.isna()
+        parsed = pd.to_datetime(src, format="mixed", utc=True, errors="coerce")
+        if bool((parsed.isna() & ~na_mask).any()):
+            raise ValueError("Invalid datetime value in column 'entry_ts'.")
+        return parsed.dt.hour.astype("Int64")
 
     return (
         DerivedFeatureSpec("delivery_mass_metric_ton", _mass_metric_ton),
         DerivedFeatureSpec("entry_hour_of_day", _entry_hour),
+    )
+
+
+def build_scrap_yard_physical_rules() -> tuple:
+    """Build declarative Core SemanticValidator rules for scrap reception physical bounds."""
+    from taqamind.core.contracts import IssueImpact, ValidationSeverity
+    from taqamind.core.feature_engineering import (
+        BinaryExpr,
+        BinaryOperator,
+        ColumnRef,
+        ConstantValue,
+        WhereExpr,
+    )
+    from taqamind.core.validation import DeclarativeSemanticRule
+
+    gross_kg = ColumnRef(name="gross_delivery_mass_kg")
+    return (
+        DeclarativeSemanticRule(
+            code="SCRAP_CONTAMINANT_EXCEEDS_DELIVERY_MASS",
+            condition=WhereExpr(
+                condition=BinaryExpr(
+                    op=BinaryOperator.GT,
+                    left=gross_kg,
+                    right=ConstantValue(value=0.0),
+                ),
+                when_true=BinaryExpr(
+                    op=BinaryOperator.GT,
+                    left=ColumnRef(name="total_contaminant_kg"),
+                    right=gross_kg,
+                ),
+                when_false=ConstantValue(value=False),
+            ),
+            message="Total contaminant mass (kg) exceeds gross delivery mass (kg).",
+            columns=("total_contaminant_kg", "gross_delivery_mass_kg"),
+            severity=ValidationSeverity.ERROR,
+            impact=IssueImpact.BLOCKING,
+            recommendation="Verify delivery weighbridge mass and contaminant units.",
+        ),
     )

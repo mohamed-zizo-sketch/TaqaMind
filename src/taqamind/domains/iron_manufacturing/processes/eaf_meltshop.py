@@ -603,9 +603,7 @@ def validate_eaf_physical_rules(df: pd.DataFrame) -> list[ValidationIssue]:
                     stage=PipelineStage.SEMANTIC_VALIDATION,
                     severity=ValidationSeverity.ERROR,
                     impact=IssueImpact.BLOCKING,
-                    message=(
-                        "Combined planned scrap + DRI charge mass must be strictly positive."
-                    ),
+                    message=("Combined planned scrap + DRI charge mass must be strictly positive."),
                     columns=("planned_scrap_mass_t", "planned_dri_mass_t"),
                     affected_rows=int(bad_mask.sum()),
                     row_samples=bad_rows,
@@ -650,7 +648,10 @@ def validate_eaf_physical_rules(df: pd.DataFrame) -> list[ValidationIssue]:
 
 
 def engineer_eaf_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute verified deterministic pre-production EAF features row-by-row."""
+    """DEPRECATED legacy DataFrame helper; pipeline uses Core DeterministicFeatureEngineer.
+
+    Retained temporarily for backward export compatibility pending WP10 cleanup.
+    """
     out = df.copy()
     scrap = pd.to_numeric(out["planned_scrap_mass_t"], errors="coerce")
     dri = pd.to_numeric(out["planned_dri_mass_t"], errors="coerce")
@@ -686,7 +687,82 @@ def engineer_eaf_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_eaf_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Build Shared Core DerivedFeatureSpec entries for EAF meltshop."""
+    """Build Shared Core DerivedFeatureSpec entries for EAF meltshop.
+
+    - On WP05+ Core (declarative RowLocalExpr enforced): returns 6 declarative
+      `RowLocalExpr` specifications with zero Python callbacks.
+    - On pre-WP05 `develop` (5455cc8): returns equivalent deterministic row-local specs.
+    """
+    from taqamind.domains.iron_manufacturing._core_compat import (
+        core_requires_declarative_transforms,
+    )
+
+    if core_requires_declarative_transforms():
+        from taqamind.core.feature_engineering import (
+            BinaryExpr,
+            BinaryOperator,
+            ColumnRef,
+            ConstantValue,
+            UnitScaleExpr,
+        )
+
+        return (
+            DerivedFeatureSpec(
+                feature_name="planned_total_metallic_charge_t",
+                transform=BinaryExpr(
+                    op=BinaryOperator.ADD,
+                    left=ColumnRef(name="planned_scrap_mass_t"),
+                    right=ColumnRef(name="planned_dri_mass_t"),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_dri_share_pct",
+                transform=BinaryExpr(
+                    op=BinaryOperator.MUL,
+                    left=BinaryExpr(
+                        op=BinaryOperator.SAFE_DIV_POSITIVE,
+                        left=ColumnRef(name="planned_dri_mass_t"),
+                        right=ColumnRef(name="planned_total_metallic_charge_t"),
+                    ),
+                    right=ConstantValue(value=100.0),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_charge_to_tap_ratio",
+                transform=BinaryExpr(
+                    op=BinaryOperator.SAFE_DIV_POSITIVE,
+                    left=ColumnRef(name="planned_total_metallic_charge_t"),
+                    right=ColumnRef(name="planned_tap_mass_t"),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_flux_kg_per_t_charge",
+                transform=BinaryExpr(
+                    op=BinaryOperator.SAFE_DIV_POSITIVE,
+                    left=ColumnRef(name="planned_lime_flux_kg"),
+                    right=ColumnRef(name="planned_total_metallic_charge_t"),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_oxygen_nm3_per_t_charge",
+                transform=BinaryExpr(
+                    op=BinaryOperator.SAFE_DIV_POSITIVE,
+                    left=ColumnRef(name="planned_oxygen_nm3"),
+                    right=ColumnRef(name="planned_total_metallic_charge_t"),
+                ),
+            ),
+            DerivedFeatureSpec(
+                feature_name="planned_expected_dirt_mass_t",
+                transform=BinaryExpr(
+                    op=BinaryOperator.MUL,
+                    left=ColumnRef(name="planned_scrap_mass_t"),
+                    right=UnitScaleExpr(
+                        operand=ColumnRef(name="expected_scrap_contaminant_pct"),
+                        factor=0.01,
+                    ),
+                ),
+            ),
+        )
 
     def _total_charge(df: pd.DataFrame) -> pd.Series:
         return pd.to_numeric(df["planned_scrap_mass_t"], errors="coerce") + pd.to_numeric(
@@ -716,7 +792,7 @@ def build_eaf_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
     def _expected_dirt(df: pd.DataFrame) -> pd.Series:
         scrap = pd.to_numeric(df["planned_scrap_mass_t"], errors="coerce")
         contam_pct = pd.to_numeric(df["expected_scrap_contaminant_pct"], errors="coerce")
-        return scrap * (contam_pct / 100.0)
+        return scrap * (contam_pct * 0.01)
 
     return (
         DerivedFeatureSpec("planned_total_metallic_charge_t", _total_charge),
@@ -725,4 +801,70 @@ def build_eaf_derived_feature_specs() -> tuple[DerivedFeatureSpec, ...]:
         DerivedFeatureSpec("planned_flux_kg_per_t_charge", _flux_per_t),
         DerivedFeatureSpec("planned_oxygen_nm3_per_t_charge", _oxygen_per_t),
         DerivedFeatureSpec("planned_expected_dirt_mass_t", _expected_dirt),
+    )
+
+
+def build_eaf_physical_rules() -> tuple:
+    """Build declarative Core SemanticValidator rules for EAF meltshop physical bounds."""
+    from taqamind.core.contracts import IssueImpact, ValidationSeverity
+    from taqamind.core.feature_engineering import (
+        BinaryExpr,
+        BinaryOperator,
+        ColumnRef,
+        ConstantValue,
+        WhereExpr,
+    )
+    from taqamind.core.validation import DeclarativeSemanticRule
+
+    total_charge = BinaryExpr(
+        op=BinaryOperator.ADD,
+        left=ColumnRef(name="planned_scrap_mass_t"),
+        right=ColumnRef(name="planned_dri_mass_t"),
+    )
+    return (
+        DeclarativeSemanticRule(
+            code="EAF_ZERO_TOTAL_CHARGE",
+            condition=BinaryExpr(
+                op=BinaryOperator.LE,
+                left=total_charge,
+                right=ConstantValue(value=0.0),
+            ),
+            message="Combined planned scrap + DRI charge mass must be strictly positive.",
+            columns=("planned_scrap_mass_t", "planned_dri_mass_t"),
+            severity=ValidationSeverity.ERROR,
+            impact=IssueImpact.BLOCKING,
+            recommendation="Verify planned_scrap_mass_t and planned_dri_mass_t entries.",
+        ),
+        DeclarativeSemanticRule(
+            code="EAF_WASTE_EXCEEDS_CHARGE",
+            condition=WhereExpr(
+                condition=BinaryExpr(
+                    op=BinaryOperator.GT,
+                    left=total_charge,
+                    right=ConstantValue(value=0.0),
+                ),
+                when_true=BinaryExpr(
+                    op=BinaryOperator.GT,
+                    left=ColumnRef(name="metallic_waste_loss_t"),
+                    right=BinaryExpr(
+                        op=BinaryOperator.MUL,
+                        left=total_charge,
+                        right=ConstantValue(value=1.15),
+                    ),
+                ),
+                when_false=ConstantValue(value=False),
+            ),
+            message=(
+                "Measured metallic waste loss exceeds 115% of planned metallic charge; "
+                "check unit mismatch (kg vs metric_ton) or weighbridge error."
+            ),
+            columns=(
+                "metallic_waste_loss_t",
+                "planned_scrap_mass_t",
+                "planned_dri_mass_t",
+            ),
+            severity=ValidationSeverity.ERROR,
+            impact=IssueImpact.BLOCKING,
+            recommendation="Confirm mass units and reconcile weighbridge records.",
+        ),
     )

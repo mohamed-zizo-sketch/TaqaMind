@@ -25,8 +25,12 @@ from taqamind.core.contracts import (
     TargetKind,
     TaskType,
 )
-from taqamind.core.feature_engineering import DerivedFeatureSpec
-from taqamind.domains.textile.common.formulas import compute_weaving_thread_density_sum
+from taqamind.core.feature_engineering import (
+    BinaryExpr,
+    BinaryOperator,
+    ColumnRef,
+    DerivedFeatureSpec,
+)
 
 WEAVING_PROCESS_ID = "weaving"
 WEAVING_TASK_ID = "weaving_waste_regression"
@@ -249,9 +253,7 @@ def build_weaving_dataset_contract(
         task_type=TaskType.REGRESSION,
         target_kind=TargetKind.QUANTITY,
         definition=TargetDefinition(
-            definition=(
-                "Measured rejected and cut-piece woven fabric length per beam batch."
-            ),
+            definition=("Measured rejected and cut-piece woven fabric length per beam batch."),
             granularity="beam_batch",
             measurement_method="Post-weaving grey fabric inspection table log.",
             included_components=("cut_piece_waste", "rejected_fabric_length"),
@@ -304,12 +306,14 @@ def build_weaving_dataset_contract(
 
 
 def build_weaving_derived_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Return leakage-safe derived feature specs sliced to declared inputs."""
+    """Return leakage-safe declarative derived feature specs sliced to declared inputs."""
     return (
         DerivedFeatureSpec(
             feature_name="total_thread_density_per_inch",
-            compute=lambda df: compute_weaving_thread_density_sum(
-                df["warp_ends_per_inch"], df["weft_picks_per_inch"]
+            transform=BinaryExpr(
+                op=BinaryOperator.ADD,
+                left=ColumnRef(name="warp_ends_per_inch"),
+                right=ColumnRef(name="weft_picks_per_inch"),
             ),
         ),
     )

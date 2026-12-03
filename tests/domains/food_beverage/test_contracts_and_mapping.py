@@ -20,7 +20,7 @@ def test_domain_registration_succeeds() -> None:
     domain = register_food_beverage(registry)
     assert domain.domain_id == "food_beverage"
     assert set(domain.process_ids) == {"bakery", "dairy", "beverage"}
-    assert domain.total_tasks == 3
+    assert domain.total_tasks == 6
 
 
 def test_required_feature_and_unknown_feature_rejection(
@@ -67,7 +67,7 @@ def test_alias_mapping_and_unit_conversion(
         process_id="bakery",
         purpose=DatasetPurpose.TRAINING,
         target_confirmation=synthetic_confirmation,
-        explicit_source_units={"planned_qty_kg": "g"},
+        explicit_source_units={"planned_qty_kg": "g", "scrap_kg": "kg"},
     )
     with tmp_pipeline.dataset_storage.open_verified(
         factory_id=FACTORY_A,

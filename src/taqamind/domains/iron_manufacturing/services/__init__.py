@@ -1,4 +1,4 @@
-"""Domain application services for iron_manufacturing."""
+"""Domain application services for iron_manufacturing V1 Waste."""
 
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
     LineageResolutionSummary,

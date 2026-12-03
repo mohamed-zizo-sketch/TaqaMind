@@ -25,8 +25,14 @@ from taqamind.core.contracts import (
     TargetKind,
     TaskType,
 )
-from taqamind.core.feature_engineering import DerivedFeatureSpec
-from taqamind.domains.textile.common.formulas import compute_knitting_tightness_factor
+from taqamind.core.feature_engineering import (
+    BinaryExpr,
+    BinaryOperator,
+    ColumnRef,
+    DerivedFeatureSpec,
+    SqrtExpr,
+    UnitScaleExpr,
+)
 
 KNITTING_PROCESS_ID = "knitting"
 KNITTING_TASK_ID = "knitting_waste_regression"
@@ -284,12 +290,17 @@ def build_knitting_dataset_contract(
 
 
 def build_knitting_derived_specs() -> tuple[DerivedFeatureSpec, ...]:
-    """Return leakage-safe derived feature specs for knitting."""
+    """Return leakage-safe declarative derived feature specs for knitting."""
     return (
         DerivedFeatureSpec(
             feature_name="knitting_tightness_factor",
-            compute=lambda df: compute_knitting_tightness_factor(
-                df["yarn_count_tex_1"], df["stitch_length_mm"]
+            transform=BinaryExpr(
+                op=BinaryOperator.SAFE_DIV_POSITIVE,
+                left=SqrtExpr(operand=ColumnRef(name="yarn_count_tex_1")),
+                right=UnitScaleExpr(
+                    operand=ColumnRef(name="stitch_length_mm"),
+                    factor=0.1,
+                ),
             ),
         ),
     )

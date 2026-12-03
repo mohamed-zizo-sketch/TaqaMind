@@ -1,4 +1,4 @@
-"""Lightweight command-line interface for the iron_manufacturing domain.
+"""Lightweight command-line interface for the iron_manufacturing V1 Waste domain.
 
 Usage:
     python -m taqamind.domains.iron_manufacturing.cli --help
@@ -18,7 +18,7 @@ from taqamind.core.contracts import (
     DatasetPurpose,
     TargetConfirmation,
 )
-from taqamind.core.interfaces.evaluation import AcceptancePolicy
+from taqamind.core.interfaces import AcceptancePolicy
 from taqamind.domains.iron_manufacturing.domain import (
     PROCESS_DEFAULT_TASKS,
     make_synthetic_confirmation,
@@ -40,9 +40,7 @@ def _resolve_confirmation(args: argparse.Namespace) -> TargetConfirmation | None
     if confirmed_by:
         confirmed_at_raw = getattr(args, "confirmed_at", None)
         confirmed_at = (
-            datetime.fromisoformat(confirmed_at_raw)
-            if confirmed_at_raw
-            else datetime.now(UTC)
+            datetime.fromisoformat(confirmed_at_raw) if confirmed_at_raw else datetime.now(UTC)
         )
         return TargetConfirmation(
             status=ConfirmationStatus.CONFIRMED,
@@ -58,7 +56,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="python -m taqamind.domains.iron_manufacturing.cli",
         description=(
             "TaqaMind Iron Manufacturing industrial ML pipeline CLI "
-            "(pre-production waste/scrap quantity prediction)."
+            "(V1 pre-production waste/scrap quantity prediction)."
         ),
     )
     parser.add_argument(
@@ -68,13 +66,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # inspect
     p_inspect = sub.add_parser("inspect", help="Inspect CSV file, profile, and mapping proposal.")
     p_inspect.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_inspect.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_inspect.add_argument("--csv", required=True, type=Path)
 
-    # template
     p_tpl = sub.add_parser("template", help="Generate historical and prediction CSV templates.")
     p_tpl.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_tpl.add_argument(
@@ -84,7 +80,6 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_tpl.add_argument("--sample-rows", type=int, default=3)
 
-    # validate
     p_val = sub.add_parser(
         "validate", help="Validate CSV against DatasetContract without training."
     )
@@ -100,7 +95,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--synthetic-confirmation", action="store_true")
     p_val.add_argument("--confirmed-by", default=None)
 
-    # train
     p_train = sub.add_parser("train", help="Run initial controlled training for a factory.")
     p_train.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_train.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
@@ -113,7 +107,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--min-improvement-pct", type=float, default=5.0)
     p_train.add_argument("--no-auto-activate", action="store_true")
 
-    # predict
     p_pred = sub.add_parser("predict", help="Predict using persisted ACTIVE model (zero fit).")
     p_pred.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_pred.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
@@ -123,7 +116,6 @@ def _build_parser() -> argparse.ArgumentParser:
     p_pred.add_argument("--synthetic-confirmation", action="store_true")
     p_pred.add_argument("--confirmed-by", default=None)
 
-    # retrain
     p_retrain = sub.add_parser("retrain", help="Explicitly retrain a new challenger version.")
     p_retrain.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_retrain.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
@@ -137,12 +129,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_retrain.add_argument("--correction-reason", default=None)
     p_retrain.add_argument("--min-improvement-pct", type=float, default=5.0)
 
-    # model-info
     p_info = sub.add_parser("model-info", help="Show active model and registered version history.")
     p_info.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_info.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
 
-    # rollback
     p_rb = sub.add_parser("rollback", help="Rollback active model to a verified archived version.")
     p_rb.add_argument("--factory-id", required=True, type=_parse_uuid)
     p_rb.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))

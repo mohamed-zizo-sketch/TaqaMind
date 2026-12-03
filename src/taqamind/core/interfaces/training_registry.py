@@ -246,9 +246,15 @@ class TrainingReuseKey(BaseModel):
 
     implementation_sha256: SHA256Digest
 
+    preparation_semantic_sha256: SHA256Digest | None = None
+
     @property
     def fingerprint(self) -> str:
-        return _hash_payload(self.model_dump(mode="json"))
+        payload = self.model_dump(mode="json")
+        # Preserve byte-for-byte hash compatibility for historical keys without preparation binding.
+        if payload.get("preparation_semantic_sha256") is None:
+            payload.pop("preparation_semantic_sha256", None)
+        return _hash_payload(payload)
 
     @classmethod
     def from_intent(
@@ -260,6 +266,7 @@ class TrainingReuseKey(BaseModel):
         split_sha256: SHA256Digest,
         training_configuration_sha256: SHA256Digest,
         implementation_sha256: SHA256Digest,
+        preparation_semantic_sha256: SHA256Digest | None = None,
     ) -> Self:
         context = intent.context
 
@@ -279,6 +286,7 @@ class TrainingReuseKey(BaseModel):
             split_sha256=split_sha256,
             training_configuration_sha256=training_configuration_sha256,
             implementation_sha256=implementation_sha256,
+            preparation_semantic_sha256=preparation_semantic_sha256,
         )
 
     @model_validator(mode="after")

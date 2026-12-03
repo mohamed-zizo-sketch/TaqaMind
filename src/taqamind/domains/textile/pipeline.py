@@ -1,97 +1,54 @@
-"""End-to-end textile pipeline orchestrator wiring Core P1.1-P1.5 and P1.6-P1.8 adapters."""
+"""Textile Waste configuration and compatibility entry points for Shared Core."""
 
 from __future__ import annotations
 
+import csv
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from io import TextIOWrapper
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
-from taqamind.core.contracts import (
-    DatasetContract,
-    DatasetPurpose,
-    TargetConfirmation,
-)
+from taqamind.core.contracts import DatasetContract, DatasetPurpose, TargetConfirmation
 from taqamind.core.feature_engineering import DerivedFeatureSpec, DeterministicFeatureEngineer
-from taqamind.core.ingestion import CsvDataIngestion
 from taqamind.core.interfaces import (
     AcceptancePolicy,
-    ApprovedMapping,
     ArtifactFormat,
     ArtifactReference,
+    ArtifactSizeLimitError,
     DatasetArtifact,
     DatasetMetadata,
-    DatasetState,
     EvaluationDecision,
-    ExecutionStatus,
     FinalEvaluationResult,
     FrozenModelSelection,
     LeakageValidationResult,
-    ModelFeatureSpecification,
     ModelScope,
     ModelTransitionAction,
     ModelTransitionRequest,
     ModelVersion,
     PipelineContext,
     PredictionBatchResult,
-    PredictionModelIdentity,
     SplitConfiguration,
     SplitManifest,
-    StageResult,
     TrainingAuthorization,
     TrainingConfiguration,
     TrainingIntent,
     TrainingMode,
     TrainingReadinessResult,
-    TrainingReuseKey,
     TrainingRunResult,
-    calculate_bytes_sha256,
-    calculate_file_sha256,
 )
-from taqamind.core.lineage import LocalRecordLineageRegistry
-from taqamind.core.preprocessing import ContractDataCleaner
-from taqamind.core.registry import (
-    DomainRegistry,
-    LocalDatasetArtifactStorage,
-    LocalDatasetRegistry,
-    LocalModelArtifactStorage,
-)
-from taqamind.core.validation import ContractSemanticValidator
-from taqamind.domains.textile.adapters.data_access_training import (
-    LocalDevelopmentDataProvider,
-    LocalEvaluationRegistry,
-    LocalProtectedTestDataProvider,
-    LocalTrainingRegistry,
-    TextileControlledAutoMLTrainer,
-    TextileProtectedFinalEvaluator,
-)
-from taqamind.domains.textile.adapters.membership import (
-    RowLineageSummary,
-    TextileRowMembershipBuilder,
-)
-from taqamind.domains.textile.adapters.model_registry_prediction import (
-    LocalActiveModelProvider,
-    LocalModelRegistry,
-    TextilePredictionEngine,
-)
-from taqamind.domains.textile.adapters.readiness_splitting import (
-    LocalRecordUsageRegistry,
-    LocalSplitRegistry,
-    TextileDatasetSplitter,
-    TextileLeakageValidator,
-    TextileTrainingReadinessChecker,
-    hash_contract,
-)
-from taqamind.domains.textile.adapters.unit_mapper import UnitAwareColumnMapperAdapter
+from taqamind.core.interfaces.dataset_registry import RegistryConflictError
+from taqamind.core.lineage import MembershipBuildSummary
+from taqamind.core.mapping import DeterministicColumnMapper
+from taqamind.core.pipeline import CorePlatformServices
+from taqamind.core.registry import DomainRegistry
+from taqamind.core.workflow import MappingApproval, TrainingCommand
 from taqamind.domains.textile.config import (
     build_default_acceptance_policy,
     build_default_split_configuration,
     build_default_training_configuration,
 )
-from taqamind.domains.textile.domain import (
-    TEXTILE_DOMAIN_ID,
-    register_textile,
-)
+from taqamind.domains.textile.domain import TEXTILE_DOMAIN_ID, register_textile
 from taqamind.domains.textile.knitting import (
     KNITTING_DATASET_ID,
     KNITTING_PROCESS_ID,
@@ -109,109 +66,77 @@ from taqamind.domains.textile.weaving import (
     build_weaving_derived_specs,
 )
 
-IMPLEMENTATION_SHA256 = hashlib.sha256(b"taqamind-textile-v1.0.0").hexdigest()
-
 
 @dataclass(frozen=True, slots=True)
 class PreparedDatasetResult:
-    """Outputs of RAW -> INGESTED -> MAPPED -> VALIDATED -> CLEANED -> ENGINEERED."""
+    """Verified preview and its inputs for the separate training execution."""
 
     context: PipelineContext
     raw_artifact: DatasetArtifact
-    ingested_result: StageResult
-    mapped_result: StageResult
-    validated_result: StageResult
-    cleaned_result: StageResult
-    engineered_result: StageResult
     engineered_artifact: DatasetArtifact
-    lineage_summary: RowLineageSummary | None = None
+    mapping: MappingApproval
+    lineage_summary: MembershipBuildSummary | None = None
+    register_lineage: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class TrainingWorkflowResult:
-    """Outputs of readiness -> split -> leakage -> training -> evaluation -> registry."""
+    """Authoritative outcomes retrieved from the shared registries."""
 
     readiness: TrainingReadinessResult
     split_manifest: SplitManifest
     leakage_validation: LeakageValidationResult
-    authorization: TrainingAuthorization
+    authorization: TrainingAuthorization | None
     training_run: TrainingRunResult
     selection: FrozenModelSelection
     evaluation: FinalEvaluationResult
-    model_version: ModelVersion | None
+    model_version: ModelVersion
     activated: bool
+    reused: bool = False
+    reuse_mode: str = "fresh"
+    request_dataset_revision_id: UUID | None = None
+    request_execution_id: UUID | None = None
 
 
 class TextilePlatformStores:
-    """Dependency container wiring Core P1.1-P1.5 engines and P1.6-P1.8 textile adapters."""
+    """Expose existing Textile store names as references to a single Core stack."""
 
     def __init__(self, storage_dir: str | Path) -> None:
         self.root = Path(storage_dir).resolve()
-        self.dataset_storage = LocalDatasetArtifactStorage(self.root / "datasets")
-        self.model_storage = LocalModelArtifactStorage(self.root / "models")
-        self.registry_dir = self.root / "registries"
-
+        base = CorePlatformServices.create_local(self.root)
+        self.core = replace(
+            base,
+            mapper=DeterministicColumnMapper(
+                base.dataset_storage,
+                resource_policy=base.internal_csv_policy,
+                textile_measurements=True,
+            ),
+        )
+        self.ingestion = self.core.ingestion
+        self.mapper = self.core.mapper
+        self.validator = self.core.validator
+        self.cleaner = self.core.cleaner
         self.domain_registry = DomainRegistry()
-        self.dataset_registry = LocalDatasetRegistry(self.registry_dir, self.dataset_storage)
-        self.lineage_registry = LocalRecordLineageRegistry(
-            self.registry_dir, dataset_registry=self.dataset_registry
-        )
-        self.split_registry = LocalSplitRegistry(self.registry_dir)
-        self.usage_registry = LocalRecordUsageRegistry(self.registry_dir)
-        self.training_registry = LocalTrainingRegistry(self.registry_dir)
-        self.evaluation_registry = LocalEvaluationRegistry(
-            self.registry_dir,
-            split_registry=self.split_registry,
-            usage_registry=self.usage_registry,
-        )
-        self.model_registry = LocalModelRegistry(
-            self.registry_dir, model_storage=self.model_storage
-        )
-
-        # Core P1.2-P1.5 engines + AUD-001 unit-aware mapping adapter.
-        self.ingestion = CsvDataIngestion(self.dataset_storage)
-        self.mapper = UnitAwareColumnMapperAdapter(self.dataset_storage)
-        self.validator = ContractSemanticValidator(self.dataset_storage)
-        self.cleaner = ContractDataCleaner(self.dataset_storage)
-
-        # Textile P1.6-P1.8 adapters.
-        self.membership_builder = TextileRowMembershipBuilder(
-            self.dataset_storage, self.lineage_registry
-        )
-        self.readiness_checker = TextileTrainingReadinessChecker(
-            self.dataset_storage, self.lineage_registry
-        )
-        self.splitter = TextileDatasetSplitter(self.dataset_storage, self.lineage_registry)
-        self.leakage_validator = TextileLeakageValidator(
-            self.dataset_storage, self.lineage_registry, self.usage_registry
-        )
-        self.dev_provider = LocalDevelopmentDataProvider(
-            registry_dir=self.registry_dir,
-            dataset_storage=self.dataset_storage,
-            dataset_registry=self.dataset_registry,
-            lineage_registry=self.lineage_registry,
-            split_registry=self.split_registry,
-            usage_registry=self.usage_registry,
-        )
-        self.test_provider = LocalProtectedTestDataProvider(
-            registry_dir=self.registry_dir,
-            dataset_storage=self.dataset_storage,
-            dataset_registry=self.dataset_registry,
-            lineage_registry=self.lineage_registry,
-            split_registry=self.split_registry,
-            usage_registry=self.usage_registry,
-            evaluation_registry=self.evaluation_registry,
-        )
-        self.trainer = TextileControlledAutoMLTrainer(self.dev_provider, self.model_storage)
-        self.active_model_provider = LocalActiveModelProvider(
-            self.model_registry, self.model_storage
-        )
-        self.prediction_engine = TextilePredictionEngine(
-            dataset_storage=self.dataset_storage,
-            model_registry=self.model_registry,
-            active_model_provider=self.active_model_provider,
-            lineage_registry=self.lineage_registry,
-        )
+        register_textile(self.domain_registry)
+        self.dataset_storage = self.core.dataset_storage
+        self.model_storage = self.core.model_storage
+        self.registry_dir = self.root
+        self.dataset_registry = self.core.dataset_registry
+        self.lineage_registry = self.core.lineage_registry
+        self.split_registry = self.core.split_registry
+        self.usage_registry = self.core.usage_registry
+        self.training_registry = self.core.training_registry
+        self.evaluation_registry = self.core.evaluation_registry
+        self.model_registry = self.core.model_registry
+        self.membership_builder = self.core.membership_builder
+        self.readiness_checker = self.core.readiness_checker
+        self.splitter = self.core.splitter
+        self.leakage_validator = self.core.leakage_validator
+        self.dev_provider = self.core.development_data_provider
+        self.test_provider = self.core.protected_test_data_provider
+        self.trainer = self.core.trainer
+        self.active_model_provider = self.core.active_model_provider
+        self.prediction_engine = self.core.prediction_engine
 
 
 def resolve_process_spec(
@@ -220,56 +145,95 @@ def resolve_process_spec(
     confirmation: TargetConfirmation | None = None,
     use_synthetic_confirmation: bool = False,
 ) -> tuple[str, str, DatasetContract, tuple[DerivedFeatureSpec, ...]]:
-    """Return (task_id, dataset_id, DatasetContract, derived_specs) for a textile process."""
+    """Resolve the accepted Waste contract and its declarative feature graph."""
     if process_id == WEAVING_PROCESS_ID:
-        conf = confirmation or (
-            build_synthetic_weaving_confirmation() if use_synthetic_confirmation else None
-        )
+        if confirmation is None and use_synthetic_confirmation:
+            confirmation = build_synthetic_weaving_confirmation()
         return (
             WEAVING_TASK_ID,
             WEAVING_DATASET_ID,
-            build_weaving_dataset_contract(confirmation=conf),
+            build_weaving_dataset_contract(confirmation=confirmation),
             build_weaving_derived_specs(),
         )
     if process_id == KNITTING_PROCESS_ID:
-        conf = confirmation or (
-            build_synthetic_knitting_confirmation() if use_synthetic_confirmation else None
-        )
+        if confirmation is None and use_synthetic_confirmation:
+            confirmation = build_synthetic_knitting_confirmation()
         return (
             KNITTING_TASK_ID,
             KNITTING_DATASET_ID,
-            build_knitting_dataset_contract(confirmation=conf),
+            build_knitting_dataset_contract(confirmation=confirmation),
             build_knitting_derived_specs(),
         )
     raise ValueError(f"Unsupported textile process '{process_id}'.")
 
 
 class TextilePipelineService:
-    """High-level orchestrator for Textile V1 training, retraining, and prediction."""
+    """Supply the Textile Waste inputs and delegate execution to Shared Core."""
 
     def __init__(self, storage_dir: str | Path) -> None:
         self.stores = TextilePlatformStores(storage_dir)
-        register_textile(self.stores.domain_registry)
 
-    def _build_raw_artifact(
+    def _compose(self, process_id: str) -> CorePlatformServices:
+        base = self.stores.core
+        _, _, _, features = resolve_process_spec(process_id)
+        return replace(
+            base,
+            feature_engineer=DeterministicFeatureEngineer(
+                base.dataset_storage,
+                derived_specs=features,
+                resource_policy=base.internal_csv_policy,
+            ),
+        )
+
+    @staticmethod
+    def _contract(
+        process_id: str, supplied: DatasetContract | None, synthetic: bool = False
+    ) -> tuple[str, str, DatasetContract]:
+        task, dataset, expected, _ = resolve_process_spec(
+            process_id,
+            confirmation=supplied.target.confirmation if supplied else None,
+            use_synthetic_confirmation=synthetic,
+        )
+        if supplied is not None and supplied != expected:
+            raise ValueError("Supplied contract differs from the accepted Textile Waste contract.")
+        return task, dataset, expected
+
+    def _raw_request(
         self,
         *,
         factory_id: UUID,
         process_id: str,
         task_id: str,
         dataset_id: str,
+        csv_path: str | Path,
+        purpose: DatasetPurpose,
         contract: DatasetContract,
-        csv_path: Path,
-        revision_id: UUID,
-    ) -> DatasetArtifact:
-        if not csv_path.is_file():
-            raise FileNotFoundError(f"Input CSV not found: '{csv_path}'.")
-        sha256 = calculate_file_sha256(csv_path)
-        size_bytes = csv_path.stat().st_size
-        metadata = DatasetMetadata(
-            revision_id=revision_id,
-            root_revision_id=revision_id,
+        approved_by: str,
+        mapping: MappingApproval | None,
+        model_version_id: UUID | None = None,
+    ) -> tuple[PipelineContext, DatasetArtifact, MappingApproval]:
+        path = Path(csv_path)
+        base = self.stores.core
+        max_bytes = base.raw_csv_policy.max_bytes
+        with path.open("rb") as stream:
+            digest = hashlib.sha256()
+            size = 0
+            while chunk := stream.read(min(1024 * 1024, max_bytes - size + 1)):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise ArtifactSizeLimitError(f"CSV exceeds the raw byte limit ({max_bytes}).")
+                digest.update(chunk)
+            reference = ArtifactReference(
+                factory_id=factory_id,
+                format=ArtifactFormat.CSV,
+                content_sha256=digest.hexdigest(),
+                size_bytes=size,
+            )
+            stream.seek(0)
+            base.dataset_storage.put(factory_id=factory_id, reference=reference, stream=stream)
+        context = PipelineContext(
             factory_id=factory_id,
+            dataset_revision_id=uuid4(),
             domain=TEXTILE_DOMAIN_ID,
             process=process_id,
             dataset_id=dataset_id,
@@ -277,24 +241,50 @@ class TextilePipelineService:
             task_id=task_id,
             task_version="1.0.0",
             target_version=contract.target.version,
-            source_file_sha256=sha256,
-            state=DatasetState.RAW,
-            row_count=None,
-            columns=(),
+            purpose=purpose,
+            model_version_id=model_version_id,
         )
-        ref = ArtifactReference(
-            factory_id=factory_id,
-            format=ArtifactFormat.CSV,
-            content_sha256=sha256,
-            size_bytes=size_bytes,
+        raw = DatasetArtifact(
+            metadata=DatasetMetadata.create_raw(context, reference.content_sha256),
+            reference=reference,
         )
-        with csv_path.open("rb") as stream:
-            self.stores.dataset_storage.put(
-                factory_id=factory_id, reference=ref, stream=stream
+        if mapping is None:
+            # The legacy entry point accepts canonical-unit CSVs. Other source units
+            # require an explicit approval carried into the shared request binding.
+            with base.dataset_storage.open_verified(
+                factory_id=factory_id, reference=reference
+            ) as stream:
+                with TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
+                    headers = tuple(next(csv.reader(text, strict=True), ()))
+            columns = tuple(
+                feature
+                for feature in contract.all_columns
+                if purpose != DatasetPurpose.PREDICTION
+                or feature.name != contract.target.feature.name
             )
-        artifact = DatasetArtifact(metadata=metadata, reference=ref)
-        self.stores.dataset_registry.register(factory_id=factory_id, artifact=artifact)
-        return artifact
+            by_name = {feature.name: feature.unit for feature in columns}
+            folded_names = {name.casefold(): unit for name, unit in by_name.items()}
+            aliases = {
+                alias.strip().casefold(): feature.unit
+                for feature in columns
+                for alias in feature.aliases
+            }
+            units: dict[str, str] = {}
+            confirmed: list[str] = []
+            for name in headers:
+                folded = name.strip().casefold()
+                if name not in by_name and folded not in folded_names and folded not in aliases:
+                    continue
+                confirmed.append(name)
+                unit = by_name.get(name, folded_names.get(folded, aliases.get(folded)))
+                if unit is not None:
+                    units[name] = unit
+            mapping = MappingApproval(
+                approved_by=approved_by,
+                confirmed_source_columns=tuple(confirmed),
+                source_units=units,
+            )
+        return context, raw, mapping
 
     def ingest_and_prepare(
         self,
@@ -308,120 +298,52 @@ class TextilePipelineService:
         approved_by: str = "textile_pipeline",
         register_lineage: bool = True,
         model_version_id: UUID | None = None,
+        mapping: MappingApproval | None = None,
     ) -> PreparedDatasetResult:
-        """Execute RAW -> INGESTED -> MAPPED -> VALIDATED -> CLEANED -> ENGINEERED."""
-        task_id, dataset_id, default_contract, derived_specs = resolve_process_spec(
-            process_id, use_synthetic_confirmation=use_synthetic_confirmation
-        )
-        active_contract = contract or default_contract
-
-        raw_revision_id = uuid4()
-        raw_artifact = self._build_raw_artifact(
+        """Run a verified preview without granting training or scoring authority."""
+        if purpose == DatasetPurpose.EVALUATION:
+            raise ValueError("Protected evaluation owns evaluation inputs.")
+        if purpose == DatasetPurpose.RESEARCH:
+            raise ValueError("Required columns are not defined for research.")
+        task, dataset, verified = self._contract(process_id, contract, use_synthetic_confirmation)
+        if purpose == DatasetPurpose.PREDICTION and model_version_id is None:
+            scope = ModelScope(
+                factory_id=factory_id, domain=TEXTILE_DOMAIN_ID, process=process_id, task_id=task
+            )
+            active = self.stores.model_registry.get_active(scope=scope)
+            if active is None:
+                raise ValueError("Prediction preparation requires an active model version.")
+            model_version_id = active.version.model_version_id
+        context, raw, approval = self._raw_request(
             factory_id=factory_id,
             process_id=process_id,
-            task_id=task_id,
-            dataset_id=dataset_id,
-            contract=active_contract,
-            csv_path=Path(csv_path),
-            revision_id=raw_revision_id,
-        )
-        context = PipelineContext(
-            factory_id=factory_id,
-            dataset_revision_id=raw_artifact.metadata.revision_id,
-            domain=TEXTILE_DOMAIN_ID,
-            process=process_id,
-            task_id=task_id,
-            dataset_id=dataset_id,
-            contract_version=active_contract.version,
-            task_version="1.0.0",
-            target_version=active_contract.target.version,
+            task_id=task,
+            dataset_id=dataset,
+            csv_path=csv_path,
             purpose=purpose,
+            contract=verified,
+            approved_by=approved_by,
+            mapping=mapping,
             model_version_id=model_version_id,
         )
-
-        ingested = self.stores.ingestion.ingest(
-            context=context, artifact=raw_artifact, contract=active_contract
-        )
-        if ingested.status != ExecutionStatus.SUCCEEDED or ingested.output_artifact is None:
-            raise RuntimeError(f"Ingestion failed: {ingested.error or ingested.report}")
-        self.stores.dataset_registry.register(
-            factory_id=factory_id, artifact=ingested.output_artifact
-        )
-
-        proposal = self.stores.mapper.propose_mapping(
-            context=context, artifact=ingested.output_artifact, contract=active_contract
-        )
-        entries = tuple(
-            e.model_copy(update={"source_unit": e.canonical_unit})
-            if e.canonical_unit is not None and e.source_unit is None
-            else e
-            for e in proposal.entries
-        )
-        approved = ApprovedMapping(
-            proposal=proposal.model_copy(update={"entries": entries}),
-            approved_by=approved_by,
-            confirmed_source_columns=tuple(e.source_column for e in entries),
-        )
-        mapped = self.stores.mapper.apply_mapping(
-            context=context,
-            artifact=ingested.output_artifact,
-            contract=active_contract,
-            mapping=approved,
-        )
-        if mapped.status != ExecutionStatus.SUCCEEDED or mapped.output_artifact is None:
-            raise RuntimeError(f"Mapping failed: {mapped.error or mapped.report}")
-        self.stores.dataset_registry.register(
-            factory_id=factory_id, artifact=mapped.output_artifact
-        )
-
-        validated = self.stores.validator.validate(
-            context=context, artifact=mapped.output_artifact, contract=active_contract
-        )
-        if validated.status in {ExecutionStatus.FAILED, ExecutionStatus.BLOCKED}:
-            raise RuntimeError(f"Semantic validation blocked/failed: {validated.report}")
-
-        cleaned = self.stores.cleaner.clean(
-            context=context, artifact=mapped.output_artifact, contract=active_contract
-        )
-        if cleaned.status != ExecutionStatus.SUCCEEDED or cleaned.output_artifact is None:
-            raise RuntimeError(f"Cleaning failed: {cleaned.error or cleaned.report}")
-        self.stores.dataset_registry.register(
-            factory_id=factory_id, artifact=cleaned.output_artifact
-        )
-
-        engineer = DeterministicFeatureEngineer(
-            self.stores.dataset_storage, derived_specs=derived_specs
-        )
-        engineered = engineer.engineer(
-            context=context, artifact=cleaned.output_artifact, contract=active_contract
-        )
-        if engineered.status != ExecutionStatus.SUCCEEDED or engineered.output_artifact is None:
-            raise RuntimeError(
-                f"Feature engineering failed: {engineered.error or engineered.report}"
-            )
-        engineered_artifact = engineered.output_artifact
-        self.stores.dataset_registry.register(
-            factory_id=factory_id, artifact=engineered_artifact
-        )
-
-        lineage_summary: RowLineageSummary | None = None
-        if register_lineage:
-            lineage_summary = self.stores.membership_builder.build_and_register(
+        artifact, lineage = (
+            self._compose(process_id)
+            .workflow()
+            .prepare_dataset(
                 context=context,
-                artifact=engineered_artifact,
-                contract=active_contract,
+                raw_artifact=raw,
+                contract=verified,
+                mapping=approval,
+                register_lineage=register_lineage and purpose == DatasetPurpose.TRAINING,
             )
-
+        )
         return PreparedDatasetResult(
-            context=context,
-            raw_artifact=raw_artifact,
-            ingested_result=ingested,
-            mapped_result=mapped,
-            validated_result=validated,
-            cleaned_result=cleaned,
-            engineered_result=engineered,
-            engineered_artifact=engineered_artifact,
-            lineage_summary=lineage_summary,
+            context,
+            raw,
+            artifact,
+            approval,
+            lineage,
+            register_lineage=register_lineage and purpose == DatasetPurpose.TRAINING,
         )
 
     def train(
@@ -439,170 +361,139 @@ class TextilePipelineService:
         training_config: TrainingConfiguration | None = None,
         policy: AcceptancePolicy | None = None,
         activate_if_accepted: bool = True,
+        expected_active_generation: int | None = None,
     ) -> TrainingWorkflowResult:
-        """Execute readiness -> split -> leakage -> training -> evaluation -> model registry."""
+        """Train and evaluate through Core, with optional first activation only."""
+        task, dataset, verified = self._contract(process_id, contract)
         context = prepared.context
-        readiness = self.stores.readiness_checker.assess(
-            context=context,
-            artifact=prepared.engineered_artifact,
-            contract=contract,
-        )
-        readiness.require_split_eligibility()
-
-        s_cfg = split_config or build_default_split_configuration(process_id)
-        t_cfg = training_config or build_default_training_configuration()
-        a_policy = policy or build_default_acceptance_policy().model_copy(
-            update={"created_at": context.created_at}
-        )
-
-        manifest = self.stores.splitter.split(readiness=readiness, configuration=s_cfg)
-        self.stores.split_registry.register_split(factory_id=factory_id, manifest=manifest)
-
-        leakage = self.stores.leakage_validator.validate(readiness=readiness, manifest=manifest)
-        self.stores.split_registry.register_leakage_validation(
-            factory_id=factory_id, validation=leakage
-        )
-        authorization = self.stores.split_registry.issue_training_authorization(
-            factory_id=factory_id, validation_id=leakage.validation_id
-        )
-
-        intent = TrainingIntent(
-            context=context,
-            mode=mode,
-            requested_by=requested_by,
-            reason=reason,
-            previous_model_version_id=previous_model_version_id,
-        )
-        self.stores.training_registry.register_intent(factory_id=factory_id, intent=intent)
-
-        reuse_key = TrainingReuseKey(
-            factory_id=factory_id,
-            domain=context.domain,
-            process=context.process,
-            task_id=context.task_id,
-            dataset_id=context.dataset_id,
-            contract_version=contract.version,
-            task_version=context.task_version,
-            target_version=contract.target.version,
-            mode=mode,
-            previous_model_version_id=previous_model_version_id,
-            dataset_content_sha256=prepared.engineered_artifact.reference.content_sha256,
-            contract_sha256=hash_contract(contract),
-            split_sha256=calculate_bytes_sha256(
-                manifest.model_dump_json().encode("utf-8")
-            ),
-            training_configuration_sha256=calculate_bytes_sha256(
-                t_cfg.model_dump_json().encode("utf-8")
-            ),
-            implementation_sha256=IMPLEMENTATION_SHA256,
-        )
-        training_run = self.stores.trainer.train(
-            authorization=authorization,
-            contract=contract,
-            configuration=t_cfg,
-            policy=a_policy,
-        )
-        self.stores.training_registry.register_result(
-            factory_id=factory_id, key=reuse_key, result=training_run
-        )
-
-        selection = FrozenModelSelection.from_training_run(
-            training_run=training_run, policy=a_policy
-        )
-        evaluator = TextileProtectedFinalEvaluator(
-            test_provider=self.stores.test_provider,
-            evaluation_registry=self.stores.evaluation_registry,
-            model_storage=self.stores.model_storage,
-            contract=contract,
-        )
-        evaluation = evaluator.evaluate(selection=selection, manifest=manifest)
-
-        scope = ModelScope(
-            factory_id=factory_id,
-            domain=context.domain,
-            process=context.process,
-            task_id=context.task_id,
-        )
-        existing_versions = self.stores.model_registry.list_versions(scope=scope)
-        next_version_number = (
-            max((v.version.version_number for v in existing_versions), default=0) + 1
-        )
-        selected_result = next(
-            r
-            for r in training_run.successful_results
-            if r.candidate_id == selection.selected_candidate_id
-        )
-        selected_candidate = next(
-            c for c in t_cfg.candidates if c.candidate_id == selection.selected_candidate_id
-        )
-        assert selected_result.model_reference is not None
-
-        identity = PredictionModelIdentity(
-            model_version_id=uuid4(),
-            factory_id=factory_id,
-            domain=context.domain,
-            process=context.process,
-            task_id=context.task_id,
-            dataset_id=context.dataset_id,
-            contract_version=contract.version,
-            task_version=context.task_version,
-            target_version=contract.target.version,
-        )
-        version = ModelVersion(
-            identity=identity,
-            version_number=next_version_number,
-            training_run_id=training_run.training_run_id,
-            selection_id=selection.selection_id,
-            training_dataset_revision_id=prepared.engineered_artifact.metadata.revision_id,
-            split_id=manifest.split_id,
-            candidate=selected_candidate,
-            artifact=selected_result.model_reference,
-            feature_specification=ModelFeatureSpecification(
-                feature_names=contract.predictor_names,
-                target_name=contract.target.feature.name,
-                target_unit=contract.target.feature.unit,
-            ),
-            contract_sha256=hash_contract(contract),
-            implementation_sha256=IMPLEMENTATION_SHA256,
-            previous_model_version_id=previous_model_version_id,
-        )
-        self.stores.model_registry.register_candidate(scope=scope, version=version)
-        entry = self.stores.model_registry.apply_evaluation(
-            scope=scope, model_version_id=version.model_version_id, evaluation=evaluation
-        )
-
-        activated = False
-        if activate_if_accepted and evaluation.decision == EvaluationDecision.ACCEPTED:
-            active_entry = self.stores.model_registry.get_active(scope=scope)
-            action = (
-                ModelTransitionAction.FIRST_ACTIVATION
-                if active_entry is None
-                else ModelTransitionAction.PROMOTION
+        if context.factory_id != factory_id:
+            raise ValueError("Prepared Waste dataset factory_id does not match request.")
+        if (context.process, context.task_id, context.dataset_id) != (process_id, task, dataset):
+            raise ValueError(
+                "Prepared Waste dataset process, task or dataset does not match request."
             )
-            req = ModelTransitionRequest(
-                scope=scope,
-                action=action,
-                target_model_version_id=entry.version.model_version_id,
-                expected_active_model_version_id=(
-                    active_entry.version.model_version_id if active_entry else None
-                ),
+        if context.purpose != DatasetPurpose.TRAINING:
+            raise ValueError("Prepared Waste dataset must have training purpose.")
+        context.validate_dataset_contract(verified)
+        services = self._compose(process_id)
+        workflow = services.workflow()
+        artifact, _ = workflow.prepare_dataset(
+            context=context,
+            raw_artifact=prepared.raw_artifact,
+            contract=verified,
+            mapping=prepared.mapping,
+            register_lineage=prepared.register_lineage,
+        )
+        if artifact != prepared.engineered_artifact:
+            raise RegistryConflictError("Textile preview differs from its registered artifact.")
+        with services.dataset_storage.open_verified(
+            factory_id=factory_id, reference=artifact.reference
+        ):
+            pass
+
+        # A preview has a distinct immutable operation identity. Training repeats
+        # use its stable child execution, leaving preparation evidence untouched.
+        train_context = context.model_copy(
+            update={"execution_id": uuid5(context.execution_id, "training")}
+        )
+        scope = ModelScope(
+            factory_id=factory_id, domain=TEXTILE_DOMAIN_ID, process=process_id, task_id=task
+        )
+        snapshot = (
+            services.model_registry.get_active_snapshot(scope=scope)
+            if mode == TrainingMode.RETRAINING
+            else None
+        )
+        generation = expected_active_generation
+        if generation is None and snapshot is not None:
+            generation = snapshot.active_generation
+        configuration = training_config
+        execution = train_context.execution_id
+        if configuration is None:
+            default = build_default_training_configuration()
+            configuration = default.model_copy(
+                update={
+                    "configuration_id": uuid5(execution, "configuration"),
+                    "candidates": tuple(
+                        candidate.model_copy(
+                            update={"candidate_id": uuid5(execution, f"candidate:{i}")}
+                        )
+                        for i, candidate in enumerate(default.candidates)
+                    ),
+                }
+            )
+        acceptance = policy or build_default_acceptance_policy().model_copy(
+            update={
+                "policy_id": uuid5(execution, "policy"),
+                "created_at": context.created_at,
+            }
+        )
+        command = TrainingCommand(
+            intent=TrainingIntent(
+                context=train_context,
+                mode=mode,
                 requested_by=requested_by,
                 reason=reason,
-                comparison=None,
-            )
-            self.stores.model_registry.transition(request=req)
-            activated = True
+                previous_model_version_id=previous_model_version_id,
+            ),
+            raw_artifact=prepared.raw_artifact,
+            contract=verified,
+            mapping=prepared.mapping,
+            split=split_config or build_default_split_configuration(process_id),
+            configuration=configuration,
+            policy=acceptance,
+            expected_active_generation=generation,
+        )
+        outcome = workflow.train(command)
+        run = outcome.run
+        evaluated = workflow.evaluate_candidate(
+            factory_id=factory_id, training_run_id=run.training_run_id, contract=verified
+        )
+        version = evaluated.entry.version
+        activated = False
+        if (
+            activate_if_accepted
+            and mode == TrainingMode.INITIAL
+            and evaluated.evaluation.decision == EvaluationDecision.ACCEPTED
+        ):
+            active = services.model_registry.get_active(scope=scope)
+            if active is None:
+                workflow.transition(
+                    ModelTransitionRequest(
+                        request_id=uuid5(version.model_version_id, "first_activation"),
+                        scope=scope,
+                        action=ModelTransitionAction.FIRST_ACTIVATION,
+                        target_model_version_id=version.model_version_id,
+                        requested_by=requested_by,
+                        reason=reason,
+                    )
+                )
+                activated = True
+            else:
+                activated = active.version == version
 
+        evidence = run.provenance
+        if evidence is None:
+            raise RegistryConflictError("Textile training result lacks execution provenance.")
+        leakage = services.split_registry.get_leakage_validation(
+            factory_id=factory_id, validation_id=evidence.leakage_validation_id
+        )
         return TrainingWorkflowResult(
-            readiness=readiness,
-            split_manifest=manifest,
+            readiness=leakage.readiness,
+            split_manifest=leakage.manifest,
             leakage_validation=leakage,
-            authorization=authorization,
-            training_run=training_run,
-            selection=selection,
-            evaluation=evaluation,
+            authorization=services.split_registry.issue_training_authorization(
+                factory_id=factory_id, validation_id=evidence.leakage_validation_id
+            ),
+            training_run=run,
+            selection=evaluated.evaluation.selection,
+            evaluation=evaluated.evaluation,
             model_version=version,
             activated=activated,
+            reused=outcome.disposition in {"reused", "replayed"},
+            reuse_mode="fresh" if outcome.disposition == "trained" else "completed_workflow",
+            request_dataset_revision_id=artifact.metadata.revision_id,
+            request_execution_id=context.execution_id,
         )
 
     def predict(
@@ -614,40 +505,42 @@ class TextilePipelineService:
         contract: DatasetContract | None = None,
         model_version_id: UUID | None = None,
         register_lineage: bool = True,
+        mapping: MappingApproval | None = None,
     ) -> PredictionBatchResult:
-        """Prepare prediction CSV and score using the active model with ZERO fitting."""
-        task_id, _, default_contract, _ = resolve_process_spec(process_id)
-        active_contract = contract or default_contract
+        """Score the pinned active model through the authoritative Core workflow."""
+        task, dataset, verified = self._contract(process_id, contract)
         scope = ModelScope(
-            factory_id=factory_id,
-            domain=TEXTILE_DOMAIN_ID,
-            process=process_id,
-            task_id=task_id,
+            factory_id=factory_id, domain=TEXTILE_DOMAIN_ID, process=process_id, task_id=task
         )
-        active_entry = self.stores.active_model_provider.get_active(scope=scope)
-        if active_entry is None:
+        active = self.stores.model_registry.get_active(scope=scope)
+        if active is None:
             raise RuntimeError(
                 f"No active model found for factory '{factory_id}' and process '{process_id}'."
             )
-        target_model = active_entry.version.identity
-        if model_version_id is not None and target_model.model_version_id != model_version_id:
-            raise ValueError(
-                f"Requested model_version_id '{model_version_id}' is not active "
-                f"(active is '{target_model.model_version_id}')."
-            )
-
-        prepared = self.ingest_and_prepare(
+        model = active.version.identity
+        if model_version_id is not None and model_version_id != model.model_version_id:
+            raise ValueError("Requested Textile model is not active.")
+        # Historical-lineage control does not disable prediction observation authority.
+        context, raw, approval = self._raw_request(
             factory_id=factory_id,
             process_id=process_id,
+            task_id=task,
+            dataset_id=dataset,
             csv_path=csv_path,
             purpose=DatasetPurpose.PREDICTION,
-            contract=active_contract,
-            register_lineage=register_lineage,
-            model_version_id=target_model.model_version_id,
+            contract=verified,
+            approved_by="textile_pipeline",
+            mapping=mapping,
+            model_version_id=model.model_version_id,
         )
-        return self.stores.prediction_engine.predict(
-            context=prepared.context,
-            artifact=prepared.engineered_artifact,
-            contract=active_contract,
-            model=target_model,
+        return (
+            self._compose(process_id)
+            .workflow()
+            .predict(
+                context=context,
+                raw_artifact=raw,
+                contract=verified,
+                mapping=approval,
+                model=model,
+            )
         )

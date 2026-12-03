@@ -105,13 +105,40 @@ def safe_read_csv_bytes(raw_bytes: bytes) -> tuple[pd.DataFrame, str, str, list[
     return df, encoding, delimiter, stripped
 
 
-def safe_read_csv(path: Path) -> tuple[pd.DataFrame, str, str, list[str]]:
-    """Read a CSV file from disk using size, payload, and header validations."""
-    if not path.exists() or not path.is_file():
-        raise FileNotFoundError(f"CSV file not found: {path}")
-    size = path.stat().st_size
-    if size > MAX_UPLOAD_SIZE_BYTES:
+def read_bounded_csv_bytes(
+    path: Path | str,
+    *,
+    max_bytes: int = MAX_UPLOAD_SIZE_BYTES,
+) -> bytes:
+    """Read raw CSV file bytes after verifying byte bounds BEFORE reading content."""
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be strictly positive.")
+    file_path = Path(path)
+    if not file_path.exists() or not file_path.is_file():
+        raise FileNotFoundError(f"CSV file not found: {file_path}")
+    declared_size = file_path.stat().st_size
+    if declared_size > max_bytes:
         raise ValueError(
-            f"CSV file size ({size} bytes) exceeds limit ({MAX_UPLOAD_SIZE_BYTES} bytes)."
+            f"CSV file size ({declared_size} bytes) exceeds limit ({max_bytes} bytes)."
         )
-    return safe_read_csv_bytes(path.read_bytes())
+    chunks: list[bytes] = []
+    total = 0
+    chunk_size = 65_536
+    with file_path.open("rb") as handle:
+        while True:
+            remaining = (max_bytes + 1) - total
+            if remaining <= 0:
+                break
+            chunk = handle.read(min(chunk_size, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    if total > max_bytes:
+        raise ValueError(f"CSV file stream exceeded limit ({max_bytes} bytes) during read.")
+    return b"".join(chunks)
+
+
+def safe_read_csv(path: Path) -> tuple[pd.DataFrame, str, str, list[str]]:
+    """Read a CSV file from disk using pre-read size, payload, and header validations."""
+    return safe_read_csv_bytes(read_bounded_csv_bytes(path))

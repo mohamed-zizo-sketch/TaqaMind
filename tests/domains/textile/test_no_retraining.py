@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+from functools import wraps
 from pathlib import Path
+from time import perf_counter
 from unittest.mock import patch
 from uuid import uuid4
 
 import pandas as pd
+import pytest
 from sklearn.base import BaseEstimator
 
+from taqamind.core.automl.trainer import ControlledAutoMLTrainer
 from taqamind.core.contracts import DatasetPurpose
-from taqamind.core.interfaces import AcceptancePolicy, ModelScope, PredictionStatus
+from taqamind.core.interfaces import (
+    AcceptancePolicy,
+    DataAccessDeniedError,
+    ModelScope,
+    PredictionStatus,
+)
+from taqamind.core.prediction import prediction_engine as prediction_module
 from taqamind.core.preprocessing import TabularPreprocessor
 from taqamind.domains.textile.config import build_default_training_configuration
 from taqamind.domains.textile.pipeline import TextilePipelineService
@@ -35,6 +45,7 @@ def test_repeated_predictions_never_retrain_or_fit(tmp_path: Path) -> None:
     train_df.to_csv(train_csv, index=False)
 
     policy = AcceptancePolicy(minimum_improvement_pct=0.5, justification="No-retrain test.")
+    started = perf_counter()
     prepared = service.ingest_and_prepare(
         factory_id=factory_id,
         process_id="weaving",
@@ -42,14 +53,18 @@ def test_repeated_predictions_never_retrain_or_fit(tmp_path: Path) -> None:
         purpose=DatasetPurpose.TRAINING,
         contract=contract,
     )
+    prep_seconds = perf_counter() - started
+    started = perf_counter()
+    cfg = build_default_training_configuration(include_heavy=True)
     train_res = service.train(
         factory_id=factory_id,
         process_id="weaving",
         prepared=prepared,
         contract=contract,
-        training_config=build_default_training_configuration(include_heavy=True),
+        training_config=cfg,
         policy=policy,
     )
+    train_seconds = perf_counter() - started
     assert train_res.activated
     assert train_res.model_version is not None
     active_version_id = train_res.model_version.model_version_id
@@ -79,21 +94,108 @@ def test_repeated_predictions_never_retrain_or_fit(tmp_path: Path) -> None:
         fit_calls.append("called")
         raise AssertionError("Fitting/retraining is strictly forbidden during prediction!")
 
+    metric = {"bundle_opens": 0, "score_calls": 0, "observation_rows": 0}
+    provider = type(service.stores.active_model_provider)
+    lineage = type(service.stores.lineage_registry)
+    open_bundle = provider.open_bundle
+    score = prediction_module.bundle_prediction
+    register = lineage.register_prediction_observations
+
+    def count_open(self, *args, **kwargs):
+        metric["bundle_opens"] += 1
+        return open_bundle(self, *args, **kwargs)
+
+    def count_score(*args, **kwargs):
+        metric["score_calls"] += 1
+        return score(*args, **kwargs)
+
+    @wraps(register)
+    def count_observations(self, *args, **kwargs):
+        result = register(self, *args, **kwargs)
+        metric["observation_rows"] += kwargs["batch"].row_count
+        return result
+
     with (
+        patch.object(ControlledAutoMLTrainer, "train", side_effect=_forbidden_fit),
         patch.object(TabularPreprocessor, "fit", side_effect=_forbidden_fit),
         patch.object(TabularPreprocessor, "fit_transform", side_effect=_forbidden_fit),
         patch.object(BaseEstimator, "fit", side_effect=_forbidden_fit, create=True),
+        patch.object(provider, "open_bundle", count_open),
+        patch.object(prediction_module, "bundle_prediction", count_score),
+        patch.object(lineage, "register_prediction_observations", count_observations),
     ):
+        started = perf_counter()
+        replay = service.train(
+            factory_id=factory_id,
+            process_id="weaving",
+            prepared=prepared,
+            contract=contract,
+            training_config=cfg,
+            policy=policy,
+        )
+        replay_seconds = perf_counter() - started
+        assert replay.training_run.training_run_id == train_res.training_run.training_run_id
+        assert replay.evaluation.evaluation_id == train_res.evaluation.evaluation_id
+        assert replay.model_version == train_res.model_version
+        assert replay.reused and replay.activated
+
+        preview = service.ingest_and_prepare(
+            factory_id=factory_id,
+            process_id="weaving",
+            csv_path=p1_csv,
+            purpose=DatasetPurpose.PREDICTION,
+            contract=contract,
+            model_version_id=active_version_id,
+        )
+        before = metric.copy()
+        with pytest.raises(DataAccessDeniedError, match="PREDICTION_EXECUTION_MISMATCH"):
+            service.stores.prediction_engine.predict(
+                context=preview.context.model_copy(update={"execution_id": uuid4()}),
+                artifact=preview.engineered_artifact,
+                contract=contract,
+                model=train_res.model_version.identity,
+                preparation_semantic_sha256=train_res.model_version.preparation_semantic_sha256,
+            )
+        assert metric == before
+        with pytest.raises(DataAccessDeniedError, match="PREDICTION_PREPARATION_INCOMPATIBLE"):
+            service.stores.prediction_engine.predict(
+                context=preview.context,
+                artifact=preview.engineered_artifact,
+                contract=contract,
+                model=train_res.model_version.identity,
+                preparation_semantic_sha256="0" * 64,
+            )
+        assert metric == before
+        started = perf_counter()
         b1 = service.predict(
             factory_id=factory_id, process_id="weaving", csv_path=p1_csv, contract=contract
         )
         b2 = service.predict(
             factory_id=factory_id, process_id="weaving", csv_path=p2_csv, contract=contract
         )
-        # Simulate process restart / fresh service instance.
         reloaded_service = TextilePipelineService(store_dir)
         b3 = reloaded_service.predict(
             factory_id=factory_id, process_id="weaving", csv_path=p3_csv, contract=contract
+        )
+        predict_seconds = perf_counter() - started
+        assert metric["bundle_opens"] - before["bundle_opens"] == 3
+        assert metric["score_calls"] - before["score_calls"] == 3
+        assert metric["observation_rows"] - before["observation_rows"] == 14
+        print(
+            "C1_METRICS",
+            {
+                "prepare_seconds": prep_seconds,
+                "train_seconds": train_seconds,
+                "replay_seconds": replay_seconds,
+                "three_predictions_seconds": predict_seconds,
+                "bundle_opens": 3,
+                "score_calls": 3,
+                "new_observations": 14,
+                "trainer_calls_during_replay_prediction": len(fit_calls),
+                "foreign_execution_bundle_opens": 0,
+                "foreign_execution_score_calls": 0,
+                "foreign_execution_observation_rows": 0,
+            },
         )
 
     assert fit_calls == []

@@ -24,6 +24,7 @@ from taqamind.core.interfaces.dataset import (
     DatasetColumnSchema,
     DatasetState,
 )
+from taqamind.core.interfaces.preparation_identity import PreparationStageDescriptor
 from taqamind.core.interfaces.processing import (
     DataIngestion,
     validate_processing_input,
@@ -83,6 +84,19 @@ class CsvDataIngestion(DataIngestion):
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode("utf-8")
+        )
+
+    def preparation_descriptor(self) -> PreparationStageDescriptor:
+        """Return deeply immutable canonical stage descriptor for ingestion semantics."""
+        return PreparationStageDescriptor(
+            component=f"{type(self).__module__}.{type(self).__qualname__}",
+            implementation_version=self._implementation_version,
+            policy={
+                "delimiter": self._reader._delimiter,
+                "reader_version": self._reader.VERSION,
+                "resource_policy": asdict(self._resource_policy),
+                "configuration_sha256": self._configuration_sha256,
+            },
         )
 
     def _failed_result(

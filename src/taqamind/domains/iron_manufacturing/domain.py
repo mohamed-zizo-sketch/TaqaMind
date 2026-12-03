@@ -1,4 +1,4 @@
-"""Iron Manufacturing domain contract assembly and Shared Core registration."""
+"""Iron Manufacturing Waste and Energy domain contracts and Shared Core registration."""
 
 from __future__ import annotations
 
@@ -18,13 +18,16 @@ from taqamind.core.contracts import (
 )
 from taqamind.core.feature_engineering import DerivedFeatureSpec
 from taqamind.core.registry import DomainRegistry
+from taqamind.core.validation import DeclarativeSemanticRule
 from taqamind.domains.iron_manufacturing.config import DOMAIN_ID, DOMAIN_VERSION
+from taqamind.domains.iron_manufacturing.energy_contracts import build_iron_energy_task_contract
 from taqamind.domains.iron_manufacturing.processes.eaf_meltshop import (
     EAF_FORBIDDEN_PREDICTOR_NAMES,
     EAF_PROCESS_ID,
     EAF_TASK_ID,
     build_eaf_derived_feature_specs,
     build_eaf_meltshop_process,
+    build_eaf_physical_rules,
     engineer_eaf_features,
     validate_eaf_physical_rules,
 )
@@ -34,6 +37,7 @@ from taqamind.domains.iron_manufacturing.processes.rebar_hot_rolling import (
     REBAR_TASK_ID,
     build_rebar_derived_feature_specs,
     build_rebar_hot_rolling_process,
+    build_rebar_physical_rules,
     engineer_rebar_features,
     validate_rebar_physical_rules,
 )
@@ -42,6 +46,7 @@ from taqamind.domains.iron_manufacturing.processes.scrap_yard_reception import (
     SCRAP_YARD_PROCESS_ID,
     SCRAP_YARD_TASK_ID,
     build_scrap_yard_derived_feature_specs,
+    build_scrap_yard_physical_rules,
     build_scrap_yard_process,
     engineer_scrap_yard_features,
     validate_scrap_yard_physical_rules,
@@ -57,6 +62,12 @@ PROCESS_PHYSICAL_VALIDATORS: dict[str, Callable[[pd.DataFrame], list[ValidationI
     EAF_PROCESS_ID: validate_eaf_physical_rules,
     REBAR_PROCESS_ID: validate_rebar_physical_rules,
     SCRAP_YARD_PROCESS_ID: validate_scrap_yard_physical_rules,
+}
+
+PROCESS_PHYSICAL_RULES: dict[str, tuple[DeclarativeSemanticRule, ...]] = {
+    EAF_PROCESS_ID: build_eaf_physical_rules(),
+    REBAR_PROCESS_ID: build_rebar_physical_rules(),
+    SCRAP_YARD_PROCESS_ID: build_scrap_yard_physical_rules(),
 }
 
 PROCESS_FEATURE_ENGINEERS: dict[str, Callable[[pd.DataFrame], pd.DataFrame]] = {
@@ -82,7 +93,7 @@ def build_iron_manufacturing_domain(
     *,
     confirmations: dict[str, TargetConfirmation] | None = None,
 ) -> DomainContract:
-    """Build the versioned Iron Manufacturing DomainContract.
+    """Build the versioned Iron Manufacturing V1 Waste DomainContract.
 
     All production targets default to ConfirmationStatus.UNCONFIRMED until
     explicit factory confirmation is supplied.
@@ -99,10 +110,18 @@ def build_iron_manufacturing_domain(
         display_name="Iron & Steel Manufacturing",
         description=(
             "Configurable industrial ML domain for Egyptian iron and steel facilities "
-            "(EAF primary meltshop, rebar hot rolling mill, and scrap yard reception). "
-            "Current executable ML scope is pre-production waste/scrap quantity prediction."
+            "(EAF primary meltshop, rebar hot rolling mill, and scrap yard reception) "
+            "for V1 pre-production waste prediction."
         ),
-        processes=processes,
+        processes=tuple(
+            ProcessContract.model_validate(
+                {
+                    **process.model_dump(),
+                    "tasks": (*process.tasks, build_iron_energy_task_contract(process.process_id)),
+                }
+            )
+            for process in processes
+        ),
     )
 
 
@@ -151,13 +170,15 @@ def get_iron_task(
     *,
     confirmation: TargetConfirmation | None = None,
 ) -> IndustrialTaskContract:
-    """Resolve an IndustrialTaskContract for a supported Iron Manufacturing process."""
+    """Resolve an IndustrialTaskContract for a supported Iron Manufacturing V1 process."""
     if process_id not in PROCESS_DEFAULT_TASKS:
         raise KeyError(
             f"Unsupported iron_manufacturing process '{process_id}'. "
             f"Supported: {sorted(PROCESS_DEFAULT_TASKS)}."
         )
     resolved_task_id = task_id or PROCESS_DEFAULT_TASKS[process_id]
+    if resolved_task_id != PROCESS_DEFAULT_TASKS[process_id]:
+        raise KeyError(f"Task '{resolved_task_id}' is not the Iron Waste task for '{process_id}'.")
     confirmations = {process_id: confirmation} if confirmation is not None else None
     domain = build_iron_manufacturing_domain(confirmations=confirmations)
     return domain.get_task(process_id=process_id, task_id=resolved_task_id)
@@ -169,7 +190,7 @@ def get_iron_dataset_contract(
     *,
     confirmation: TargetConfirmation | None = None,
 ) -> DatasetContract:
-    """Resolve the DatasetContract for a supported Iron Manufacturing process."""
+    """Resolve the DatasetContract for a supported Iron Manufacturing V1 process."""
     return get_iron_task(
         process_id,
         task_id,

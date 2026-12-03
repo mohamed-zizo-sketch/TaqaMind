@@ -5,7 +5,6 @@ from __future__ import annotations
 import pickle
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from hashlib import sha256
 
 import numpy as np
 import pandas as pd
@@ -13,6 +12,7 @@ import pandas as pd
 from taqamind.core.automl._metrics import METRIC_PROTOCOL, compute_regression_metrics
 from taqamind.core.automl.candidate_bundle import (
     predict_validated_bundle,
+    read_verified_model_payload,
     validate_candidate_bundle,
 )
 from taqamind.core.automl.candidate_preprocessing import (
@@ -108,14 +108,7 @@ class ProtectedFinalEvaluator(FinalModelEvaluator):
             factory_id=reference.factory_id,
             reference=reference,
         ) as stream:
-            payload = stream.read(reference.size_bytes + 1)
-        if (
-            len(payload) != reference.size_bytes
-            or sha256(payload).hexdigest() != reference.content_sha256
-        ):
-            raise ArtifactIntegrityError(
-                "Verified fitted bytes changed during evaluation preflight."
-            )
+            payload = read_verified_model_payload(stream, reference=reference)
         try:
             decoded = pickle.loads(payload)
         except (pickle.UnpicklingError, EOFError) as exc:

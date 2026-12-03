@@ -679,9 +679,11 @@ class LocalModelRegistry(AuthoritativeModelLifecycleRegistry):
             or run.provenance.dataset_revision_id != version.training_dataset_revision_id
             or run.provenance.contract_sha256 != version.contract_sha256
             or run.provenance.implementation_sha256 != version.implementation_sha256
+            or run.provenance.preparation_semantic_sha256 != version.preparation_semantic_sha256
         ):
             raise RegistryConflictError(
-                "Model contract/split/implementation provenance disagrees with training run."
+                "Model contract/split/implementation/preparation provenance disagrees with "
+                "training run."
             )
 
         auth_source_fn = getattr(training_registry, "get_authoritative_training_source", None)

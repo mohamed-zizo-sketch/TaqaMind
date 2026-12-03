@@ -148,6 +148,8 @@ class ModelVersion(BaseModel):
 
     implementation_sha256: SHA256Digest
 
+    preparation_semantic_sha256: SHA256Digest | None = None
+
     previous_model_version_id: UUID | None = None
 
     created_at: datetime = Field(

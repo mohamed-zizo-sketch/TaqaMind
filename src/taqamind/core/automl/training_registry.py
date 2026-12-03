@@ -91,6 +91,7 @@ class _IntentProvenanceRecord(BaseModel):
     policy_minimum_improvement_pct: float | None = Field(default=None, gt=0, le=100)
     policy_maximum_test_mae: float | None = Field(default=None, gt=0)
     implementation_sha256: SHA256Digest | None = None
+    preparation_semantic_sha256: SHA256Digest | None = None
 
 
 class _PendingTrainingResultJournal(BaseModel):
@@ -571,6 +572,31 @@ class LocalTrainingRegistry(TrainingRegistry):
                 "TrainingReuseKey provenance mismatch for 'implementation_sha256'."
             )
 
+        # Preparation semantic identity verification (modern vs legacy fail-closed separation).
+        intent_prep = intent_prov.preparation_semantic_sha256 if intent_prov is not None else None
+        run_prep = run_prov.preparation_semantic_sha256 if run_prov is not None else None
+        if intent_prep is not None and run_prep is not None and intent_prep != run_prep:
+            raise RegistryConflictError(
+                "TrainingRunResult preparation_semantic_sha256 disagrees with registered "
+                "TrainingIntent."
+            )
+        authoritative_prep = run_prep if run_prep is not None else intent_prep
+        if key.preparation_semantic_sha256 != authoritative_prep:
+            raise RegistryConflictError(
+                "TrainingReuseKey provenance mismatch for 'preparation_semantic_sha256'."
+            )
+        art_prep = (
+            dataset_artifact.metadata.transformation.preparation_semantic_sha256
+            if dataset_artifact.metadata.transformation is not None
+            else None
+        )
+        if authoritative_prep is not None or art_prep is not None:
+            if art_prep != authoritative_prep:
+                raise RegistryConflictError(
+                    "DatasetArtifact preparation_semantic_sha256 disagrees with training "
+                    "preparation provenance."
+                )
+
         # 5) Candidate artifact existence & SHA-256 verification.
         self._validate_candidate_artifacts(factory_id=key.factory_id, result=result)
 
@@ -848,6 +874,7 @@ class LocalTrainingRegistry(TrainingRegistry):
         contract: DatasetContract | None = None,
         policy: AcceptancePolicy | None = None,
         implementation_sha256: SHA256Digest | None = None,
+        preparation_semantic_sha256: SHA256Digest | None = None,
     ) -> None:
         if intent.context.factory_id != factory_id:
             raise RegistryScopeError("Training intent factory scope mismatch.")
@@ -856,7 +883,12 @@ class LocalTrainingRegistry(TrainingRegistry):
             factory_id=factory_id, execution_id=intent.context.execution_id
         )
         new_prov: _IntentProvenanceRecord | None = None
-        if contract is not None or policy is not None or implementation_sha256 is not None:
+        if (
+            contract is not None
+            or policy is not None
+            or implementation_sha256 is not None
+            or preparation_semantic_sha256 is not None
+        ):
             new_prov = _IntentProvenanceRecord(
                 acceptance_policy=policy,
                 execution_id=intent.context.execution_id,
@@ -868,6 +900,7 @@ class LocalTrainingRegistry(TrainingRegistry):
                 ),
                 policy_maximum_test_mae=(policy.maximum_test_mae if policy is not None else None),
                 implementation_sha256=implementation_sha256,
+                preparation_semantic_sha256=preparation_semantic_sha256,
             )
 
         with locked_path(self._factory_lock(factory_id)):

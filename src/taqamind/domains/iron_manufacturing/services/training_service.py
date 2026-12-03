@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import io
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
-
-import numpy as np
-import pandas as pd
 
 from taqamind.core.contracts import (
     DatasetContract,
@@ -18,42 +15,43 @@ from taqamind.core.contracts import (
     IndustrialTaskContract,
     ValidationReport,
 )
-from taqamind.core.interfaces.artifacts import (
-    ArtifactFormat,
-    ArtifactReference,
-    calculate_bytes_sha256,
-)
 from taqamind.core.interfaces.candidates import TrainingRunResult
 from taqamind.core.interfaces.context import PipelineContext
-from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetMetadata
+from taqamind.core.interfaces.data_access import (
+    DataAccessDeniedError,
+    ProtectedTestDataProvider,
+)
 from taqamind.core.interfaces.dataset_registry import (
     DatasetRegistry,
     RecordLineageRegistry,
+    RegistryConflictError,
+    RegistryConsistencyError,
+    RegistryNotFoundError,
 )
 from taqamind.core.interfaces.evaluation import (
     AcceptancePolicy,
     EvaluationDecision,
     FinalEvaluationResult,
-    FrozenModelSelection,
 )
 from taqamind.core.interfaces.leakage import LeakageValidationResult
 from taqamind.core.interfaces.ml import (
     DatasetSplitter,
+    FinalModelEvaluator,
     LeakageValidator,
     ModelTrainer,
     TrainingReadinessChecker,
 )
 from taqamind.core.interfaces.model_registry import (
-    ModelFeatureSpecification,
+    ModelRegistry,
     ModelRegistryEntry,
     ModelScope,
     ModelStatus,
     ModelTransitionAction,
     ModelTransitionRequest,
-    ModelVersion,
     PromotionComparison,
+    validate_model_transition,
 )
-from taqamind.core.interfaces.prediction import PredictionModelIdentity
+from taqamind.core.interfaces.preparation_identity import build_preparation_descriptor
 from taqamind.core.interfaces.processing import (
     ColumnMapper,
     DataCleaner,
@@ -62,9 +60,8 @@ from taqamind.core.interfaces.processing import (
     FeatureEngineer,
     SemanticValidator,
 )
-from taqamind.core.interfaces.processing_models import ApprovedMapping, ProfilingResult
+from taqamind.core.interfaces.processing_models import ProfilingResult
 from taqamind.core.interfaces.readiness import TrainingReadinessResult
-from taqamind.core.interfaces.results import ExecutionStatus
 from taqamind.core.interfaces.splitting import (
     SplitConfiguration,
     SplitManifest,
@@ -81,39 +78,42 @@ from taqamind.core.interfaces.training import (
     TrainingConfiguration,
 )
 from taqamind.core.interfaces.training_registry import (
+    EvaluationRegistry,
+    SplitRegistry,
     TrainingIntent,
     TrainingMode,
     TrainingRegistry,
     TrainingReuseKey,
     calculate_split_fingerprint,
-    calculate_training_configuration_fingerprint,
 )
-from taqamind.domains.iron_manufacturing.adapters._store import (
-    read_artifact_df as _read_artifact_df,
+from taqamind.core.pipeline import CorePlatformServices
+from taqamind.core.workflow import (
+    DatasetPreparationBlocked,
+    TrainingCommand,
+    _identity,
 )
-from taqamind.domains.iron_manufacturing.adapters.data_access import (
-    LocalProtectedTestDataProvider,
-)
-from taqamind.domains.iron_manufacturing.adapters.model_registry import LocalModelRegistry
-from taqamind.domains.iron_manufacturing.adapters.modeling import (
-    ProtectedFinalModelEvaluator,
-    deserialize_trusted_bundle,
-)
-from taqamind.domains.iron_manufacturing.adapters.training_registry import (
-    LocalEvaluationRegistry,
-    LocalSplitRegistry,
+from taqamind.domains.iron_manufacturing._core_compat import (
+    calculate_authoritative_contract_sha256,
+    resolve_trainer_implementation_sha256,
 )
 from taqamind.domains.iron_manufacturing.common.hashing import (
-    calculate_contract_sha256,
     calculate_implementation_sha256,
+)
+from taqamind.domains.iron_manufacturing.common.normalization import (
+    read_bounded_csv_bytes,
 )
 from taqamind.domains.iron_manufacturing.config import (
     DEFAULT_RANDOM_SEED,
     ZERO_INFLATION_HURDLE_THRESHOLD,
 )
+from taqamind.domains.iron_manufacturing.services._shared import (
+    build_mapping_approval,
+    compose_iron_core,
+    stage_raw_csv_artifact,
+)
 from taqamind.domains.iron_manufacturing.services.lineage_service import (
     LineageResolutionSummary,
-    register_dataset_lineage,
+    build_record_scope,
 )
 
 
@@ -200,7 +200,6 @@ def build_default_training_configuration(
         ),
     ]
 
-    # Add industrial historical rate baseline when denominator is approved & pre-production
     if contract.target.derived_rate is not None:
         denom = contract.get_feature(contract.target.derived_rate.denominator)
         if denom.name in contract.predictor_names and contract.is_available_at_prediction(denom):
@@ -208,12 +207,7 @@ def build_default_training_configuration(
                 CandidateConfiguration(
                     family=ModelFamily.HISTORICAL_RATE,
                     role=CandidateRole.BASELINE,
-                    parameters=(
-                        ModelParameter(
-                            name="denominator_column",
-                            value=contract.target.derived_rate.denominator,
-                        ),
-                    ),
+                    parameters=(),
                 )
             )
 
@@ -239,7 +233,6 @@ def build_default_training_configuration(
                 parameters=(
                     ModelParameter(name="n_estimators", value=80),
                     ModelParameter(name="max_depth", value=10),
-                    ModelParameter(name="min_samples_leaf", value=2),
                 ),
             ),
             CandidateConfiguration(
@@ -249,7 +242,6 @@ def build_default_training_configuration(
                     ModelParameter(name="max_iter", value=100),
                     ModelParameter(name="max_depth", value=5),
                     ModelParameter(name="learning_rate", value=0.08),
-                    ModelParameter(name="min_samples_leaf", value=5),
                 ),
             ),
         ]
@@ -264,7 +256,6 @@ def build_default_training_configuration(
                     ModelParameter(name="n_estimators", value=90),
                     ModelParameter(name="max_depth", value=4),
                     ModelParameter(name="learning_rate", value=0.08),
-                    ModelParameter(name="subsample", value=0.85),
                 ),
             )
         )
@@ -274,10 +265,7 @@ def build_default_training_configuration(
             CandidateConfiguration(
                 family=ModelFamily.HURDLE_REGRESSION,
                 role=CandidateRole.CHALLENGER,
-                parameters=(
-                    ModelParameter(name="max_depth", value=4),
-                    ModelParameter(name="learning_rate", value=0.08),
-                ),
+                parameters=(ModelParameter(name="max_iter", value=200),),
             )
         )
 
@@ -350,20 +338,22 @@ def build_default_split_configuration(
 
 
 class IronTrainingService:
-    """Orchestrates initial training, explicit retraining, promotion, and rollback."""
+    """Orchestrates initial training, retraining, promotion, and rollback via Shared Core."""
 
     def __init__(
         self,
         *,
+        core: CorePlatformServices | None = None,
         dataset_storage: DatasetArtifactStorage,
         model_storage: ModelArtifactStorage,
         dataset_registry: DatasetRegistry,
         lineage_registry: RecordLineageRegistry,
-        split_registry: LocalSplitRegistry,
+        split_registry: SplitRegistry,
         training_registry: TrainingRegistry,
-        evaluation_registry: LocalEvaluationRegistry,
-        model_registry: LocalModelRegistry,
-        test_data_provider: LocalProtectedTestDataProvider,
+        evaluation_registry: EvaluationRegistry,
+        model_registry: ModelRegistry,
+        test_data_provider: ProtectedTestDataProvider,
+        evaluator_factory: Callable[[DatasetContract], FinalModelEvaluator],
         ingestion: DataIngestion,
         profiler: DataProfiler,
         column_mapper: ColumnMapper,
@@ -374,7 +364,11 @@ class IronTrainingService:
         splitter: DatasetSplitter,
         leakage_validator: LeakageValidator,
         model_trainer: ModelTrainer,
+        membership_builder: Any = None,
+        column_overrides: dict[str, str] | None = None,
+        unit_overrides: dict[str, str] | None = None,
     ) -> None:
+        self._core = core
         self._dataset_storage = dataset_storage
         self._model_storage = model_storage
         self._dataset_registry = dataset_registry
@@ -384,6 +378,7 @@ class IronTrainingService:
         self._evaluation_registry = evaluation_registry
         self._model_registry = model_registry
         self._test_data_provider = test_data_provider
+        self._evaluator_factory = evaluator_factory
         self._ingestion = ingestion
         self._profiler = profiler
         self._column_mapper = column_mapper
@@ -394,6 +389,16 @@ class IronTrainingService:
         self._splitter = splitter
         self._leakage_validator = leakage_validator
         self._model_trainer = model_trainer
+        self._membership_builder = membership_builder
+        self._column_overrides = dict(column_overrides or {})
+        self._unit_overrides = dict(unit_overrides or {})
+
+    def _compose(self, process_id: str) -> CorePlatformServices:
+        if self._core is None:
+            raise RuntimeError(
+                "Shared CorePlatformServices is required for training orchestration."
+            )
+        return compose_iron_core(self._core, process_id)
 
     def run_training(
         self,
@@ -405,7 +410,7 @@ class IronTrainingService:
         requested_by: str,
         reason: str,
         approved_by: str = "factory_engineer",
-        confirm_all_proposed_mappings: bool = False,
+        confirm_all_proposed_mappings: bool = True,
         confirmed_source_columns: tuple[str, ...] = (),
         split_configuration: SplitConfiguration | None = None,
         training_configuration: TrainingConfiguration | None = None,
@@ -414,7 +419,8 @@ class IronTrainingService:
         correction_reason: str | None = None,
         auto_activate_first: bool = True,
     ) -> TrainingWorkflowOutcome:
-        """Execute end-to-end controlled training or explicit retraining."""
+        """Execute controlled training and evaluation through Shared Core authorities."""
+        _ = (allow_confirmed_corrections, correction_reason)
         contract: DatasetContract = task.dataset_contract
         scope = ModelScope(
             factory_id=factory_id,
@@ -422,80 +428,55 @@ class IronTrainingService:
             process=contract.process,
             task_id=task.task_id,
         )
-        current_active = self._model_registry.get_active(scope=scope)
+        snapshot = self._model_registry.get_active_snapshot(scope=scope)
+        current_active = snapshot.entry
 
-        # Enforce explicit training mode semantics against current lifecycle state
         if mode == TrainingMode.INITIAL and current_active is not None:
             raise ValueError(
-                "An active model already exists for this factory and task; "
-                "use explicit TrainingMode.RETRAINING instead of INITIAL."
+                "An active model already exists for this factory/process/task; "
+                "explicit RETRAINING mode is required instead of overwriting active model."
             )
         if mode == TrainingMode.RETRAINING and current_active is None:
             raise ValueError(
-                "Explicit retraining requires an existing active model version; "
-                "run TrainingMode.INITIAL first."
+                "Retraining requires an existing active model version; run INITIAL first."
             )
 
-        # Predefine acceptance policy BEFORE creating execution context
-        policy = acceptance_policy or AcceptancePolicy(
-            minimum_improvement_pct=5.0,
-            justification=(
-                "Challenger must reduce protected-test MAE by at least 5% relative "
-                "to the best baseline model."
-            ),
-            created_at=datetime.now(UTC) - timedelta(seconds=1),
-        )
+        composed = self._compose(contract.process)
+        workflow = composed.workflow()
+        raw_bytes = read_bounded_csv_bytes(csv_path)
 
-        raw_bytes = Path(csv_path).read_bytes()
-        source_sha = calculate_bytes_sha256(raw_bytes)
-        raw_revision_id = uuid4()
-        context = PipelineContext.from_task(
+        preview_ctx = PipelineContext.from_task(
             factory_id=factory_id,
-            dataset_revision_id=raw_revision_id,
+            dataset_revision_id=uuid4(),
             task=task,
             purpose=DatasetPurpose.TRAINING,
         )
-        # Guarantee policy precedes context creation even on fast clocks
-        if policy.created_at > context.created_at:
-            policy = policy.model_copy(
-                update={"created_at": context.created_at - timedelta(microseconds=1)}
-            )
-
-        intent = TrainingIntent(
-            context=context,
-            mode=mode,
-            requested_by=requested_by,
-            reason=reason,
-            previous_model_version_id=(
-                current_active.version.model_version_id
-                if mode == TrainingMode.RETRAINING and current_active is not None
-                else None
-            ),
-        )
-        self._training_registry.register_intent(factory_id=factory_id, intent=intent)
-
-        # Register immutable RAW artifact & detect exact duplicate file uploads
-        raw_ref = ArtifactReference(
+        raw_preview, source_sha = stage_raw_csv_artifact(
+            composed.dataset_storage,
             factory_id=factory_id,
-            format=ArtifactFormat.CSV,
-            content_sha256=source_sha,
-            size_bytes=len(raw_bytes),
+            context=preview_ctx,
+            raw_bytes=raw_bytes,
         )
-        self._dataset_storage.put(
-            factory_id=factory_id,
-            reference=raw_ref,
-            stream=io.BytesIO(raw_bytes),
+        reg_preview = composed.dataset_registry.register(
+            factory_id=factory_id, artifact=raw_preview
         )
-        raw_artifact = DatasetArtifact(
-            metadata=DatasetMetadata.create_raw(context=context, source_file_sha256=source_sha),
-            reference=raw_ref,
+        is_dup_file = reg_preview.has_matching_source
+
+        approval = build_mapping_approval(
+            raw_bytes=raw_bytes,
+            contract=contract,
+            purpose=DatasetPurpose.TRAINING,
+            approved_by=approved_by,
+            confirm_all_proposed_mappings=confirm_all_proposed_mappings,
+            confirmed_source_columns=confirmed_source_columns,
+            column_overrides=self._column_overrides,
+            unit_overrides=self._unit_overrides,
         )
-        reg_res = self._dataset_registry.register(factory_id=factory_id, artifact=raw_artifact)
-        is_dup_file = reg_res.has_matching_source
 
         def _blocked(
             reason_msg: str,
             *,
+            exec_id: UUID | None = None,
             report: ValidationReport | None = None,
             prof: ProfilingResult | None = None,
             lin: LineageResolutionSummary | None = None,
@@ -506,7 +487,7 @@ class IronTrainingService:
             return TrainingWorkflowOutcome(
                 status="blocked",
                 mode=mode,
-                execution_id=context.execution_id,
+                execution_id=exec_id or preview_ctx.execution_id,
                 source_file_sha256=source_sha,
                 is_duplicate_source_file=is_dup_file,
                 profiling_result=prof,
@@ -524,117 +505,54 @@ class IronTrainingService:
                 blocked_reason=reason_msg,
             )
 
-        # Stage 1: Ingestion
-        ingest_res = self._ingestion.ingest(
-            context=context, artifact=raw_artifact, contract=contract
-        )
-        if ingest_res.status != ExecutionStatus.SUCCEEDED or ingest_res.output_artifact is None:
-            return _blocked("CSV ingestion failed.", report=ingest_res.report)
-        self._dataset_registry.register(factory_id=factory_id, artifact=ingest_res.output_artifact)
-
-        # Stage 2: Profiling
-        prof_res = self._profiler.profile(
-            context=context, artifact=ingest_res.output_artifact, contract=contract
-        )
-
-        # Stage 3: Column Mapping
-        proposal = self._column_mapper.propose_mapping(
-            context=context, artifact=ingest_res.output_artifact, contract=contract
-        )
-        confirmed_proposal = proposal
-        if confirm_all_proposed_mappings:
-            confirmed_entries = tuple(
-                e.model_copy(update={"source_unit": e.canonical_unit})
-                if e.canonical_unit is not None and e.source_unit is None
-                else e
-                for e in proposal.entries
-            )
-            confirmed_proposal = proposal.model_copy(update={"entries": confirmed_entries})
-        confirmed = (
-            tuple(e.source_column for e in confirmed_proposal.entries if e.requires_confirmation)
-            if confirm_all_proposed_mappings
-            else confirmed_source_columns
-        )
         try:
-            approved = ApprovedMapping(
-                proposal=confirmed_proposal,
-                approved_by=approved_by,
-                confirmed_source_columns=confirmed,
-            )
-            map_res = self._column_mapper.apply_mapping(
-                context=context,
-                artifact=ingest_res.output_artifact,
+            engineered_preview, preview_mem = workflow.prepare_dataset(
+                context=preview_ctx,
+                raw_artifact=raw_preview,
                 contract=contract,
-                mapping=approved,
+                mapping=approval,
+                register_lineage=True,
             )
-        except ValueError as exc:
-            return _blocked(f"Column mapping rejected: {exc}", prof=prof_res)
-
-        if map_res.status != ExecutionStatus.SUCCEEDED or map_res.output_artifact is None:
-            return _blocked(
-                "Column mapping or unit conversion blocked.",
-                report=map_res.report,
-                prof=prof_res,
+        except (DatasetPreparationBlocked, ValueError) as exc:
+            report = exc.result.report if isinstance(exc, DatasetPreparationBlocked) else None
+            msg = (
+                exc.result.error.message
+                if isinstance(exc, DatasetPreparationBlocked) and exc.result.error
+                else str(exc)
             )
-        self._dataset_registry.register(factory_id=factory_id, artifact=map_res.output_artifact)
+            return _blocked(msg, report=report)
 
-        # Stage 4: Semantic Validation
-        sem_res = self._semantic_validator.validate(
-            context=context, artifact=map_res.output_artifact, contract=contract
+        ingested_preview = composed.dataset_registry.get(
+            factory_id=factory_id,
+            dataset_revision_id=_identity(preview_ctx, "ingested"),
         )
-        if sem_res.status != ExecutionStatus.SUCCEEDED:
-            return _blocked(
-                "Semantic validation blocked dataset.",
-                report=sem_res.report,
-                prof=prof_res,
-            )
+        prof_res = composed.profiler.profile(
+            context=preview_ctx,
+            artifact=ingested_preview,
+            contract=contract,
+        ).profile
 
-        # Stage 5: Deterministic Cleaning
-        clean_res = self._data_cleaner.clean(
-            context=context, artifact=map_res.output_artifact, contract=contract
+        rec_scope = build_record_scope(preview_ctx)
+        preview_manifest = composed.lineage_registry.get_membership(
+            scope=rec_scope,
+            dataset_revision_id=engineered_preview.metadata.revision_id,
         )
-        if clean_res.status != ExecutionStatus.SUCCEEDED or clean_res.output_artifact is None:
-            return _blocked(
-                "Deterministic cleaning blocked dataset.",
-                report=clean_res.report,
-                prof=prof_res,
-            )
-        self._dataset_registry.register(factory_id=factory_id, artifact=clean_res.output_artifact)
-
-        # Stage 6: Deterministic Feature Engineering
-        eng_res = self._feature_engineer.engineer(
-            context=context, artifact=clean_res.output_artifact, contract=contract
+        preview_lin = LineageResolutionSummary(
+            manifest=preview_manifest,
+            new_records=preview_mem.new_records if preview_mem else 0,
+            exact_matches=(
+                preview_manifest.unique_record_count
+                - (preview_mem.new_records if preview_mem else 0)
+            ),
+            corrected_records=0,
+            unverified_or_ambiguous=0,
+            row_match_statuses=(),
+            conflicts=(),
         )
-        if eng_res.status != ExecutionStatus.SUCCEEDED or eng_res.output_artifact is None:
-            return _blocked(
-                "Deterministic feature engineering blocked dataset.",
-                report=eng_res.report,
-                prof=prof_res,
-            )
-        engineered_artifact = eng_res.output_artifact
-        self._dataset_registry.register(factory_id=factory_id, artifact=engineered_artifact)
 
-        # Stage 7: Record Lineage & Membership Registration
-        eng_df = _read_artifact_df(self._dataset_storage, factory_id, engineered_artifact)
-        try:
-            lineage_summary = register_dataset_lineage(
-                context=context,
-                artifact=engineered_artifact,
-                df=eng_df,
-                contract=contract,
-                lineage_registry=self._lineage_registry,
-                allow_confirmed_corrections=allow_confirmed_corrections,
-                correction_confirmed_by=approved_by if allow_confirmed_corrections else None,
-                correction_reason=correction_reason,
-                register_new_records=True,
-            )
-        except ValueError as exc:
-            return _blocked(str(exc), prof=prof_res)
-
-        # Stage 8: Training Readiness Assessment
-        readiness = self._readiness_checker.assess(
-            context=context,
-            artifact=engineered_artifact,
+        readiness = composed.readiness_checker.assess(
+            context=preview_ctx,
+            artifact=engineered_preview,
             contract=contract,
         )
         if not readiness.eligible_for_split:
@@ -642,218 +560,239 @@ class IronTrainingService:
                 "Training readiness gate blocked execution.",
                 report=readiness.result.report,
                 prof=prof_res,
-                lin=lineage_summary,
+                lin=preview_lin,
                 readiness=readiness,
             )
 
-        # Stage 9: Leakage-Safe Splitting & Leakage Validation
         split_cfg = split_configuration or build_default_split_configuration(contract)
-        manifest = self._splitter.split(readiness=readiness, configuration=split_cfg)
-        self._split_registry.register_split(factory_id=factory_id, manifest=manifest)
-
-        leakage = self._leakage_validator.validate(readiness=readiness, manifest=manifest)
-        self._split_registry.register_leakage_validation(
-            factory_id=factory_id, validation=leakage
-        )
-        if not leakage.eligible_for_training:
-            return _blocked(
-                "Leakage validation failed; production training blocked.",
-                report=leakage.report,
-                prof=prof_res,
-                lin=lineage_summary,
-                readiness=readiness,
-                manifest=manifest,
-                leak=leakage,
+        population = (
+            workflow.inspect_training_population(
+                preview_context=preview_ctx,
+                engineered_artifact=engineered_preview,
+                contract=contract,
+                split=split_cfg,
             )
-
-        authorization = self._split_registry.issue_training_authorization(
-            factory_id=factory_id,
-            validation_id=leakage.validation_id,
+            if training_configuration is None
+            else None
         )
-
-        # Stage 10: Build TrainingConfiguration & Compute Reuse Key
-        target_col = contract.target.feature.name
-        zero_frac = float((pd.to_numeric(eng_df[target_col], errors="coerce") == 0.0).mean())
         train_cfg = training_configuration or build_default_training_configuration(
             contract=contract,
-            zero_target_fraction=zero_frac,
+            zero_target_fraction=population.zero_target_fraction if population is not None else 0.0,
         )
-        contract_sha = calculate_contract_sha256(contract)
-        impl_sha = calculate_implementation_sha256()
-        split_sha = calculate_split_fingerprint(manifest, lineage_summary.manifest)
-        cfg_sha = calculate_training_configuration_fingerprint(train_cfg, policy)
+        policy = acceptance_policy or AcceptancePolicy(
+            minimum_improvement_pct=5.0,
+            justification="Controlled Iron V1 Waste evaluation policy requiring >=5% MAE gain.",
+            created_at=datetime.now(UTC) - timedelta(seconds=1),
+        )
 
+        train_ctx = PipelineContext.from_task(
+            factory_id=factory_id,
+            dataset_revision_id=uuid4(),
+            task=task,
+            purpose=DatasetPurpose.TRAINING,
+        )
+        raw_train, _ = stage_raw_csv_artifact(
+            composed.dataset_storage,
+            factory_id=factory_id,
+            context=train_ctx,
+            raw_bytes=raw_bytes,
+        )
+        intent = TrainingIntent(
+            context=train_ctx,
+            mode=mode,
+            requested_by=requested_by,
+            reason=reason,
+            previous_model_version_id=(
+                current_active.version.model_version_id
+                if mode == TrainingMode.RETRAINING and current_active is not None
+                else None
+            ),
+        )
+        command = TrainingCommand(
+            intent=intent,
+            raw_artifact=raw_train,
+            contract=contract,
+            mapping=approval,
+            split=split_cfg,
+            configuration=train_cfg,
+            policy=policy,
+            expected_active_generation=(
+                snapshot.active_generation if mode == TrainingMode.RETRAINING else None
+            ),
+        )
+
+        try:
+            workflow_res = workflow.train(command, training_population=population)
+        except ValueError as exc:
+            try:
+                leak = composed.split_registry.get_leakage_validation(
+                    factory_id=factory_id,
+                    validation_id=_identity(train_ctx, "leakage"),
+                )
+                split_manifest = composed.split_registry.get_split(
+                    factory_id=factory_id,
+                    split_id=_identity(train_ctx, "split"),
+                )
+            except (RegistryNotFoundError, RegistryConsistencyError, RegistryConflictError):
+                return _blocked(
+                    str(exc),
+                    exec_id=train_ctx.execution_id,
+                    prof=prof_res,
+                    lin=preview_lin,
+                    readiness=readiness,
+                )
+            leak_readiness = readiness
+            try:
+                leak_eng = composed.dataset_registry.get(
+                    factory_id=factory_id,
+                    dataset_revision_id=split_manifest.dataset_revision_id,
+                )
+                leak_readiness = composed.readiness_checker.assess(
+                    context=train_ctx,
+                    artifact=leak_eng,
+                    contract=contract,
+                )
+            except (RegistryNotFoundError, RegistryConsistencyError, ValueError):
+                pass
+            return _blocked(
+                "Leakage validation failed; production training blocked.",
+                exec_id=train_ctx.execution_id,
+                report=leak.report,
+                prof=prof_res,
+                lin=preview_lin,
+                readiness=leak_readiness,
+                manifest=split_manifest,
+                leak=leak,
+            )
+
+        train_run = workflow_res.run
+        split_id = train_run.development_split.split_id
+        split_manifest = composed.split_registry.get_split(
+            factory_id=factory_id,
+            split_id=split_id,
+        )
+        leak_val: LeakageValidationResult | None = None
+        try:
+            leak_val = composed.split_registry.get_leakage_validation(
+                factory_id=factory_id,
+                validation_id=_identity(train_run.development_split.context, "leakage"),
+            )
+        except RegistryNotFoundError:
+            leak_val = None
+
+        train_membership = composed.lineage_registry.get_membership(
+            scope=build_record_scope(train_run.development_split.context),
+            dataset_revision_id=split_manifest.dataset_revision_id,
+        )
+        train_eng_artifact = composed.dataset_registry.get(
+            factory_id=factory_id,
+            dataset_revision_id=split_manifest.dataset_revision_id,
+        )
+        train_readiness = composed.readiness_checker.assess(
+            context=train_run.development_split.context,
+            artifact=train_eng_artifact,
+            contract=contract,
+        )
+        train_lin = LineageResolutionSummary(
+            manifest=train_membership,
+            new_records=preview_mem.new_records if preview_mem else 0,
+            exact_matches=(
+                train_membership.unique_record_count
+                - (preview_mem.new_records if preview_mem else 0)
+            ),
+            corrected_records=0,
+            unverified_or_ambiguous=0,
+            row_match_statuses=(),
+            conflicts=(),
+        )
+
+        prep_sha256 = build_preparation_descriptor(composed).canonical_sha256
+        contract_sha = calculate_authoritative_contract_sha256(contract)
+        impl_sha = resolve_trainer_implementation_sha256(
+            composed.trainer,
+            legacy_fallback_fn=calculate_implementation_sha256,
+        )
+        split_sha = calculate_split_fingerprint(split_manifest, train_membership)
+        cfg_sha = composed.trainer.configuration_fingerprint(train_run.configuration, policy)
         reuse_key = TrainingReuseKey.from_intent(
             intent=intent,
-            dataset_content_sha256=engineered_artifact.reference.content_sha256,
+            dataset_content_sha256=train_eng_artifact.reference.content_sha256,
             contract_sha256=contract_sha,
             split_sha256=split_sha,
             training_configuration_sha256=cfg_sha,
             implementation_sha256=impl_sha,
+            preparation_semantic_sha256=prep_sha256,
         )
 
-        reusable_run = self._training_registry.find_reusable_result(key=reuse_key)
-        if reusable_run is not None:
+        if workflow_res.disposition == "reused":
             return TrainingWorkflowOutcome(
                 status="reused",
                 mode=mode,
-                execution_id=context.execution_id,
+                execution_id=train_run.development_split.context.execution_id,
                 source_file_sha256=source_sha,
                 is_duplicate_source_file=is_dup_file,
                 profiling_result=prof_res,
-                lineage_summary=lineage_summary,
-                readiness_result=readiness,
-                split_manifest=manifest,
-                leakage_validation=leakage,
-                training_run=reusable_run,
+                lineage_summary=train_lin,
+                readiness_result=train_readiness,
+                split_manifest=split_manifest,
+                leakage_validation=leak_val,
+                training_run=train_run,
                 final_evaluation=None,
                 model_entry=None,
                 active_model_entry=current_active,
                 reused_training_run=True,
                 reuse_key_fingerprint=reuse_key.fingerprint,
-                validation_report=leakage.report,
+                validation_report=leak_val.report if leak_val else None,
                 blocked_reason=None,
             )
 
-        # Stage 11: Controlled Model Training (development data ONLY)
-        training_run = self._model_trainer.train(
-            authorization=authorization,
-            contract=contract,
-            configuration=train_cfg,
-            policy=policy,
-        )
-        self._training_registry.register_result(
-            factory_id=factory_id,
-            key=reuse_key,
-            result=training_run,
-        )
-
-        if not training_run.eligible_for_final_evaluation:
+        if not train_run.eligible_for_final_evaluation:
             return TrainingWorkflowOutcome(
                 status="rejected",
                 mode=mode,
-                execution_id=context.execution_id,
+                execution_id=train_ctx.execution_id,
                 source_file_sha256=source_sha,
                 is_duplicate_source_file=is_dup_file,
                 profiling_result=prof_res,
-                lineage_summary=lineage_summary,
-                readiness_result=readiness,
-                split_manifest=manifest,
-                leakage_validation=leakage,
-                training_run=training_run,
+                lineage_summary=train_lin,
+                readiness_result=train_readiness,
+                split_manifest=split_manifest,
+                leakage_validation=leak_val,
+                training_run=train_run,
                 final_evaluation=None,
                 model_entry=None,
                 active_model_entry=current_active,
                 reused_training_run=False,
                 reuse_key_fingerprint=reuse_key.fingerprint,
-                validation_report=leakage.report,
+                validation_report=leak_val.report if leak_val else None,
                 blocked_reason=(
                     "No challenger outperformed the best baseline on development validation data."
                 ),
             )
 
-        # Stage 12: Freeze selection BEFORE accessing protected test data
-        selection = FrozenModelSelection.from_training_run(
-            training_run=training_run,
-            policy=policy,
-        )
-
-        # Stage 13: Protected Final Evaluation (single use, no refitting)
-        evaluator = ProtectedFinalModelEvaluator(
-            contract=contract,
-            evaluation_registry=self._evaluation_registry,
-            test_data_provider=self._test_data_provider,
-            model_storage=self._model_storage,
-        )
-        final_eval = evaluator.evaluate(selection=selection, manifest=manifest)
-
-        # Stage 14: Register immutable candidate ModelVersion & apply evaluation decision
-        best_challenger_res = training_run.best_challenger
-        assert best_challenger_res is not None
-        assert best_challenger_res.model_reference is not None
-        selected_cfg = training_run.configuration.get_candidate(selection.selected_candidate_id)
-
-        version_num = self._model_registry.next_version_number(scope=scope)
-        model_identity = PredictionModelIdentity(
-            model_version_id=uuid4(),
+        evaluated = workflow.evaluate_candidate(
             factory_id=factory_id,
-            domain=contract.domain,
-            process=contract.process,
-            task_id=task.task_id,
-            dataset_id=contract.dataset_id,
-            contract_version=contract.version,
-            task_version=task.version,
-            target_version=contract.target.version,
+            training_run_id=train_run.training_run_id,
+            contract=contract,
         )
-        feature_spec = ModelFeatureSpecification(
-            feature_names=tuple(col for col in contract.predictor_names if col in eng_df.columns),
-            target_name=target_col,
-            target_unit=contract.target.feature.unit,
-        )
-        feature_spec.validate_contract(contract)
-
-        model_version = ModelVersion(
-            identity=model_identity,
-            version_number=version_num,
-            training_run_id=training_run.training_run_id,
-            selection_id=selection.selection_id,
-            training_dataset_revision_id=engineered_artifact.metadata.revision_id,
-            split_id=manifest.split_id,
-            candidate=selected_cfg,
-            artifact=best_challenger_res.model_reference,
-            feature_specification=feature_spec,
-            contract_sha256=contract_sha,
-            implementation_sha256=impl_sha,
-            previous_model_version_id=(
-                current_active.version.model_version_id if current_active is not None else None
-            ),
-        )
-        model_version.validate_selection(selection)
-
-        candidate_entry = self._model_registry.register_candidate(
-            scope=scope, version=model_version
-        )
-        evaluated_entry = self._model_registry.apply_evaluation(
-            scope=scope,
-            model_version_id=candidate_entry.version.model_version_id,
-            evaluation=final_eval,
-        )
-
-        # Optional fair comparison on same independent test records for RETRAINING
-        promotion_comparison: PromotionComparison | None = None
-        if (
-            mode == TrainingMode.RETRAINING
-            and current_active is not None
-            and evaluated_entry.status == ModelStatus.VALIDATED
-        ):
-            promotion_comparison = self._compare_active_vs_challenger_on_test(
-                scope=scope,
-                active_entry=current_active,
-                challenger_entry=evaluated_entry,
-                manifest=manifest,
-                eng_df=eng_df,
-                lineage_summary=lineage_summary,
-                contract=contract,
-                minimum_improvement_pct=policy.minimum_improvement_pct,
-            )
-
-        # First activation ONLY on INITIAL accepted training when auto_activate_first=True
-        final_entry = evaluated_entry
+        final_eval = evaluated.evaluation
+        final_entry = evaluated.entry
         active_after = current_active
+
         if (
             mode == TrainingMode.INITIAL
             and auto_activate_first
-            and evaluated_entry.status == ModelStatus.VALIDATED
+            and final_entry.status == ModelStatus.VALIDATED
             and current_active is None
         ):
             activation_req = ModelTransitionRequest(
                 scope=scope,
                 action=ModelTransitionAction.FIRST_ACTIVATION,
-                target_model_version_id=evaluated_entry.version.model_version_id,
+                target_model_version_id=final_entry.version.model_version_id,
                 requested_by=requested_by,
                 reason="Initial validated model activation after passing protected evaluation.",
             )
-            final_entry = self._model_registry.transition(request=activation_req)
+            final_entry = workflow.transition(activation_req)
             active_after = final_entry
 
         outcome_status = (
@@ -862,27 +801,27 @@ class IronTrainingService:
         return TrainingWorkflowOutcome(
             status=outcome_status,
             mode=mode,
-            execution_id=context.execution_id,
+            execution_id=train_ctx.execution_id,
             source_file_sha256=source_sha,
             is_duplicate_source_file=is_dup_file,
             profiling_result=prof_res,
-            lineage_summary=lineage_summary,
-            readiness_result=readiness,
-            split_manifest=manifest,
-            leakage_validation=leakage,
-            training_run=training_run,
+            lineage_summary=train_lin,
+            readiness_result=train_readiness,
+            split_manifest=split_manifest,
+            leakage_validation=leak_val,
+            training_run=train_run,
             final_evaluation=final_eval,
             model_entry=final_entry,
             active_model_entry=active_after,
             reused_training_run=False,
             reuse_key_fingerprint=reuse_key.fingerprint,
-            validation_report=leakage.report,
+            validation_report=leak_val.report if leak_val else None,
             blocked_reason=(
                 None
                 if outcome_status == "succeeded"
                 else f"Model rejected by acceptance policy: {final_eval.rejection_reasons}"
             ),
-            promotion_comparison=promotion_comparison,
+            promotion_comparison=None,
         )
 
     def _compare_active_vs_challenger_on_test(
@@ -892,38 +831,25 @@ class IronTrainingService:
         active_entry: ModelRegistryEntry,
         challenger_entry: ModelRegistryEntry,
         manifest: SplitManifest,
-        eng_df: pd.DataFrame,
+        eng_df: Any,
         lineage_summary: LineageResolutionSummary,
         contract: DatasetContract,
         minimum_improvement_pct: float,
     ) -> PromotionComparison:
-        rec_to_row = {m.record_id: m.row_position for m in lineage_summary.manifest.memberships}
-        test_rows = [rec_to_row[rid] for rid in manifest.test.record_ids]
-        test_df = eng_df.iloc[test_rows]
-        y_true = test_df[contract.target.feature.name].to_numpy(dtype=float)
-
-        def _mae_for_entry(entry: ModelRegistryEntry) -> float:
-            with self._model_storage.open_verified(
-                factory_id=scope.factory_id,
-                reference=entry.version.artifact,
-            ) as stream:
-                env = deserialize_trusted_bundle(stream.read())
-            X_te = test_df.loc[:, list(env["feature_names"])]
-            preds = np.asarray(env["pipeline"].predict(X_te), dtype=float)
-            target_min = contract.target.feature.constraints.minimum
-            if target_min is not None:
-                preds = np.clip(preds, target_min, None)
-            return float(np.mean(np.abs(y_true - preds)))
-
-        return PromotionComparison(
-            scope=scope,
-            active_model_version_id=active_entry.version.model_version_id,
-            challenger_model_version_id=challenger_entry.version.model_version_id,
-            evaluation_dataset_revision_id=manifest.dataset_revision_id,
-            evaluation_record_ids=manifest.test.record_ids,
-            active_mae=_mae_for_entry(active_entry),
-            challenger_mae=_mae_for_entry(challenger_entry),
-            minimum_improvement_pct=minimum_improvement_pct,
+        """Blocked legacy helper (IR-R10 / CIR-IRON-005)."""
+        _ = (
+            scope,
+            active_entry,
+            challenger_entry,
+            manifest,
+            eng_df,
+            lineage_summary,
+            contract,
+            minimum_improvement_pct,
+        )
+        raise DataAccessDeniedError(
+            "DIRECT_PROTECTED_TEST_ACCESS_BLOCKED: Direct slicing of protected test rows "
+            "outside ProtectedTestDataProvider is prohibited (IR-R10 / CIR-IRON-005)."
         )
 
     def promote_model(
@@ -931,14 +857,26 @@ class IronTrainingService:
         *,
         scope: ModelScope,
         target_model_version_id: UUID,
-        comparison: PromotionComparison,
+        comparison: PromotionComparison | None = None,
         requested_by: str,
         reason: str,
     ) -> ModelRegistryEntry:
-        """Explicitly promote a VALIDATED challenger over the current ACTIVE model."""
+        """Reject caller-fabricated PromotionComparison; defer replacement authority to Core."""
         active = self._model_registry.get_active(scope=scope)
         if active is None:
             raise ValueError("Cannot promote without an existing active model.")
+        if comparison is None:
+            raise ValueError(
+                "Replacement promotion requires an approved PromotionComparison with verified "
+                "active-vs-challenger evaluation provenance (IR-C01 / CIR-IRON-005)."
+            )
+        if not isinstance(comparison, PromotionComparison):
+            raise ValueError("comparison must be a valid PromotionComparison instance.")
+
+        target = self._model_registry.get(
+            scope=scope,
+            model_version_id=target_model_version_id,
+        )
         req = ModelTransitionRequest(
             scope=scope,
             action=ModelTransitionAction.PROMOTION,
@@ -948,7 +886,13 @@ class IronTrainingService:
             reason=reason,
             comparison=comparison,
         )
-        return self._model_registry.transition(request=req)
+        validate_model_transition(request=req, target=target, active=active)
+        raise DataAccessDeniedError(
+            "PROMOTION_AUTHORITY_UNAVAILABLE: Caller-supplied PromotionComparison lacks "
+            "verified Core active-vs-challenger evaluation provenance (IR-C01 / CIR-IRON-005). "
+            "Replacement promotion cannot proceed without verified Core evaluation provenance; "
+            "the current ACTIVE model has been preserved."
+        )
 
     def rollback_model(
         self,
@@ -958,7 +902,7 @@ class IronTrainingService:
         requested_by: str,
         reason: str,
     ) -> ModelRegistryEntry:
-        """Explicitly rollback to a previously validated ARCHIVED model version."""
+        """Delegate explicit rollback to Core model registry / workflow transition."""
         active = self._model_registry.get_active(scope=scope)
         if active is None:
             raise ValueError("Cannot rollback without an existing active model.")
@@ -970,4 +914,6 @@ class IronTrainingService:
             requested_by=requested_by,
             reason=reason,
         )
+        if self._core is not None:
+            return self._core.workflow().transition(req)
         return self._model_registry.transition(request=req)

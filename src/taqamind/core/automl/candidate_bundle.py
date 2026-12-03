@@ -1,6 +1,6 @@
 """Validation and transformation for candidate bundles from verified model storage."""
 
-from typing import Any
+from typing import Any, BinaryIO
 
 import numpy as np
 import pandas as pd
@@ -18,7 +18,10 @@ from taqamind.core.automl.candidate_preprocessing import (
 )
 from taqamind.core.automl.trainer import CandidateHurdleEstimator, MeasuredHistoricalRateEstimator
 from taqamind.core.contracts.dataset import DatasetContract
+from taqamind.core.interfaces.artifacts import calculate_bytes_sha256
+from taqamind.core.interfaces.candidates import CandidateModelReference
 from taqamind.core.interfaces.data_access import DataAccessDeniedError
+from taqamind.core.interfaces.storage import ArtifactIntegrity, verify_artifact_integrity
 from taqamind.core.interfaces.training import ModelFamily
 
 _ESTIMATORS = {
@@ -41,6 +44,28 @@ _NEW_FIELDS = frozenset(
         "allocation_limit_bytes",
     }
 )
+
+
+def read_verified_model_payload(stream: BinaryIO, *, reference: CandidateModelReference) -> bytes:
+    """Read a bounded snapshot for an internally generated, registered model."""
+    remaining = reference.size_bytes + 1
+    payload = bytes(stream.read(remaining))
+    remaining -= len(payload)
+    if remaining > 0 and (chunk := stream.read(remaining)):
+        # A provider may return short reads. Keep the regular file path copy-free.
+        buffer = bytearray(payload)
+        while chunk:
+            buffer.extend(chunk)
+            remaining -= len(chunk)
+            chunk = stream.read(remaining) if remaining > 0 else b""
+        payload = bytes(buffer)
+    verify_artifact_integrity(
+        reference=reference,
+        integrity=ArtifactIntegrity(
+            size_bytes=len(payload), content_sha256=calculate_bytes_sha256(payload)
+        ),
+    )
+    return payload
 
 
 def validate_candidate_bundle(

@@ -1,4 +1,4 @@
-"""Customer CSV template, contract YAML, and feature dictionary generator."""
+"""Customer CSV template, contract YAML, and feature dictionary generator for V1 Waste."""
 
 from __future__ import annotations
 
@@ -68,35 +68,33 @@ def build_feature_dictionary_records(contract: DatasetContract) -> list[dict[str
     return records
 
 
-def generate_process_templates(
-    process_id: str,
-    output_dir: Path | str,
+def _write_process_template_bundle(
     *,
-    sample_rows: int = 3,
-    seed: int = 42,
+    process_id: str,
+    contract: DatasetContract,
+    sample_hist: Any,
+    sample_pred: Any,
+    output_dir: Path | str,
+    filename_prefix: str,
 ) -> dict[str, Path]:
-    """Generate historical training CSV, prediction CSV, and schema artifacts for a process."""
+    """Write historical CSV, prediction CSV, feature dictionary, and mapping example."""
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    contract = get_iron_dataset_contract(process_id)
 
     hist_cols = _raw_columns_for_purpose(contract, DatasetPurpose.TRAINING)
     pred_cols = _raw_columns_for_purpose(contract, DatasetPurpose.PREDICTION)
 
-    sample_hist = generate_synthetic_dataset(
-        process_id, n_rows=sample_rows, seed=seed, include_target=True
-    )
-    sample_pred = generate_synthetic_dataset(
-        process_id, n_rows=sample_rows, seed=seed + 100, include_target=False
-    )
-
     hist_df = sample_hist.reindex(columns=hist_cols)
     pred_df = sample_pred.reindex(columns=pred_cols)
 
-    hist_path = safe_export_csv(hist_df, out_dir / f"{process_id}_historical_training_template.csv")
-    pred_path = safe_export_csv(pred_df, out_dir / f"{process_id}_prediction_only_template.csv")
+    hist_path = safe_export_csv(
+        hist_df, out_dir / f"{filename_prefix}_historical_training_template.csv"
+    )
+    pred_path = safe_export_csv(
+        pred_df, out_dir / f"{filename_prefix}_prediction_only_template.csv"
+    )
 
-    dict_path = out_dir / f"{process_id}_feature_dictionary.json"
+    dict_path = out_dir / f"{filename_prefix}_feature_dictionary.json"
     dict_path.write_text(
         json.dumps(build_feature_dictionary_records(contract), indent=2, ensure_ascii=False),
         encoding="utf-8",
@@ -118,7 +116,7 @@ def generate_process_templates(
             if col.origin != FeatureOrigin.DERIVED
         },
     }
-    mapping_path = out_dir / f"{process_id}_mapping_example.yaml"
+    mapping_path = out_dir / f"{filename_prefix}_mapping_example.yaml"
     mapping_path.write_text(
         yaml.safe_dump(mapping_example, sort_keys=False, allow_unicode=True),
         encoding="utf-8",
@@ -132,10 +130,35 @@ def generate_process_templates(
     }
 
 
+def generate_process_templates(
+    process_id: str,
+    output_dir: Path | str,
+    *,
+    sample_rows: int = 3,
+    seed: int = 42,
+) -> dict[str, Path]:
+    """Generate V1 waste historical CSV, prediction CSV, and schema artifacts."""
+    contract = get_iron_dataset_contract(process_id)
+    sample_hist = generate_synthetic_dataset(
+        process_id, n_rows=sample_rows, seed=seed, include_target=True
+    )
+    sample_pred = generate_synthetic_dataset(
+        process_id, n_rows=sample_rows, seed=seed + 100, include_target=False
+    )
+    return _write_process_template_bundle(
+        process_id=process_id,
+        contract=contract,
+        sample_hist=sample_hist,
+        sample_pred=sample_pred,
+        output_dir=output_dir,
+        filename_prefix=process_id,
+    )
+
+
 def generate_all_contracts_and_templates(
     contracts_root: Path | str = Path("contracts/domains/iron_manufacturing"),
 ) -> dict[str, Any]:
-    """Export the full DomainContract YAML and templates for all Iron Manufacturing processes."""
+    """Export the full DomainContract YAML and templates for all Iron Manufacturing V1 processes."""
     root = Path(contracts_root)
     templates_dir = root / "templates"
     templates_dir.mkdir(parents=True, exist_ok=True)

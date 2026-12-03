@@ -1,9 +1,11 @@
 """Contract-driven semantic validation engine for mapped datasets."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pandas as pd
+from pydantic import BaseModel, ConfigDict, Field
 
 from taqamind.core.contracts.dataset import DatasetContract
 from taqamind.core.contracts.enums import (
@@ -16,6 +18,7 @@ from taqamind.core.contracts.enums import (
 )
 from taqamind.core.contracts.feature import FeatureContract
 from taqamind.core.contracts.validation import ValidationIssue, ValidationReport
+from taqamind.core.feature_engineering.row_local import RowLocalExpr
 from taqamind.core.ingestion.artifact_csv import read_verified_csv
 from taqamind.core.ingestion.resource_policy import (
     CsvResourcePolicy,
@@ -24,6 +27,7 @@ from taqamind.core.ingestion.resource_policy import (
 from taqamind.core.ingestion.safe_csv import SafeCsvError, SafeCsvReader
 from taqamind.core.interfaces.context import PipelineContext
 from taqamind.core.interfaces.dataset import DatasetArtifact, DatasetState
+from taqamind.core.interfaces.preparation_identity import PreparationStageDescriptor
 from taqamind.core.interfaces.processing import (
     SemanticValidator,
     validate_processing_input,
@@ -42,6 +46,20 @@ from taqamind.core.validation.column_validation import validate_column
 _MAX_ROW_SAMPLES = 20
 
 
+class DeclarativeSemanticRule(BaseModel):
+    """Restricted, serializable row-local invariant evaluated during semantic validation."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: str = Field(min_length=1)
+    condition: RowLocalExpr
+    message: str = Field(min_length=1)
+    columns: tuple[str, ...] = ()
+    severity: ValidationSeverity = ValidationSeverity.ERROR
+    impact: IssueImpact = IssueImpact.BLOCKING
+    recommendation: str | None = None
+
+
 class ContractSemanticValidator(SemanticValidator):
     """Validate mapped dataset values against DatasetContract rules."""
 
@@ -52,11 +70,42 @@ class ContractSemanticValidator(SemanticValidator):
         delimiter: str = ",",
         max_rows: int | None = None,
         resource_policy: CsvResourcePolicy | None = None,
+        rules: tuple[DeclarativeSemanticRule, ...] = (),
+        required_observations: tuple[str, ...] = (),
     ) -> None:
         self._storage = storage
         self._resource_policy = resolve_internal_csv_policy(resource_policy, max_rows=max_rows)
         self._reader = SafeCsvReader(delimiter=delimiter, resource_policy=self._resource_policy)
         self._converter = ContractTypeConverter()
+        for rule in rules:
+            if type(rule) is not DeclarativeSemanticRule:
+                raise TypeError("rules entries must be exact DeclarativeSemanticRule instances.")
+        self.__rules = tuple(rules)
+        if any(not isinstance(name, str) or not name.strip() for name in required_observations):
+            raise ValueError("Required observation names must be nonempty strings.")
+        self.__required_observations = tuple(sorted(set(required_observations)))
+
+    @property
+    def _rules(self) -> tuple[DeclarativeSemanticRule, ...]:
+        return self.__rules
+
+    def preparation_descriptor(self) -> PreparationStageDescriptor:
+        """Return deeply immutable canonical stage descriptor for semantic validation rules."""
+        policy: dict[str, object] = {
+            "delimiter": self._reader._delimiter,
+            "reader_version": self._reader.VERSION,
+            "resource_policy": asdict(self._resource_policy),
+            "max_row_samples": _MAX_ROW_SAMPLES,
+        }
+        if self._rules:
+            policy["rules"] = [rule.model_dump(mode="json") for rule in self._rules]
+        if self.__required_observations:
+            policy["required_operational_observations"] = self.__required_observations
+        return PreparationStageDescriptor(
+            component=f"{type(self).__module__}.{type(self).__qualname__}",
+            implementation_version="1.0.0",
+            policy=policy,
+        )
 
     def validate(
         self,
@@ -182,6 +231,20 @@ class ContractSemanticValidator(SemanticValidator):
                 continue
             issues.extend(self._validate_column(df[col_name], feature))
 
+        if context.purpose in {DatasetPurpose.TRAINING, DatasetPurpose.PREDICTION}:
+            for name in self.__required_observations:
+                if name not in df.columns or df[name].isna().any():
+                    issues.append(
+                        ValidationIssue(
+                            code="REQUIRED_OPERATIONAL_OBSERVATION_MISSING",
+                            stage=PipelineStage.SEMANTIC_VALIDATION,
+                            severity=ValidationSeverity.ERROR,
+                            impact=IssueImpact.BLOCKING,
+                            message=f"'{name}' needs an explicit observation for this operation.",
+                            columns=(name,),
+                        )
+                    )
+
         if (
             not df.empty
             and contract.target.derived_rate is not None
@@ -213,6 +276,36 @@ class ContractSemanticValidator(SemanticValidator):
                             columns=(denom_name,),
                             affected_rows=int(len(bad_indices)),
                             row_samples=tuple(int(idx) for idx in bad_indices[:_MAX_ROW_SAMPLES]),
+                        )
+                    )
+
+        if not df.empty and self._rules:
+            blocking_cols = {
+                col
+                for issue in issues
+                if issue.impact == IssueImpact.BLOCKING
+                for col in issue.columns
+            }
+            for rule in self._rules:
+                req_cols = rule.condition.referenced_columns()
+                if not req_cols.issubset(df.columns) or (req_cols & blocking_cols):
+                    continue
+                mask_series = rule.condition.evaluate(df)
+                bad_indices = [
+                    idx for idx, val in enumerate(mask_series) if not pd.isna(val) and bool(val)
+                ]
+                if bad_indices:
+                    issues.append(
+                        ValidationIssue(
+                            code=rule.code,
+                            stage=PipelineStage.SEMANTIC_VALIDATION,
+                            severity=rule.severity,
+                            impact=rule.impact,
+                            message=rule.message,
+                            columns=rule.columns or tuple(sorted(req_cols)),
+                            affected_rows=int(len(bad_indices)),
+                            row_samples=tuple(int(idx) for idx in bad_indices[:_MAX_ROW_SAMPLES]),
+                            recommendation=rule.recommendation,
                         )
                     )
 

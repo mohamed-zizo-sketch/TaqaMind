@@ -1,4 +1,4 @@
-"""TaqaMind Iron Manufacturing industrial domain package."""
+"""TaqaMind Iron Manufacturing V1 Waste industrial domain package."""
 
 from taqamind.domains.iron_manufacturing.config import (
     DOMAIN_ID,
@@ -15,7 +15,10 @@ from taqamind.domains.iron_manufacturing.domain import (
     register_iron_manufacturing,
     with_target_confirmation,
 )
-from taqamind.domains.iron_manufacturing.pipeline import IronManufacturingPipeline
+from taqamind.domains.iron_manufacturing.pipeline import (
+    IronManufacturingPipeline,
+    IronPlatformStores,
+)
 from taqamind.domains.iron_manufacturing.services import (
     PredictionOutcome,
     TrainingWorkflowOutcome,
@@ -29,6 +32,7 @@ __all__ = [
     "IMPLEMENTATION_VERSION",
     "IronDomainPaths",
     "IronManufacturingPipeline",
+    "IronPlatformStores",
     "PROCESS_DEFAULT_TASKS",
     "PredictionOutcome",
     "TrainingWorkflowOutcome",
