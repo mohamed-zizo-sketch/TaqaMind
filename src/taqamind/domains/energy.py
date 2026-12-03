@@ -388,6 +388,19 @@ class EnergyPipelineService:
             if mode == TrainingMode.RETRAINING and snapshot.entry is not None
             else None
         )
+        if configuration is None:
+            default = default_synthetic_training_configuration()
+            configuration = default.model_copy(
+                update={
+                    "configuration_id": uuid5(namespace, "configuration"),
+                    "candidates": tuple(
+                        candidate.model_copy(
+                            update={"candidate_id": uuid5(namespace, f"candidate:{index}")}
+                        )
+                        for index, candidate in enumerate(default.candidates)
+                    ),
+                }
+            )
         chosen_policy = policy or AcceptancePolicy(
             policy_id=uuid5(namespace, "acceptance"),
             minimum_improvement_pct=1.0,
@@ -406,7 +419,7 @@ class EnergyPipelineService:
                 raw_artifact=prepared.raw,
                 contract=task.dataset_contract,
                 mapping=prepared.mapping,
-                configuration=configuration or default_synthetic_training_configuration(),
+                configuration=configuration,
                 policy=chosen_policy,
                 split=SplitConfiguration(
                     strategy=SplitStrategy.GROUP_TEMPORAL,
