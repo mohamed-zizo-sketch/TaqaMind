@@ -1,0 +1,18 @@
+# Exact pinned dependencies for optional Shared Optimization CP-SAT + HiGHS runtime
+# Verified in isolated Python 3.13.11 Windows environment (pip check: 0 conflicts)
+absl-py==2.5.1
+annotated-types==0.8.0
+immutabledict==4.3.1
+numpy==2.5.5
+ortools==9.15.6755
+pandas==2.3.3
+protobuf==6.33.6
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-dateutil==4.0.0
+pytz==2026.6
+PyYAML==6.0.4
+scipy==1.18.1
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6

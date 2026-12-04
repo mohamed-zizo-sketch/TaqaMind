@@ -34,6 +34,11 @@ ml = [
     "joblib>=1.4,<2",
 ]
 
+optimization = [
+    "scipy>=1.14,<2",
+    "ortools>=9.15.6755,<10",
+]
+
 research = [
     "jupyterlab>=4.3,<5",
     "matplotlib>=3.10,<4",
