@@ -1,0 +1,8 @@
+id,category,reference_or_fingerprint,status,rule
+CONTRACT-WW,Scientific Contract,weaving_beam_batches: 74970fe126ec5f1c89db13aa3120a915bbe9a220125ff0857ec8640222ed935f,IMMUTABLE_NOT_QUALIFIED,SCIENTIFIC_MODELABILITY_DEFERRED
+CONTRACT-KW,Scientific Contract,knitting_shift_runs: ddcc82b1d5cf59728759b0d1b607bd9ddd17e14ea6ee9012df25d08aa1f2eb84,IMMUTABLE_NOT_QUALIFIED,SCIENTIFIC_MODELABILITY_DEFERRED
+CONTRACT-WE,Scientific Contract,weaving_energy_batches: 4f62714cdd98f8109eca6833df28b11a5c48895ea1fe6cb033155c2133f4c139,IMMUTABLE_NOT_QUALIFIED,COLLECTION_MODE_ONLY
+CONTRACT-KE,Scientific Contract,knitting_energy_runs: 3eb03196f8176199d7cc41efd59e3c2a5771a0ae97867d6d75c5f825d432d115,IMMUTABLE_NOT_QUALIFIED,COLLECTION_MODE_ONLY
+D-TX-01..05,TX-R Owner Decisions,5 scientific decisions,UNRESOLVED,Never resolved by synthetic OR
+D-TX-BA-01..05,TX-BA Owner Decisions,5 economic/tariff decisions,UNRESOLVED,Accounting != cash != opportunity; zero invented tariffs
+D-TX-OR-01..03,TX-OR Owner Decisions,"Lot indivisibility, setup matrices, multi-objective priorities",OPEN_PROPOSED,Required before factory deployment

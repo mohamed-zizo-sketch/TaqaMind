@@ -1,0 +1,155 @@
+[
+  {
+    "dataset_folder": "zenodo_18146866_beverage_bottling",
+    "filename": "production_raw.xlsx",
+    "relative_path": "06_Datasets_Raw\\zenodo_18146866_beverage_bottling\\production_raw.xlsx",
+    "size_bytes": 128423,
+    "sha256": "0b1680dc522a74eb2f88e3e9881be44432eb73de2cd555084f5a8243923a359c",
+    "source_url": "https://zenodo.org/api/records/18146866/files/production_raw.xlsx/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "zenodo_18164174_veg_juice",
+    "filename": "vaculiq_processing_trials.csv.xlsx",
+    "relative_path": "06_Datasets_Raw\\zenodo_18164174_veg_juice\\vaculiq_processing_trials.csv.xlsx",
+    "size_bytes": 10327,
+    "sha256": "5c9ff9797370b5d4f45e36c49a319dcda6f4a1810ab9c166645b853f48224d49",
+    "source_url": "https://zenodo.org/api/records/18164174/files/vaculiq_processing_trials.csv.xlsx/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "zenodo_18164174_veg_juice",
+    "filename": "README_vaculiq_processing_trials.txt",
+    "relative_path": "06_Datasets_Raw\\zenodo_18164174_veg_juice\\README_vaculiq_processing_trials.txt",
+    "size_bytes": 5177,
+    "sha256": "efbd2f918ddfbec9bd38610160d0c52f9f93e075b026f16fea94bd70471eaa67",
+    "source_url": "https://zenodo.org/api/records/18164174/files/README_vaculiq_processing_trials.txt/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "mendeley_7x5t3rxx5f_bakery_line",
+    "filename": "Babor_Hitzmann_2022_BK20.xlsx",
+    "relative_path": "06_Datasets_Raw\\mendeley_7x5t3rxx5f_bakery_line\\Babor_Hitzmann_2022_BK20.xlsx",
+    "size_bytes": 30263,
+    "sha256": "ba9afc986bf0c52a82d1b89d5392768eb1f84a9929c2a91a0a4cbf08832373e5",
+    "source_url": "https://data.mendeley.com/public-files/datasets/7x5t3rxx5f/files/7f60a85e-68cb-46b4-a566-615c8a4fdb36/file_downloaded",
+    "license": "CC-BY-4.0 (Mendeley Data)"
+  },
+  {
+    "dataset_folder": "mendeley_fpbsk3rn6k_jordan_bakery_oven",
+    "filename": "Bakery_Data.xlsx",
+    "relative_path": "06_Datasets_Raw\\mendeley_fpbsk3rn6k_jordan_bakery_oven\\Bakery_Data.xlsx",
+    "size_bytes": 11451,
+    "sha256": "f56a084de10aa633ee80a44ac23c3f8ae037bfd8671bb3774ed304a63f27ff52",
+    "source_url": "https://data.mendeley.com/public-files/datasets/fpbsk3rn6k/files/3684cc42-3660-4d47-97c0-85b171f93fc5/file_downloaded",
+    "license": "CC-BY-4.0 (Mendeley Data)"
+  },
+  {
+    "dataset_folder": "mendeley_hjc3v9ytwj_dairy_spray_drying",
+    "filename": "Yield_Model.xlsx",
+    "relative_path": "06_Datasets_Raw\\mendeley_hjc3v9ytwj_dairy_spray_drying\\Yield_Model.xlsx",
+    "size_bytes": 16500,
+    "sha256": "73620c0626893ad7124e33b397ef3d0f53bd3276fabf5e8914e770a9d77196f4",
+    "source_url": "https://data.mendeley.com/public-files/datasets/hjc3v9ytwj/files/9a27830d-cd44-44d8-88c7-4d44961d4d71/file_downloaded",
+    "license": "CC-BY-4.0 (Mendeley Data)"
+  },
+  {
+    "dataset_folder": "mendeley_hjc3v9ytwj_dairy_spray_drying",
+    "filename": "Residual_Thermal_Rate.xlsx",
+    "relative_path": "06_Datasets_Raw\\mendeley_hjc3v9ytwj_dairy_spray_drying\\Residual_Thermal_Rate.xlsx",
+    "size_bytes": 22944,
+    "sha256": "14d0fe50a0221e6a5fdcf45366aa77f7ff89e8a4d9ac9387a42857d0980c883a",
+    "source_url": "https://data.mendeley.com/public-files/datasets/hjc3v9ytwj/files/c437987c-8a0d-432a-9735-59fbbe5a41ef/file_downloaded",
+    "license": "CC-BY-4.0 (Mendeley Data)"
+  },
+  {
+    "dataset_folder": "mendeley_hjc3v9ytwj_dairy_spray_drying",
+    "filename": "Final_Moisture_Content.xlsx",
+    "relative_path": "06_Datasets_Raw\\mendeley_hjc3v9ytwj_dairy_spray_drying\\Final_Moisture_Content.xlsx",
+    "size_bytes": 21946,
+    "sha256": "375e0f3419feaf2e09cff5fd0999de2029e08115ef83c4674226193a2c869415",
+    "source_url": "https://data.mendeley.com/public-files/datasets/hjc3v9ytwj/files/f3e5ca1b-865e-4ca0-a29f-8e661d5526f2/file_downloaded",
+    "license": "CC-BY-4.0 (Mendeley Data)"
+  },
+  {
+    "dataset_folder": "zenodo_22877098_norwegian_dairy",
+    "filename": "00_README.txt",
+    "relative_path": "06_Datasets_Raw\\zenodo_22877098_norwegian_dairy\\00_README.txt",
+    "size_bytes": 2525,
+    "sha256": "bb97478a176fc64dc92e02cae4131993f3edddd1cf72a46116803b9f41629249",
+    "source_url": "https://zenodo.org/api/records/22877098/files/00_README.txt/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "zenodo_22877098_norwegian_dairy",
+    "filename": "01_DATA_Figure_2_specific_energy_consumption.csv",
+    "relative_path": "06_Datasets_Raw\\zenodo_22877098_norwegian_dairy\\01_DATA_Figure_2_specific_energy_consumption.csv",
+    "size_bytes": 1887,
+    "sha256": "497ddccca5588f7b428808d969abccb613078903b08a1b44074d1ddf9f049879",
+    "source_url": "https://zenodo.org/api/records/22877098/files/01_DATA_Figure_2_specific_energy_consumption.csv/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "zenodo_22877098_norwegian_dairy",
+    "filename": "03_DATA_electric_boiler_consumption_in_kW.csv",
+    "relative_path": "06_Datasets_Raw\\zenodo_22877098_norwegian_dairy\\03_DATA_electric_boiler_consumption_in_kW.csv",
+    "size_bytes": 231861,
+    "sha256": "ce7442d3e47aec732280a6681a757e178cc71e1740be003b283714fd4dad4558",
+    "source_url": "https://zenodo.org/api/records/22877098/files/03_DATA_electric_boiler_consumption_in_kW.csv/content",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "osf_k3g8n_fikelectricity",
+    "filename": "README.md",
+    "relative_path": "06_Datasets_Raw\\osf_k3g8n_fikelectricity\\README.md",
+    "size_bytes": 4827,
+    "sha256": "25231dff88e321c447c78117cb725aad5dfe07fdb49eae6db50ab94026c3e71a",
+    "source_url": "https://osf.io/download/5amhp/",
+    "license": "CC-BY-4.0"
+  },
+  {
+    "dataset_folder": "05_Datasets_and_Derivatives",
+    "filename": "bk20_employees_master.csv",
+    "relative_path": "05_Datasets_and_Derivatives/bk20_employees_master.csv",
+    "size_bytes": 200,
+    "sha256": "687cd5cae337218d9b969e4a90cfed9ab2535efbc2f8812a2202fd285574a652",
+    "source_url": "Reproducible Checkpoint B derivative from Checkpoint A raw source",
+    "license": "CC-BY-4.0 (derived)"
+  },
+  {
+    "dataset_folder": "05_Datasets_and_Derivatives",
+    "filename": "bk20_machines_master.csv",
+    "relative_path": "05_Datasets_and_Derivatives/bk20_machines_master.csv",
+    "size_bytes": 345,
+    "sha256": "d655460738f0e87b47209eb6b878a29ab91df7b44e70aeebcbaa588dd595aa5c",
+    "source_url": "Reproducible Checkpoint B derivative from Checkpoint A raw source",
+    "license": "CC-BY-4.0 (derived)"
+  },
+  {
+    "dataset_folder": "05_Datasets_and_Derivatives",
+    "filename": "bk20_operations_routing.csv",
+    "relative_path": "05_Datasets_and_Derivatives/bk20_operations_routing.csv",
+    "size_bytes": 10871,
+    "sha256": "3e930c3c7a08ae6490d5986ca5fa645f8e8c25c51f49bf3ddbfaf557357f048c",
+    "source_url": "Reproducible Checkpoint B derivative from Checkpoint A raw source",
+    "license": "CC-BY-4.0 (derived)"
+  },
+  {
+    "dataset_folder": "05_Datasets_and_Derivatives",
+    "filename": "bk20_raw_with_row_index.csv",
+    "relative_path": "05_Datasets_and_Derivatives/bk20_raw_with_row_index.csv",
+    "size_bytes": 12998,
+    "sha256": "479826e769799de5096287ff7e8d2fcda80c3779d4407b04de349893ac36abb6",
+    "source_url": "Reproducible Checkpoint B derivative from Checkpoint A raw source",
+    "license": "CC-BY-4.0 (derived)"
+  },
+  {
+    "dataset_folder": "05_Datasets_and_Derivatives",
+    "filename": "vaculiq_processing_trials_parsed.csv",
+    "relative_path": "05_Datasets_and_Derivatives/vaculiq_processing_trials_parsed.csv",
+    "size_bytes": 3763,
+    "sha256": "5b36e156043240861e25ac083cff9e78d34d6c05272bf4565ae82d896ee0e2a8",
+    "source_url": "Reproducible Checkpoint B derivative from Checkpoint A raw source",
+    "license": "CC-BY-4.0 (derived)"
+  }
+]

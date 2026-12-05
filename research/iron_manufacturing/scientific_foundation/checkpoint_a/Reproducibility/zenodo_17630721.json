@@ -1,0 +1,21 @@
+{
+  "id": "17630721",
+  "title": "Scrap dataset for plant A",
+  "license": "cc-by-4.0",
+  "doi": "10.5281/zenodo.17630721",
+  "files": [
+    {
+      "key": "scrap_A.csv",
+      "size": 1552459,
+      "checksum": "md5:96eb5785844cbe7e99a77d11115edf57"
+    },
+    {
+      "key": "scrap_A.xlsx",
+      "size": 1180056,
+      "checksum": "md5:a4dc78fd016dbc1a7401c1acaf95e9c8"
+    }
+  ],
+  "author": "Blazquez, David, Dettori, Stefano",
+  "description": "<p>This dataset contains the scrap arrival information from an electric steel plant.</p>\n<p>The fields are as follows:</p>\n<ul>\n<li>ID: identifier of the scrap load arrived</li>\n<li>EntryDate: datetime of entry for the scrap load vehicle</li>\n<li>ExitDate: datetime of exit for the scrap load vehicle</li>\n<li>Difference: the difference ExitDate - EntryDate</li>\n<li>Warehouse: identifier of the internal storage zone or yard area where the scrap load is assigned</li>\n<li>Supplier: scrap supplier identifier</li>\n<li>ScrapType: scrap type identifier</li>\n<li>Weight: weight [kg]</li>\n<li>Soil: amount of soil contaminants [kg]</li>\n<li>Water: amount of water contaminants [kg]</li>\n<li>Other: amount of other contaminants [kg]</li>\n</ul>",
+  "date": "2025-11-17"
+}

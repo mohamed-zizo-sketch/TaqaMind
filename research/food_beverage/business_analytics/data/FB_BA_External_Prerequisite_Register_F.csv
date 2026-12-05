@@ -1,0 +1,64 @@
+prereq_id,disposition,entity_id,unit,quantity_kind,scope_and_authority
+EXT-FUEL-LHV-MJ,EXTERNAL_INPUT,ENT-MRD,MJ/unit,heating_value,Approved fuel Lower Heating Value
+EXT-INSTALLED-CAPACITY-HR,EXTERNAL_INPUT,ENT-EQP,hr,duration,Engineering Asset Register installed calendar hours
+EXT-INV-CONSUMED-QTY,EXTERNAL_INPUT,ENT-MIN,kg or L (scoped),mass or volume (no mixing),ERP period inventory issue
+EXT-INV-EXPIRING-STOCK,EXTERNAL_INPUT,ENT-WIP,kg or L (scoped),mass or volume (no mixing),WMS/ERP stock within expiry threshold
+EXT-INV-OPENING-STOCK,EXTERNAL_INPUT,ENT-WIP,kg or L (scoped),mass or volume (no mixing),WMS/ERP opening inventory balance
+EXT-INV-RECEIPTS,EXTERNAL_INPUT,ENT-SUP,kg or L (scoped),mass or volume (no mixing),WMS/ERP period receipts
+EXT-INV-SNAPSHOTS,EXTERNAL_INPUT,ENT-WIP,kg or L (scoped),mass or volume (no mixing),WMS periodic stock snapshot series
+EXT-INV-TOTAL-STOCK,EXTERNAL_INPUT,ENT-WIP,kg or L (scoped),mass or volume (no mixing),WMS/ERP total on-hand stock
+EXT-MLO-ACTUAL-SERIES,EXTERNAL_INPUT,ENT-MRD,kWh or kg (scoped),energy or mass,Matched post-run ground-truth observation
+EXT-MLO-PENDING-BATCHES,EXTERNAL_INPUT,ENT-PREQ,count,count,Batches awaiting ground-truth closure
+EXT-MLO-PREDICTED-BATCHES,EXTERNAL_INPUT,ENT-PREQ,count,count,Shared Core logged prediction batch count
+EXT-MLO-PREDICTED-SERIES,EXTERNAL_INPUT,ENT-PREQ,kWh or kg (scoped),energy or mass,Shared Core logged prediction value
+EXT-MLO-REQUEST-ID,EXTERNAL_INPUT,ENT-PREQ,N/A,identity,Shared Core prediction request lineage ID
+EXT-OPERATING-DAYS,EXTERNAL_INPUT,ENT-TIM,day,duration,Production calendar operating days
+EXT-PLANNED-BATCH-COUNT,EXTERNAL_INPUT,ENT-PLN,count,count,MES/ERP scheduled batch count
+EXT-SCHEDULED-DELIVERIES,EXTERNAL_INPUT,ENT-SUP,count,count,ERP procurement scheduled delivery count
+UNRES-BAK-INGREDIENT-KG,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Per-ingredient weighed batch issue
+UNRES-BAK-RECOV-DOUGH-KG,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Uninstrumented bakery recoverable dough rework stream
+UNRES-BAK-REJECT-KG,UNRESOLVED_PREREQ,ENT-WST,kg,mass,Uninstrumented bakery reject stream
+UNRES-BAK-TRIM-KG,UNRESOLVED_PREREQ,ENT-WST,kg,mass,Uninstrumented bakery trim stream
+UNRES-BEV-PKG-ISSUED-KG,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Packaging material issued to bottling line
+UNRES-BEV-PURGE-L,UNRESOLVED_PREREQ,ENT-WST,L,volume,Beverage startup/changeover purge volume
+UNRES-BEV-RECOV-L,UNRESOLVED_PREREQ,ENT-MOUT,L,volume,Beverage recovered product volume
+UNRES-BEV-SPILL-L,UNRESOLVED_PREREQ,ENT-WST,L,volume,Beverage line spillage volume
+UNRES-BEV-UNDERFILL-REJECT-L,UNRESOLVED_PREREQ,ENT-WST,L,volume,Beverage underfill reject volume
+UNRES-CIP-CHANGEOVER-COUNT,UNRESOLVED_PREREQ,ENT-TIM,count,count,MES changeover event count
+UNRES-CIP-CHANGEOVER-MIN,UNRESOLVED_PREREQ,ENT-TIM,min,duration,MES changeover downtime
+UNRES-CIP-CHEM-KG,UNRESOLVED_PREREQ,ENT-CIP,kg,mass,CIP chemical dosing meter
+UNRES-CIP-DURATION-MIN,UNRESOLVED_PREREQ,ENT-CIP,min,duration,CIP cycle start/stop duration
+UNRES-DAI-ENTRAINED-SOLIDS-KG,UNRESOLVED_PREREQ,ENT-CIP,kg,mass,CIP entrained dairy solids
+UNRES-DAI-FAT-COMPOSITION,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Lab fat assay for dairy streams
+UNRES-DAI-FILLING-LOSS-KG,UNRESOLVED_PREREQ,ENT-WST,kg,mass,Dairy filler loss
+UNRES-DAI-INPUT-KG,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Process-specific dairy stream input mass
+UNRES-DAI-INPUT-SOLIDS-KG,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Dairy input total solids mass
+UNRES-DAI-PROTEIN-COMPOSITION,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Lab protein assay for dairy streams
+UNRES-DAI-SOLIDS-COMPOSITION,UNRESOLVED_PREREQ,ENT-MIN,kg,mass,Lab total solids assay for dairy streams
+UNRES-DAI-SPOILAGE-KG,UNRESOLVED_PREREQ,ENT-WST,kg,mass,Dairy cold-chain spoilage mass
+UNRES-DAI-TRANSFER-LOSS-KG,UNRESOLVED_PREREQ,ENT-WST,kg,mass,Dairy line transfer loss
+UNRES-ENG-AIR-KWH,UNRESOLVED_PREREQ,ENT-MRD,kWh,electrical_energy,Compressed air header submeter
+UNRES-ENG-CIP-KWH,UNRESOLVED_PREREQ,ENT-CIP,kWh,electrical_energy,CIP electrical submeter
+UNRES-ENG-CIP-MJ,UNRESOLVED_PREREQ,ENT-CIP,MJ,thermal_energy,CIP thermal meter
+UNRES-ENG-IDLE-KWH,UNRESOLVED_PREREQ,ENT-MRD,kWh,electrical_energy,Submetered idle-state electrical energy
+UNRES-ENG-RECOVERED-MJ,UNRESOLVED_PREREQ,ENT-MRD,MJ,thermal_energy,Heat recovery meter
+UNRES-ENG-REFRIG-KWH,UNRESOLVED_PREREQ,ENT-MRD,kWh,electrical_energy,Chiller/refrigeration header submeter
+UNRES-ENG-TRANSITION-KWH,UNRESOLVED_PREREQ,ENT-MRD,kWh,electrical_energy,Submetered transition/warmup electrical energy
+UNRES-INV-SPOILAGE,UNRESOLVED_PREREQ,ENT-WST,kg or L (scoped),mass or volume (no mixing),Warehouse spoilage write-off
+UNRES-INV-STORAGE-LOSS,UNRESOLVED_PREREQ,ENT-WST,kg or L (scoped),mass or volume (no mixing),Warehouse storage shrink
+UNRES-MAT-DISPOSED-QTY,UNRESOLVED_PREREQ,ENT-WST,kg or L (scoped),mass or volume (no mixing),Disposed material quantity
+UNRES-MAT-PLANNED-QTY,UNRESOLVED_PREREQ,ENT-PLN,kg or L (scoped),mass or volume (no mixing),BOM standard planned material quantity
+UNRES-MAT-REWORK-QTY,UNRESOLVED_PREREQ,ENT-MIN,kg or L (scoped),mass or volume (no mixing),Authorized rework quantity
+UNRES-MAT-WASTE-QTY,UNRESOLVED_PREREQ,ENT-WST,kg or L (scoped),mass or volume (no mixing),Scoped waste quantity
+UNRES-MNT-FAILURE-COUNT,UNRESOLVED_PREREQ,ENT-MNT,count,count,CMMS equipment failure event count
+UNRES-MNT-REPAIR-HR,UNRESOLVED_PREREQ,ENT-MNT,hr,duration,CMMS active repair duration
+UNRES-OWN-DEC-04,UNRESOLVED_PREREQ,ENT-QUA,N/A,quality_compliance,Requires QA/HACCP specification
+UNRES-OWN-DEC-05,UNRESOLVED_PREREQ,ENT-FINPOL,Currency,currency,Requires owner-approved tariff/accounting policy
+UNRES-PRC-ACCEPTED-QTY,UNRESOLVED_PREREQ,ENT-SUP,kg or L (scoped),mass or volume (no mixing),Receiving QA accepted quantity
+UNRES-PRC-ASSAY-VAL,UNRESOLVED_PREREQ,ENT-QUA,ratio,ratio,Incoming COA/lab assay value
+UNRES-PRC-LOT-QTY,UNRESOLVED_PREREQ,ENT-LOT,kg or L (scoped),mass or volume (no mixing),Receiving lot quantity
+UNRES-PRC-OTIF-DELIVERIES,UNRESOLVED_PREREQ,ENT-SUP,count,count,ERP on-time-in-full delivery count
+UNRES-PRD-ACTUAL-UNITS,UNRESOLVED_PREREQ,ENT-MOUT,unit,count,Discrete unit counter on line exit
+UNRES-PRD-BATCH-CYCLE-MIN,UNRESOLVED_PREREQ,ENT-TIM,min,duration,Batch start/end cycle duration
+UNRES-PRD-GOOD-UNITS,UNRESOLVED_PREREQ,ENT-QUA,unit,count,Discrete good unit counter after QA gate
+UNRES-PRD-ON-TIME-BATCHES,UNRESOLVED_PREREQ,ENT-PLN,count,count,MES schedule adherence timestamp comparison

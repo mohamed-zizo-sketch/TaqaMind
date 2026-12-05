@@ -1,4 +1,4 @@
-﻿"""Shared registry implementations."""
+"""Shared registry implementations."""
 
 from taqamind.core.registry.artifact_storage import (
     LocalDatasetArtifactStorage,

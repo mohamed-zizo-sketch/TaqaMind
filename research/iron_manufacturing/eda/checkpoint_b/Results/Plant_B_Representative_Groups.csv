@@ -1,0 +1,4 @@
+ID,rows,exact_dup_excess,distinct_full_rows,varying_fields,constant_fields,modes,min_Weight,max_Weight,min_proxy,max_proxy
+25241837,2,1,1,,Transport|ExitDate|Warehouse|Supplier|ScrapType|Weight|Soil|Water|Other,Truck,13845.0,13845.0,775.0,775.0
+25405719,2,0,2,ScrapType,Transport|ExitDate|Warehouse|Supplier|Weight|Soil|Water|Other,Truck,13605.0,13605.0,575.0,575.0
+25405812,2,0,2,ScrapType|Weight|Soil|Water,Transport|ExitDate|Warehouse|Supplier|Other,Truck,10932.0,16398.0,140.0,210.0

@@ -1,0 +1,430 @@
+{
+  "depi_files": [
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_arc_en.csv",
+      "bytes": 1100614,
+      "sha256": "e1dc7dd35ea5a24e85788839aa5e626101afab56b420cbc24ec0dfe5d46004c1",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_bulk_en.csv",
+      "bytes": 115186,
+      "sha256": "5f39170b5c69d87ad0a2e0c2b5406b0c6cfc8c3b1da778b98f1785ac09ec84d4",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_bulk_time_en.csv",
+      "bytes": 273664,
+      "sha256": "cf7a315fdc2f08b31fb8cc14a30444a77f764769b2974549a8424ebe529ae657",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_gas_en.csv",
+      "bytes": 63779,
+      "sha256": "e30235e4b3e866b923d16ad2c43a9496459fdea292769c461ac719d4feb6cd4b",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_temp_en.csv",
+      "bytes": 486058,
+      "sha256": "71cab3161f74dc24c2957eabdb075545bbe6777a8905960ae4c09693d3e46898",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_wire_en.csv",
+      "bytes": 91486,
+      "sha256": "eaaffe54d05b790d433d72d4e8115a1bc7b6dcc0d47e27445122027002d11ceb",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "relative_depi_raw": "arc_furnace_heats/data_wire_time_en.csv",
+      "bytes": 124703,
+      "sha256": "40c22cc3b76c86bb5e5c391011df923352566a4d4d9d93cf3a5ce65903c88ff9",
+      "license": "Dataset rights UNKNOWN",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-BLEND",
+      "relative_depi_raw": "zenodo_eaf_blending/Complete_Synchronized_Full_Package.zip",
+      "bytes": 4402145,
+      "sha256": "722a8a8dce9d73bc99d061bd0cc69cabf768eb1a9970bebdb499448af68a6015",
+      "license": "CC BY 4.0 record. Third-party references require scope check",
+      "verification": "Original external bytes match A receipt"
+    },
+    {
+      "dataset": "DEPI-FLEX",
+      "relative_depi_raw": "zenodo_eaf_flexibility/steel_vpp_reproducibility_v1.0.0.zip",
+      "bytes": 205875,
+      "sha256": "e582772486495c8957af2309b0a6426685493d307a7f9b6e04877c8d0c75ed2f",
+      "license": "MIT code / CC BY 4.0 data and documentation",
+      "verification": "Original external bytes match A receipt"
+    }
+  ],
+  "arc_table_profile": [
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_arc_en.csv",
+      "rows": 14876,
+      "columns": 5,
+      "duplicate_rows": 0,
+      "arc_end_before_start": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_bulk_en.csv",
+      "rows": 3129,
+      "columns": 16,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_bulk_time_en.csv",
+      "rows": 3129,
+      "columns": 16,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_gas_en.csv",
+      "rows": 3239,
+      "columns": 2,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_temp_en.csv",
+      "rows": 15907,
+      "columns": 3,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_wire_en.csv",
+      "rows": 3081,
+      "columns": 10,
+      "duplicate_rows": 0
+    },
+    {
+      "dataset": "DEPI-ARC",
+      "file": "data_wire_time_en.csv",
+      "rows": 3081,
+      "columns": 10,
+      "duplicate_rows": 0
+    }
+  ],
+  "arc_grain": {
+    "potential_many_to_many_rows_no_join_performed": 78315,
+    "overlapping_heat_ids": 3214,
+    "arc_repeated_keys": 3175,
+    "temperature_repeated_keys": 3214,
+    "keys_union": 3241,
+    "keys_intersection_all_tables": 3022
+  },
+  "publisher_archive_checks": [
+    {
+      "dataset": "DEPI-BLEND",
+      "name": "Complete_Synchronized_Full_Package.zip",
+      "bytes": 4402145,
+      "sha256": "722a8a8dce9d73bc99d061bd0cc69cabf768eb1a9970bebdb499448af68a6015",
+      "publisher_md5": "1cec25b70c952f686ca44436173de16f",
+      "member_count": 123,
+      "selected_tables": [
+        {
+          "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/industrial_cho_samples.csv",
+          "rows": 9,
+          "columns": [
+            "sample",
+            "Cu_wt_pct",
+            "Sn_wt_pct",
+            "Ni_wt_pct",
+            "As_wt_pct",
+            "S_wt_pct",
+            "observed"
+          ],
+          "blank_cells": 0
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/materials.csv",
+          "rows": 7,
+          "columns": [
+            "name",
+            "type",
+            "yield_mean",
+            "yield_sd",
+            "yield_min",
+            "yield_max",
+            "price_mean_usd_2024",
+            "price_sd_usd",
+            "route_co2_kg_per_t_liquid",
+            "route_co2_sd",
+            "route_basis_yield",
+            "max_liquid_fraction",
+            "min_liquid_fraction",
+            "is_scrap",
+            "is_clean_iron",
+            "Cu_mean_wt_pct",
+            "Cu_sd_wt_pct",
+            "Sn_mean_wt_pct",
+            "Sn_sd_wt_pct",
+            "Ni_mean_wt_pct",
+            "Ni_sd_wt_pct",
+            "Cr_mean_wt_pct",
+            "Cr_sd_wt_pct",
+            "Mo_mean_wt_pct",
+            "Mo_sd_wt_pct",
+            "rho_Cu",
+            "rho_Sn",
+            "rho_Ni",
+            "rho_Cr",
+            "rho_Mo",
+            "total_fe_range_wt_pct",
+            "metallic_fe_range_wt_pct",
+            "carbon_range_wt_pct",
+            "gangue_range_wt_pct",
+            "data_status",
+            "source_ids",
+            "source_note"
+          ],
+          "blank_cells": 16
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/product_quality_scenarios.csv",
+          "rows": 3,
+          "columns": [
+            "scenario",
+            "display_name",
+            "Cu_limit_wt_pct",
+            "Sn_limit_wt_pct",
+            "Ni_limit_wt_pct",
+            "Cr_limit_wt_pct",
+            "Mo_limit_wt_pct",
+            "total_limit_wt_pct",
+            "alpha",
+            "min_scrap_liquid_fraction",
+            "max_clean_iron_liquid_fraction",
+            "optimization_seed",
+            "deterministic_evaluation_seed",
+            "stochastic_evaluation_seed",
+            "optimization_scenarios",
+            "evaluation_scenarios",
+            "data_status",
+            "source_ids",
+            "source_note"
+          ],
+          "blank_cells": 14
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/03_Code_and_Data/Input_Data_and_Source_Registry/source_registry.csv",
+          "rows": 12,
+          "columns": [
+            "source_id",
+            "reference",
+            "doi_or_url",
+            "input_use"
+          ],
+          "blank_cells": 0
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/industrial_cho_samples.csv",
+          "rows": 9,
+          "columns": [
+            "sample",
+            "Cu_wt_pct",
+            "Sn_wt_pct",
+            "Ni_wt_pct",
+            "As_wt_pct",
+            "S_wt_pct",
+            "observed"
+          ],
+          "blank_cells": 0
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/materials.csv",
+          "rows": 7,
+          "columns": [
+            "name",
+            "type",
+            "yield_mean",
+            "yield_sd",
+            "yield_min",
+            "yield_max",
+            "price_mean_usd_2024",
+            "price_sd_usd",
+            "route_co2_kg_per_t_liquid",
+            "route_co2_sd",
+            "route_basis_yield",
+            "max_liquid_fraction",
+            "min_liquid_fraction",
+            "is_scrap",
+            "is_clean_iron",
+            "Cu_mean_wt_pct",
+            "Cu_sd_wt_pct",
+            "Sn_mean_wt_pct",
+            "Sn_sd_wt_pct",
+            "Ni_mean_wt_pct",
+            "Ni_sd_wt_pct",
+            "Cr_mean_wt_pct",
+            "Cr_sd_wt_pct",
+            "Mo_mean_wt_pct",
+            "Mo_sd_wt_pct",
+            "rho_Cu",
+            "rho_Sn",
+            "rho_Ni",
+            "rho_Cr",
+            "rho_Mo",
+            "total_fe_range_wt_pct",
+            "metallic_fe_range_wt_pct",
+            "carbon_range_wt_pct",
+            "gangue_range_wt_pct",
+            "data_status",
+            "source_ids",
+            "source_note"
+          ],
+          "blank_cells": 16
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/product_quality_scenarios.csv",
+          "rows": 3,
+          "columns": [
+            "scenario",
+            "display_name",
+            "Cu_limit_wt_pct",
+            "Sn_limit_wt_pct",
+            "Ni_limit_wt_pct",
+            "Cr_limit_wt_pct",
+            "Mo_limit_wt_pct",
+            "total_limit_wt_pct",
+            "alpha",
+            "min_scrap_liquid_fraction",
+            "max_clean_iron_liquid_fraction",
+            "optimization_seed",
+            "deterministic_evaluation_seed",
+            "stochastic_evaluation_seed",
+            "optimization_scenarios",
+            "evaluation_scenarios",
+            "data_status",
+            "source_ids",
+            "source_note"
+          ],
+          "blank_cells": 14
+        },
+        {
+          "member": "Complete_Synchronized_Submission_Package/_internal_code/steel_scrap_submission_model/inputs/source_registry.csv",
+          "rows": 12,
+          "columns": [
+            "source_id",
+            "reference",
+            "doi_or_url",
+            "input_use"
+          ],
+          "blank_cells": 0
+        }
+      ],
+      "doi": "10.5281/zenodo.22162000"
+    },
+    {
+      "dataset": "DEPI-FLEX",
+      "name": "steel_vpp_reproducibility_v1.0.0.zip",
+      "bytes": 205875,
+      "sha256": "e582772486495c8957af2309b0a6426685493d307a7f9b6e04877c8d0c75ed2f",
+      "publisher_md5": "eb797f5654d348a89ae882b5e84da269",
+      "member_count": 86,
+      "selected_tables": [
+        {
+          "member": "steel_vpp_reproducibility/data/inputs/parameter_provenance.csv",
+          "rows": 42,
+          "columns": [
+            "parameter_id",
+            "category",
+            "parameter_name",
+            "symbol",
+            "unit",
+            "value_or_setting",
+            "source_type",
+            "source_evidence",
+            "derivation_or_freeze_rule",
+            "uncertainty_or_range",
+            "sensitive",
+            "intended_use",
+            "verification_status",
+            "blocks_analysis",
+            "required_action"
+          ],
+          "blank_cells": 0
+        },
+        {
+          "member": "steel_vpp_reproducibility/reference_outputs/representative_baseline/baseline_power_profile_15min.csv",
+          "rows": 96,
+          "columns": [
+            "namespace",
+            "grid_min",
+            "interval_start_min",
+            "interval_end_min",
+            "eaf_avg_power_mw",
+            "lf_avg_power_mw",
+            "cc_avg_power_mw",
+            "total_avg_power_mw"
+          ],
+          "blank_cells": 0
+        },
+        {
+          "member": "steel_vpp_reproducibility/reference_outputs/representative_baseline/baseline_schedule.csv",
+          "rows": 24,
+          "columns": [
+            "namespace",
+            "heat_id",
+            "heat_order",
+            "stage",
+            "mode",
+            "device",
+            "start_min",
+            "end_min",
+            "duration_min",
+            "power_mw"
+          ],
+          "blank_cells": 0
+        }
+      ],
+      "doi": "10.5281/zenodo.21447633"
+    }
+  ],
+  "uci": {
+    "rows": 35040,
+    "columns": [
+      "date",
+      "Usage_kWh",
+      "Lagging_Current_Reactive.Power_kVarh",
+      "Leading_Current_Reactive_Power_kVarh",
+      "CO2(tCO2)",
+      "Lagging_Current_Power_Factor",
+      "Leading_Current_Power_Factor",
+      "NSM",
+      "WeekStatus",
+      "Day_of_week",
+      "Load_Type"
+    ],
+    "n_missing": 0,
+    "unit_scope": "Facility 15-minute active electricity",
+    "kwh_quantiles": {
+      "0": 0.0,
+      "0.25": 3.2,
+      "0.5": 4.57,
+      "0.75": 51.2375,
+      "1": 157.18
+    }
+  },
+  "decision": "Retain auxiliary status. Units, event linkage, raw mirror rights and meter scope remain unresolved. No derived measured kWh or row-level joins."
+}

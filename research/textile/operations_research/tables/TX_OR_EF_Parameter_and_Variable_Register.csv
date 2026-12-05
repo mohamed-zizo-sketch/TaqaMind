@@ -1,0 +1,11 @@
+problem_id,symbol,kind,domain,unit,notes
+TX-OR-P01,"x_{o,m}",DECISION_VAR,Real/Decimal >= 0,m|yd (Weaving); kg (Knitting),Sparse encoding; exact Decimal under DEC_1E12_1E18_EXACT
+TX-OR-P01,"y_{o,m}",DECISION_VAR,"Binary {0,1}",dimensionless,Mandatory for FC/DISC; absent y=0 uniformly; permission vs positive prod
+TX-OR-P01,"n_{o,m}",DECISION_VAR,Integer >= 0,beams|lots,Physical lot count; distinct from active arc count sum y
+TX-OR-P01,"D_o, C_m, p_{o,m}, c^{var}",PARAMETER,"Finite (>0,>=0,>0,Real)",unit; h; h/unit; CUR/unit,Missing coeff rejected; min LP demand >= 1e-6
+TX-OR-P01,"s_{o,m}, c^{fix}, q^{min/max}, b_o",PARAMETER,Finite,h; CUR; unit; unit,Exact Decimal bounds; s>=C disables arc
+TX-OR-P01,"a_{r,o}, S_r",PARAMETER,Finite >= 0,kg/unit; kg,Order-only BOM limitation; r must exist in R
+TX-OR-P02,"z_{j,m}, u_{m,i,j}",DECISION_VAR,"Binary {0,1}",dimensionless,Single eligible machine & connected route with dummy 0_m
+TX-OR-P02,"t^{start}_j, t^{end}_j",DECISION_VAR,Strict Int >= 0,ticks,"Nonpreemptive t_end = t_start + p_{j,m} <= H"
+TX-OR-P02,"L_j, T_j, C_{max}",REPORTED_AUX,Strict Int; >=0,ticks,Always recomputed directly from verified t_end_j
+TX-OR-P02,"p, r, d, sigma, O_m, P",PARAMETER,Strict Int,ticks,Default-deny transitions; release_applies_to explicit; precedence validated

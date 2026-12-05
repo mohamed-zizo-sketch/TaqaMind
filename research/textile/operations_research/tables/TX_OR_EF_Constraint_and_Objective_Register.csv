@@ -1,0 +1,7 @@
+spec_id,problem_id,kind,mathematical_form,verification_authority
+OBJ-P01-COST,TX-OR-P01,OBJECTIVE,min sum (c_var*x + c_fix*y),Exact Decimal / LP tol recomputation
+OBJ-P01-ACTIVE-Y,TX-OR-P01,OBJECTIVE,"min sum y_{o,m} (epsilon-constraint)",Exact integer count
+P01-C1..C5,TX-OR-P01,CONSTRAINTS,"Demand, capacity+setup, material, q_min*y<=x<=U*y, x=b*n",verify_p01_candidate (exact Decimal for EXACT policy)
+OBJ-P02-TARD,TX-OR-P02,OBJECTIVE,"min sum w_j * max(0, t_end_j - d_j)",Recomputed from verified t_end_j (w_j >= 0)
+OBJ-P02-SETUP,TX-OR-P02,OBJECTIVE,min sum (init_setup + seq_setups),Exact integer transition sum
+P02-C1..C6,TX-OR-P02,CONSTRAINTS,"Assignment, nonpreemption/horizon, precedence, setup-release, transitions, outages",verify_p02_candidate (exact tol=0)

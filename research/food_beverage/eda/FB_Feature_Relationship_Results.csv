@@ -1,0 +1,43 @@
+dataset,subgroup,actual_outcome,predictor,n,unit_x,unit_y,pearson_r,spearman_rho,limitation_note
+DS-01_Beverage_Bottling,All_Daily,efficiency,operation_time_dec,59,hr,ratio,0.12,0.1656,"Operational efficiency, NOT energy efficiency"
+DS-01_Beverage_Bottling,All_Daily,liters_produced,operation_time_dec,59,hr,L,0.8673,0.8752,No waste or kWh target in DS-01
+DS-01_Beverage_Bottling,All_Hourly,efficiency,downtime_h,265,hr,ratio,-0.908,-0.8823,Downtime reduces operational time efficiency
+DS-02_Vaculiq_Juice,All_Trials,yield_percent,press_cake_kg,34,kg,%,-0.9096,-0.9008,Pilot vegetable trials; yield uses mass_out/(mass_out+press_cake)
+DS-02_Vaculiq_Juice,All_Trials,yield_percent,throughput_kg_h,28,kg/h,%,-0.1482,-0.2239,Pilot scale; mixed L and kg output_amount
+DS-04_Jordan_Oven,All,Cycle Time (sec),Overshoot (C),34,C,sec,0.9636,0.7626,n=35; realized post-start thermal control telemetry
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Total Solid Content (%),114,raw,raw,0.0662,0.1898,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Total Solid Content (%),110,raw,raw,0.0649,0.1929,Sensitivity check after exact-row deduplication
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Fat (%),114,raw,raw,-0.3289,-0.3662,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Fat (%),110,raw,raw,-0.3283,-0.3732,Sensitivity check after exact-row deduplication
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Protein (%),114,raw,raw,0.2631,0.2398,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Protein (%),110,raw,raw,0.2644,0.2414,Sensitivity check after exact-row deduplication
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Inlet Air Temperature (°C),114,raw,raw,0.111,0.1736,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Inlet Air Temperature (°C),110,raw,raw,0.1081,0.1627,Sensitivity check after exact-row deduplication
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Outlet Air Temperature (°C),79,raw,raw,0.2117,0.1937,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Outlet Air Temperature (°C),79,raw,raw,0.2117,0.1937,Sensitivity check after exact-row deduplication
+DS-05_Yield_Model,Pooled_Raw,Product Yield (%),Feed Flow Rate (mL/min),108,raw,raw,-0.026,0.1755,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Yield_Model,Pooled_Dedup,Product Yield (%),Feed Flow Rate (mL/min),104,raw,raw,-0.0313,0.1706,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Total Solid Content (%),199,raw,raw,-0.3653,-0.2655,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Total Solid Content (%),162,raw,raw,-0.2519,-0.1316,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Fat (%),199,raw,raw,0.2812,0.2404,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Fat (%),162,raw,raw,0.1773,0.1833,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Protein (%),199,raw,raw,-0.0083,-0.1197,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Protein (%),162,raw,raw,-0.0035,-0.0279,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Inlet Air Temperature (°C),199,raw,raw,-0.6067,-0.5464,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Inlet Air Temperature (°C),162,raw,raw,-0.6296,-0.5191,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Outlet Air Temperature (°C),199,raw,raw,0.8412,0.792,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Outlet Air Temperature (°C),162,raw,raw,0.7564,0.7235,Sensitivity check after exact-row deduplication
+DS-05_Residual_Thermal_Rate,Pooled_Raw,Residual Thermal Ratio (%),Feed Flow Rate (mL/min),147,raw,raw,-0.1436,-0.3867,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Residual_Thermal_Rate,Pooled_Dedup,Residual Thermal Ratio (%),Feed Flow Rate (mL/min),111,raw,raw,-0.0937,-0.2916,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Total Solid Content (%),185,raw,raw,-0.4567,-0.6742,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Total Solid Content (%),178,raw,raw,-0.4485,-0.6681,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Fat (%),185,raw,raw,-0.3014,-0.1635,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Fat (%),178,raw,raw,-0.2935,-0.1406,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Protein (%),185,raw,raw,0.2304,0.4797,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Protein (%),178,raw,raw,0.2199,0.4585,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Inlet Air Temperature (°C),178,raw,raw,-0.468,-0.268,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Inlet Air Temperature (°C),172,raw,raw,-0.4673,-0.2648,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Outlet Air Temperature (°C),117,raw,raw,-0.1032,-0.1988,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Outlet Air Temperature (°C),114,raw,raw,-0.087,-0.1735,Sensitivity check after exact-row deduplication
+DS-05_Final_Moisture_Content,Pooled_Raw,Final Moisture Content (%),Feed Flow Rate (mL/min),143,raw,raw,-0.2893,-0.4558,Pooled across literature Source_IDs; subject to source confounding
+DS-05_Final_Moisture_Content,Pooled_Dedup,Final Moisture Content (%),Feed Flow Rate (mL/min),137,raw,raw,-0.2829,-0.442,Sensitivity check after exact-row deduplication

@@ -1,0 +1,90 @@
+name: TaqaMind Reproducible CI
+
+on:
+  push:
+    branches:
+      - feature/core/cross-engine-integration
+      - develop
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taqamind-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-repository:
+    name: Static, Collection, Non-DB Regression & Native Solvers (Python 3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install project honoring accepted dependency lock constraints
+        run: |
+          python -m pip install --upgrade pip "setuptools>=75"
+          python -m pip install --no-build-isolation -c requirements-dev.lock -c requirements-optimization.lock -e ".[ml,optimization,persistence,dev]"
+          python -m pip check
+
+      - name: Run BOM hygiene, AST import-boundary, and targeted Ruff checks
+        run: |
+          python - <<'PY'
+          import ast, pathlib, sys
+          root = pathlib.Path("src/taqamind")
+          boms = [str(p) for p in root.rglob("*.py") if p.read_bytes().startswith(b"\xef\xbb\xbf")]
+          assert not boms, f"UTF-8 BOM detected: {boms}"
+          forbidden = ("taqamind.integration", "taqamind.analytics", "taqamind.domains", "taqamind.ml")
+          for p in (root / "optimization").rglob("*.py"):
+              t = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+              for n in ast.walk(t):
+                  if isinstance(n, ast.Import):
+                      for a in n.names:
+                          assert not a.name.startswith(forbidden), (p, a.name)
+                  elif isinstance(n, ast.ImportFrom) and n.module:
+                      assert not n.module.startswith(forbidden), (p, n.module)
+          print("STATIC_HYGIENE_AND_BOUNDARY_OK")
+          PY
+          ruff check src/taqamind/core/registry/__init__.py src/taqamind/core/mapping/column_mapper.py src/taqamind/domains/iron_manufacturing/common/normalization.py
+
+      - name: Verify native SciPy HiGHS and OR-Tools CP-SAT availability
+        run: |
+          python -c "from taqamind.optimization import is_cpsat_available; import scipy.optimize; assert is_cpsat_available(); print('NATIVE_SOLVERS_OK')"
+
+      - name: Complete pytest collection (including deferred DB tests)
+        run: |
+          python -m pytest --collect-only -q -p no:cacheprovider tests
+
+      - name: Execute complete feasible non-live-DB regression suite (includes 390 integrated + persistence config unit tests)
+        run: |
+          python -m pytest -ra -q -p no:cacheprovider tests --ignore=tests/core/persistence/test_database.py
+
+      - name: Execute authority-sensitive optimized Python (-O) regression checks
+        run: |
+          python -O -m pytest -ra -q -p no:cacheprovider tests/integration/cross_engine/test_cei_wp05_planning.py tests/optimization/test_operation_attestation_r02.py tests/optimization/test_final_assurance_wp08.py
+
+      - name: Clean wheel build sanity check
+        run: |
+          python -m pip wheel --no-deps --no-build-isolation -w /tmp/dist .
+
+  # Deferred live PostgreSQL 17 gate: intentionally disabled until an isolated
+  # PostgreSQL 17 service (`taqamind_test`, .env.test, TAQAMIND_RUN_DB_TESTS=1)
+  # is provisioned and centrally authorized.
+  # postgres-17-integration-deferred:
+  #   runs-on: ubuntu-latest
+  #   services:
+  #     postgres:
+  #       image: postgres:17
+  #   steps:
+  #     - run: TAQAMIND_RUN_DB_TESTS=1 pytest -ra tests/core/persistence/test_database.py

@@ -4,28 +4,27 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from taqamind.core.mapping.column_mapper import (
+    normalize_iron_header as normalize_header,
+)
 from taqamind.domains.iron_manufacturing.config import MAX_UPLOAD_SIZE_BYTES
 
-_ARABIC_DIACRITICS = re.compile(r"[\u064B-\u065F\u0670]")
+__all__ = [
+    "inspect_raw_csv_headers",
+    "normalize_header",
+    "read_bounded_csv_bytes",
+    "safe_export_csv",
+    "safe_read_csv",
+    "safe_read_csv_bytes",
+    "sanitize_spreadsheet_cell",
+]
+
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-
-
-def normalize_header(raw: str) -> str:
-    """Normalize English/Arabic column headers deterministically for alias matching."""
-    text = str(raw).strip().casefold()
-    text = _ARABIC_DIACRITICS.sub("", text)
-    text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
-    text = text.replace("ة", "ه").replace("ى", "ي")
-    text = re.sub(r"[()\[\]{}/\\:;,\-]+", " ", text)
-    text = re.sub(r"_+", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
 
 
 def sanitize_spreadsheet_cell(value: Any) -> Any:

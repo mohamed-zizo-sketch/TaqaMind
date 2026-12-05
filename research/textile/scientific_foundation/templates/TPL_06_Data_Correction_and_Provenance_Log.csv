@@ -1,0 +1,2 @@
+correction_id,dataset_id,record_business_key,field_name,original_raw_value,corrected_value,evidence_authority,approved_by,timestamp_utc
+CORR-EX-001,knitting_shift_runs,KR-2026-0001,yarn_count_raw_text,30/1 Ne cotton,30/1 Ne cotton,ERP Yarn Lot Master,Factory PPC Lead,2026-03-01T05:45:00Z

@@ -1,0 +1,14 @@
+{
+  "id": "21447633",
+  "title": "Reproducibility Materials for Request Reachability and Maximum-Demand-Induced Baseline Reshaping in Production-Realizable Flexibility Assessment for Short-Process Steelmaking",
+  "license": "cc-by-4.0",
+  "doi": "10.5281/zenodo.21447633",
+  "files": {
+    "key": "steel_vpp_reproducibility_v1.0.0.zip",
+    "size": 205875,
+    "checksum": "md5:eb797f5654d348a89ae882b5e84da269"
+  },
+  "author": "Wu, Yijian, Liang, Yujie, Han, Chong",
+  "description": "<p>This archive provides synthetic input data, scenario configurations, registered computational-analysis code, figure and table source data, representative reference outputs, data dictionaries, and integrity checks for a synthetic single-enterprise EAF-LF-CC study of production-realizable flexibility.</p>\n<p>The study represents an electric arc furnace (EAF) with three discrete power-duration modes, together with ladle-furnace and continuous-casting processes.</p>\n<p>The archive supports the registered checks for production-realizable candidate construction, maximum-response envelopes, request replay and exact reachability, matched-resolution replay, maximum-demand hard-cap and fee-rate mechanisms, boundary-internal discrete mismatch, and selected robustness analyses.</p>\n<p>The registered suite reproduces the documented computational checks. Selected robustness, EAF-mode-spacing, and intermediate fee-rate-path materials are provided as source data for inspection rather than as independently registered regeneration workflows.</p>\n<p>Licensing: source code under code/ is released under the MIT License. Data, configurations, reference outputs, documentation, checksums, and root package documentation are released under CC BY 4.0. See LICENSES/README.md in the archive for scope details.</p>",
+  "date": "2026-07-20"
+}

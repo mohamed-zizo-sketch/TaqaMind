@@ -1,0 +1,19 @@
+derived_id,entity_id,unit,quantity_kind,formula_and_dependencies,dependencies
+DRV-ACTUAL-OPERATING-HR,ENT-TIM,hr,duration,FLD-030 / 60.0,FLD-030
+DRV-CIP-CYCLE-COUNT,ENT-CIP,count,count,Count of distinct FLD-032,FLD-032
+DRV-DAIRY-WET-MASS-FLOWS,ENT-MOUT,kg,mass,"Tuple(FLD-008, FLD-015, FLD-051, FLD-019)",FLD-008;FLD-015;FLD-051;FLD-019
+DRV-ELIGIBLE-INPUT-MASS,ENT-MIN,kg or L (scoped),mass or volume (no mixing),FLD-008 + FLD-022 - FLD-023,FLD-008;FLD-022;FLD-023
+DRV-INTERVAL-HR,ENT-MRD,hr,duration,Interval duration in hours from meter interval timestamps,FLD-025;FLD-026
+DRV-MASS-BALANCE-FLOWS,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),"Tuple(FLD-008, FLD-022, FLD-023, FLD-051, FLD-019)",FLD-008;FLD-022;FLD-023;FLD-051;FLD-019
+DRV-MATERIAL-DISCREPANCY,ENT-MOUT,kg or L (scoped),mass or volume (no mixing),DRV-ELIGIBLE-INPUT-MASS - (FLD-051 + FLD-019),DRV-ELIGIBLE-INPUT-MASS;FLD-051;FLD-019
+DRV-MEAN-KW,ENT-MRD,kW,power,Time-weighted mean of FLD-027,FLD-027
+DRV-MISSING-RATE-CURRENT,ENT-PREQ,ratio,ratio,Current window missing observation fraction,FLD-038
+DRV-MISSING-RATE-REF,ENT-PREQ,ratio,ratio,Reference window missing observation fraction,FLD-038
+DRV-OEE-AVAILABILITY,ENT-TIM,ratio,ratio,FLD-030 / FLD-029,FLD-030;FLD-029
+DRV-OEE-PERFORMANCE,ENT-EQP,ratio,ratio,(FLD-031 * DRV-ACTUAL-UNITS) / FLD-030,FLD-031;UNRES-PRD-ACTUAL-UNITS;FLD-030
+DRV-OEE-QUALITY,ENT-QUA,ratio,ratio,FLD-049 / DRV-ACTUAL-UNITS,FLD-049;UNRES-PRD-ACTUAL-UNITS
+DRV-PEAK-KW,ENT-MRD,kW,power,Maximum of FLD-027 over reporting window,FLD-027
+DRV-QUALIFIED-BATCH-COUNT,ENT-EPOP,count,count,Count of batches passing completeness and boundary rules,FLD-038
+DRV-QUALIFIED-GOOD-OUTPUT,ENT-QUA,kg or L (scoped),mass or volume (no mixing),Explicit eligibility: FLD-049 + authorized_rework_good_qty (or FLD-049 if rework excluded),FLD-049;UNRES-OWN-DEC-01
+DRV-THERMAL-INPUT-MJ,ENT-MRD,MJ,thermal_energy,FLD-028 * EXT-FUEL-LHV-MJ,FLD-028;EXT-FUEL-LHV-MJ
+DRV-TOTAL-ELECTRICAL-KWH,ENT-MRD,kWh,electrical_energy,Sum of FLD-024 across interval,FLD-024

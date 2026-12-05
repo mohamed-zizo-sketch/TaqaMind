@@ -85,7 +85,7 @@ _IRON_AMBIGUOUS_RAW_HEADERS: frozenset[str] = frozenset(
 )
 
 
-def _normalize_iron_header(raw: str) -> str:
+def normalize_iron_header(raw: str) -> str:
     """Normalize English/Arabic column headers deterministically for Iron alias matching."""
     text = str(raw).strip().casefold()
     text = _IRON_ARABIC_DIACRITICS.sub("", text)
@@ -95,6 +95,9 @@ def _normalize_iron_header(raw: str) -> str:
     text = re.sub(r"_+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+_normalize_iron_header = normalize_iron_header
 
 
 class DeterministicColumnMapper(ColumnMapper):

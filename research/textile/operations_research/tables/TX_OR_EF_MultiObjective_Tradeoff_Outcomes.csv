@@ -1,0 +1,6 @@
+exp_id,problem_family,method_and_dominance_class,objective_1_val,objective_2_val,native_status,verifier_feasible,receipt_id
+MO-P01-EPS-Y2,TX-OR-P01,Epsilon-Constraint (sum y <= 2) | NON_DOMINATED,cost=2120.0 CUR,active_y=2,NATIVE_OPTIMAL,True,RCPT-MO-P01-EPS-Y2-27141dba44
+MO-P01-EPS-Y3,TX-OR-P01,Epsilon-Constraint (sum y <= 3) | NON_DOMINATED,cost=2060.0 CUR,active_y=3,NATIVE_OPTIMAL,True,RCPT-MO-P01-EPS-Y3-8f5ff07697
+MO-P02-3J-TARD,TX-OR-P02,Min Tardiness (3-job) | NON_DOMINATED_UNIQUE_OPTIMUM,T=3 ticks,S=2 ticks (Cmax=11),NATIVE_OPTIMAL,True,RCPT-MO-P02-3J-TARD-025fb203a9
+MO-P02-3J-SETUP,TX-OR-P02,Min Setup (3-job) | PRIMARY_TIE_SECONDARY_VARIABILITY,T=21 ticks,S=2 ticks (Cmax=25),NATIVE_OPTIMAL,True,RCPT-MO-P02-3J-SETUP-dfdf5046f9
+MO-P02-3J-LEX-TARD-AT-S2,TX-OR-P02,Lexicographic Tie-Break (min T s.t. S <= 2) | NON_DOMINATED,T=3 ticks,S=2 ticks (Cmax=11),NATIVE_OPTIMAL,True,RCPT-MO-P02-3J-LEX-TARD-AT-S2-456c1f5d68
