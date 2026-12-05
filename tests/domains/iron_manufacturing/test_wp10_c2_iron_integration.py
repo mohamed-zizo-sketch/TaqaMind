@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -327,10 +328,15 @@ def test_wp10_c2_cir_iron_002_unit_profiles_isolated_and_non_interfering() -> No
 def test_wp10_c2_cir_iron_003_long_windows_atomic_write_text(tmp_path: Path) -> None:
     deep_dir = tmp_path / ("seg_a_" * 8) / ("seg_b_" * 8) / ("seg_c_" * 8) / ("seg_d_" * 8)
     deep_file = deep_dir / "artifact_long_windows_path.json"
-    assert len(str(deep_file.resolve())) > 260
+    read_path = deep_file.resolve()
+    assert len(str(read_path)) > 260
+    if os.name == "nt":
+        read_path = Path(f"\\\\?\\{read_path}")
+    atomic_write_text(deep_file, '{"ok": false}\n')
+    assert read_path.read_text(encoding="utf-8") == '{"ok": false}\n'
     atomic_write_text(deep_file, '{"ok": true}\n')
-    prefixed = Path(f"\\\\?\\{deep_file.resolve()}")
-    assert prefixed.read_text(encoding="utf-8") == '{"ok": true}\n'
+    assert read_path.read_text(encoding="utf-8") == '{"ok": true}\n'
+    assert list(read_path.parent.iterdir()) == [read_path]
 
 
 def test_wp10_c2_physical_semantic_rules_enforced_by_core_validator(

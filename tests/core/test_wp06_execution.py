@@ -1,5 +1,7 @@
 """Regressions for current-policy execution before access."""
 
+import multiprocessing
+from multiprocessing.connection import wait
 from time import monotonic, sleep
 from unittest.mock import Mock
 
@@ -752,6 +754,15 @@ def test_r02_monitoring_failure_boundaries_and_fast_exit(tmp_path, monkeypatch):
     assert obs_missing.terminated
 
     # 3) Normal worker exit before first sample is NOT treated as MONITORING_UNAVAILABLE.
+    spawn_context = multiprocessing.get_context("spawn")
+    create_worker = spawn_context.Process
+    worker_process = None
+
+    def capture_worker(*args, **kwargs):
+        nonlocal worker_process
+        worker_process = create_worker(*args, **kwargs)
+        return worker_process
+
     class _FastExitPsutil:
         NoSuchProcess = psutil.NoSuchProcess
         AccessDenied = psutil.AccessDenied
@@ -760,29 +771,31 @@ def test_r02_monitoring_failure_boundaries_and_fast_exit(tmp_path, monkeypatch):
         def Process(pid=None):
             if pid is None:
                 return psutil.Process()
-            # Wait until real spawned child finishes cleanly, then simulate Process(pid) missing it.
-            try:
-                psutil.Process(pid).wait(timeout=5)
-            except psutil.NoSuchProcess:
-                pass
+            # Observe exit readiness without consuming the supervisor's POSIX wait status.
+            assert worker_process is not None and worker_process.pid == pid
+            assert wait([worker_process.sentinel], timeout=5), "Spawned worker did not exit"
             raise psutil.NoSuchProcess(pid)
 
         wait_procs = staticmethod(psutil.wait_procs)
 
-    monkeypatch.setattr(
-        _candidate_supervisor, "require_monitoring", lambda: (_FastExitPsutil, None)
-    )
     fast_dir = tmp_path / "fast"
     fast_dir.mkdir()
-    obs_fast = _candidate_supervisor.supervise(
-        fast_dir,
-        fast_dir,
-        {"ready": True, "limit": 1024**3},
-        monotonic() + 5,
-        worker=crash_worker,
-    )
-    # crash_worker exits with code 1 cleanly without hanging -> WORKER_EXIT
+    with monkeypatch.context() as fast_exit:
+        fast_exit.setattr(spawn_context, "Process", capture_worker)
+        fast_exit.setattr(
+            _candidate_supervisor, "require_monitoring", lambda: (_FastExitPsutil, None)
+        )
+        obs_fast = _candidate_supervisor.supervise(
+            fast_dir,
+            fast_dir,
+            {"ready": True, "limit": 1024**3},
+            monotonic() + 5,
+            worker=crash_worker,
+        )
+    # The supervisor owns the reap and retains crash_worker's actual exit status.
     assert obs_fast.reason == "WORKER_EXIT"
+    assert obs_fast.exit_code == 9
+    assert not obs_fast.terminated
     assert obs_fast.monitoring_samples == 0
 
     # 4) Unconfirmed cleanup raises RuntimeError and prevents subsequent candidate admission.
