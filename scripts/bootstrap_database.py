@@ -16,6 +16,31 @@ ADMIN_USER = "taqamind_admin"
 SCHEMA_NAME = "taqamind"
 
 BOOTSTRAP_LOCK_ID = 714082611
+OWNER = "taqamind_owner"
+BROKERS = tuple(
+    f"taqamind_{kind}_broker" for kind in ("identity", "job", "artifact", "audit", "publication")
+)
+# Statement, lock and idle-in-transaction limits from DB-WP00-D.
+ROLE_LIMITS = {
+    "taqamind_migrator": ("10min", "5s", "30s"),
+    "taqamind_api": ("5s", "2s", "15s"),
+    "taqamind_auth": ("3s", "1s", "10s"),
+    "taqamind_worker": ("5min", "2s", "30s"),
+    "taqamind_scanner": ("30s", "2s", "15s"),
+    "taqamind_audit_writer": ("3s", "1s", "10s"),
+    "taqamind_audit_exporter": ("2min", "2s", "30s"),
+    "taqamind_maintenance": ("30min", "5s", "60s"),
+    "taqamind_monitor": ("5s", "1s", "10s"),
+}
+OPTIONAL_MAIN_ROLES = {
+    "AUTH": "taqamind_auth",
+    "WORKER": "taqamind_worker",
+    "SCANNER": "taqamind_scanner",
+    "AUDIT_WRITER": "taqamind_audit_writer",
+    "AUDIT_EXPORTER": "taqamind_audit_exporter",
+    "MAINTENANCE": "taqamind_maintenance",
+    "MONITOR": "taqamind_monitor",
+}
 
 INVALID_PASSWORDS = {
     "",
@@ -44,6 +69,7 @@ class EnvironmentSettings:
     database: str
     application: RoleSettings
     migrator: RoleSettings
+    extra_passwords: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,8 +153,20 @@ def load_environment(
     if migrator_user != expected_migrator:
         raise BootstrapError("Unexpected migration role.")
 
-    if settings.get("DB_SCHEMA", SCHEMA_NAME) != SCHEMA_NAME:
+    expected_schema = SCHEMA_NAME if database == "taqamind_test" else "pg_catalog"
+    if settings.get("DB_SCHEMA", expected_schema) != expected_schema:
         raise BootstrapError("Unexpected database schema.")
+
+    extra_passwords: dict[str, str] = {}
+    if database == "taqamind":
+        for suffix, expected_role in OPTIONAL_MAIN_ROLES.items():
+            user_key = f"DB_{suffix}_USER"
+            pass_key = f"DB_{suffix}_PASSWORD"
+            if user_key in settings or pass_key in settings:
+                configured_user = require_value(settings, user_key)
+                if configured_user != expected_role:
+                    raise BootstrapError(f"Unexpected role for {user_key}.")
+                extra_passwords[expected_role] = require_password(settings, pass_key)
 
     return EnvironmentSettings(
         host=host,
@@ -142,6 +180,7 @@ def load_environment(
             username=migrator_user,
             password=require_password(settings, "DB_MIGRATOR_PASSWORD"),
         ),
+        extra_passwords=extra_passwords,
     )
 
 
@@ -154,7 +193,7 @@ def load_settings():
     main = load_environment(
         main_values,
         expected_database="taqamind",
-        expected_app="taqamind_app",
+        expected_app="taqamind_api",
         expected_migrator="taqamind_migrator",
     )
 
@@ -209,75 +248,157 @@ def verify_admin(conn: psycopg.Connection) -> None:
         """
     ).fetchone()
 
+    if conn.info.server_version // 10000 != 17:
+        raise BootstrapError("PostgreSQL major version 17 is required.")
     if row != (ADMIN_USER, True):
         raise BootstrapError("Expected administrative role is required.")
 
 
-def ensure_role(
-    conn: psycopg.Connection,
-    role: RoleSettings,
-) -> None:
-    """Create a missing role or validate an existing role."""
-
+def ensure_role(conn: psycopg.Connection, name: str, *, login: bool, password: str | None) -> None:
+    """Validate existing accounts without silently changing their credentials."""
     row = conn.execute(
         """
-        SELECT
-            rolcanlogin,
-            rolsuper,
-            rolcreatedb,
-            rolcreaterole,
-            rolreplication,
-            rolbypassrls
-        FROM pg_roles
-        WHERE rolname = %s
+        SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication,
+               rolbypassrls, rolinherit
+        FROM pg_catalog.pg_roles WHERE rolname = %s
         """,
-        (role.username,),
+        (name,),
     ).fetchone()
+    if row is not None:
+        if row != (login, False, False, False, False, False, False):
+            raise BootstrapError(f"Unsafe existing role attributes: {name}")
+        return
+    query = sql.SQL(
+        "CREATE ROLE {} {} NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+    ).format(sql.Identifier(name), sql.SQL("LOGIN" if login else "NOLOGIN"))
+    if password is not None:
+        # Send a SCRAM verifier to the server rather than embedding the plaintext in DDL.
+        encrypted = conn.pgconn.encrypt_password(password.encode(), name.encode(), b"scram-sha-256")
+        query += sql.SQL(" PASSWORD {}").format(sql.Literal(encrypted.decode("ascii")))
+    conn.execute(query)
 
-    if row is None:
-        conn.execute("SET password_encryption = 'scram-sha-256'")
 
+def configure_roles(conn, main, test):
+    secrets = {
+        role.username: role.password
+        for environment in (main, test)
+        for role in (environment.application, environment.migrator)
+    }
+    secrets.update(main.extra_passwords)
+    roles = set(ROLE_LIMITS) | set(secrets) | {OWNER, *BROKERS}
+    for name in sorted(roles):
+        ensure_role(
+            conn, name, login=name != OWNER and name not in BROKERS, password=secrets.get(name)
+        )
+    allowed = {(main.migrator.username, parent) for parent in (OWNER, *BROKERS)}
+    allowed.add(("taqamind_monitor", "pg_monitor"))
+    rows = conn.execute(
+        """
+        SELECT member.rolname, parent.rolname, m.admin_option, m.inherit_option, m.set_option
+        FROM pg_catalog.pg_auth_members m
+        JOIN pg_catalog.pg_roles member ON member.oid = m.member
+        JOIN pg_catalog.pg_roles parent ON parent.oid = m.roleid
+        WHERE member.rolname = ANY(%s) OR parent.rolname = ANY(%s)
+        """,
+        (sorted(roles), sorted(roles)),
+    ).fetchall()
+    for member, parent, admin, inherit, can_set in rows:
+        if (member, parent) not in allowed or (admin, inherit, can_set) != (False, False, True):
+            raise BootstrapError(f"Unexpected membership or grant options: {member}, {parent}")
+    existing = {(row[0], row[1]) for row in rows}
+    for member, parent in sorted(allowed - existing):
         conn.execute(
-            sql.SQL(
-                """
-                CREATE ROLE {}
-                WITH LOGIN
-                NOSUPERUSER
-                NOCREATEDB
-                NOCREATEROLE
-                NOREPLICATION
-                NOBYPASSRLS
-                PASSWORD {}
-                """
-            ).format(
-                sql.Identifier(role.username),
-                sql.Literal(role.password),
+            sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE, ADMIN FALSE").format(
+                sql.Identifier(parent), sql.Identifier(member)
             )
         )
 
-        print(f"[CREATED] Role: {role.username}")
 
-    else:
-        expected = (True, False, False, False, False, False)
-
-        if row != expected:
-            raise BootstrapError(f"Unsafe role attributes: {role.username}")
-
-        print(f"[EXISTS] Role: {role.username}")
-
-    memberships = conn.execute(
-        """
-        SELECT COUNT(*)
-        FROM pg_auth_members AS membership
-        JOIN pg_roles AS member
-          ON membership.member = member.oid
-        WHERE member.rolname = %s
-        """,
-        (role.username,),
-    ).fetchone()[0]
-
-    if memberships:
-        raise BootstrapError(f"Unexpected role memberships: {role.username}")
+def configure_foundation(admin, environment):
+    """Bootstrap only privileged prerequisites. Alembic owns domain-schema history."""
+    with connect_as_admin(admin, environment.database) as conn, conn.transaction():
+        verify_admin(conn)
+        conn.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
+        conn.execute("GRANT CREATE ON DATABASE taqamind TO taqamind_owner")
+        for role, limits in ROLE_LIMITS.items():
+            ident = sql.Identifier(role)
+            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE taqamind TO {}").format(ident))
+            conn.execute(
+                sql.SQL("ALTER ROLE {} IN DATABASE taqamind SET search_path TO ''").format(ident)
+            )
+            for setting, limit in zip(
+                ("statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout"),
+                limits,
+                strict=True,
+            ):
+                conn.execute(
+                    sql.SQL("ALTER ROLE {} IN DATABASE taqamind SET {} TO {}").format(
+                        ident, sql.Identifier(setting), sql.Literal(limit)
+                    )
+                )
+        for role in (OWNER, *BROKERS):
+            conn.execute(
+                sql.SQL("ALTER ROLE {} IN DATABASE taqamind SET search_path TO ''").format(
+                    sql.Identifier(role)
+                )
+            )
+        for namespace in ("extensions", "migrations"):
+            ns = sql.Identifier(namespace)
+            conn.execute(
+                sql.SQL("CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION taqamind_owner").format(ns)
+            )
+            if conn.execute(
+                "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = %s",
+                (namespace,),
+            ).fetchone() != (OWNER,):
+                raise BootstrapError(f"Unexpected schema owner: {namespace}")
+            conn.execute(sql.SQL("REVOKE ALL ON SCHEMA {} FROM PUBLIC").format(ns))
+        for ext in ("pgcrypto", "btree_gist", "pg_stat_statements"):
+            conn.execute(
+                sql.SQL("CREATE EXTENSION IF NOT EXISTS {} WITH SCHEMA extensions").format(
+                    sql.Identifier(ext)
+                )
+            )
+            row = conn.execute(
+                """
+                SELECT n.nspname, pg_get_userbyid(e.extowner)
+                FROM pg_extension e JOIN pg_namespace n ON e.extnamespace = n.oid
+                WHERE e.extname = %s
+                """,
+                (ext,),
+            ).fetchone()
+            if row != ("extensions", ADMIN_USER):
+                raise BootstrapError(f"Unexpected extension authority: {ext}")
+        conn.execute("REVOKE ALL ON ALL FUNCTIONS IN SCHEMA extensions FROM PUBLIC")
+        conn.execute("REVOKE ALL ON ALL TABLES IN SCHEMA extensions FROM PUBLIC")
+        conn.execute(
+            "GRANT USAGE ON SCHEMA extensions"
+            " TO taqamind_owner, taqamind_identity_broker, taqamind_audit_broker,"
+            " taqamind_job_broker, taqamind_publication_broker, taqamind_monitor"
+        )
+        conn.execute(
+            "GRANT EXECUTE ON FUNCTION extensions.hmac(bytea,bytea,text)"
+            " TO taqamind_identity_broker"
+        )
+        conn.execute(
+            "GRANT EXECUTE ON FUNCTION extensions.gen_random_bytes(integer)"
+            " TO taqamind_identity_broker"
+        )
+        conn.execute(
+            "GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text)"
+            " TO taqamind_audit_broker, taqamind_job_broker, taqamind_publication_broker"
+        )
+        conn.execute("GRANT SELECT ON extensions.pg_stat_statements TO taqamind_monitor")
+        conn.execute(
+            "GRANT EXECUTE ON FUNCTION extensions.pg_stat_statements(boolean) TO taqamind_monitor"
+        )
+        for role in (OWNER, *BROKERS, *ROLE_LIMITS):
+            for kind in ("TABLES", "SEQUENCES", "FUNCTIONS", "TYPES"):
+                conn.execute(
+                    sql.SQL(
+                        "ALTER DEFAULT PRIVILEGES FOR ROLE {} REVOKE ALL ON {} FROM PUBLIC"
+                    ).format(sql.Identifier(role), sql.SQL(kind))
+                )
 
 
 def ensure_database(
@@ -501,7 +622,7 @@ def verify_authentication(
                 expected = (
                     environment.database,
                     role.username,
-                    SCHEMA_NAME,
+                    SCHEMA_NAME if environment.database == "taqamind_test" else None,
                 )
 
                 if row != expected:
@@ -545,6 +666,68 @@ def verify_application_timeouts(
     print(f"[PASSED] Application timeouts: {role.username}")
 
 
+def verify_foundation_policies(
+    conn: psycopg.Connection,
+    main: EnvironmentSettings,
+) -> None:
+    """Verify per-role search_path, timeouts and live taqamind_api timeout policies."""
+    rows = conn.execute(
+        """
+        SELECT r.rolname, s.setconfig
+        FROM pg_catalog.pg_db_role_setting AS s
+        JOIN pg_catalog.pg_database AS d ON d.oid = s.setdatabase
+        JOIN pg_catalog.pg_roles AS r ON r.oid = s.setrole
+        WHERE d.datname = %s
+        """,
+        (main.database,),
+    ).fetchall()
+
+    parsed: dict[str, dict[str, str]] = {}
+    for role_name, entries in rows:
+        settings_map: dict[str, str] = {}
+        for item in entries or ():
+            key, _, val = item.partition("=")
+            settings_map[key] = val
+        parsed[role_name] = settings_map
+
+    for role in (OWNER, *BROKERS):
+        if parsed.get(role, {}).get("search_path") not in {'""', ""}:
+            raise BootstrapError(f"Missing hardened search_path for role: {role}")
+
+    for role, (stmt_t, lock_t, idle_t) in ROLE_LIMITS.items():
+        cfg = parsed.get(role, {})
+        if cfg.get("search_path") not in {'""', ""}:
+            raise BootstrapError(f"Missing hardened search_path for role: {role}")
+        if (
+            cfg.get("statement_timeout") != stmt_t
+            or cfg.get("lock_timeout") != lock_t
+            or cfg.get("idle_in_transaction_session_timeout") != idle_t
+        ):
+            raise BootstrapError(f"Unexpected DB-WP00-D timeout policy for role: {role}")
+
+    role = main.application
+    with psycopg.connect(
+        host=main.host,
+        port=main.port,
+        dbname=main.database,
+        user=role.username,
+        password=role.password,
+        connect_timeout=10,
+    ) as app_conn:
+        effective = app_conn.execute(
+            """
+            SELECT
+                current_setting('statement_timeout'),
+                current_setting('lock_timeout'),
+                current_setting('idle_in_transaction_session_timeout')
+            """
+        ).fetchone()
+        if effective != ("5s", "2s", "15s"):
+            raise BootstrapError(f"Unexpected effective timeouts for {role.username}: {effective}")
+
+    print("[PASSED] Foundation role timeout & search_path policies")
+
+
 def bootstrap() -> None:
     """Initialize and verify the local database infrastructure."""
 
@@ -564,26 +747,25 @@ def bootstrap() -> None:
             raise BootstrapError("Another database bootstrap is already running.")
 
         try:
-            for environment in (main, test):
-                ensure_role(conn, environment.application)
-                ensure_role(conn, environment.migrator)
+            with conn.transaction():
+                configure_roles(conn, main, test)
 
             for environment in (main, test):
                 ensure_database(conn, environment.database)
 
             for environment in (main, test):
                 configure_database_access(conn, environment)
-                configure_application_timeouts(conn, environment)
 
-            for environment in (main, test):
-                configure_schema(admin, environment)
+            configure_application_timeouts(conn, test)
+            configure_schema(admin, test)
+            configure_foundation(admin, main)
 
             verify_database_isolation(conn, main, test)
 
             verify_authentication(main)
             verify_authentication(test)
-            verify_application_timeouts(main)
             verify_application_timeouts(test)
+            verify_foundation_policies(conn, main)
 
         finally:
             conn.execute(

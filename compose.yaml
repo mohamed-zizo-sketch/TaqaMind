@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17.12
     restart: unless-stopped
 
     environment:
@@ -19,6 +19,8 @@ services:
       - authentication_timeout=10s
       - -c
       - max_connections=100
+      - -c
+      - shared_preload_libraries=pg_stat_statements
       - -c
       - log_statement=none
       - -c

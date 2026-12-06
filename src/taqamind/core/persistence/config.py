@@ -25,6 +25,13 @@ class DatabaseRole(StrEnum):
 
     APPLICATION = "application"
     MIGRATOR = "migrator"
+    AUTH = "auth"
+    WORKER = "worker"
+    SCANNER = "scanner"
+    AUDIT_WRITER = "audit_writer"
+    AUDIT_EXPORTER = "audit_exporter"
+    MAINTENANCE = "maintenance"
+    MONITOR = "monitor"
 
 
 class DatabaseConfig(BaseModel):
@@ -51,11 +58,16 @@ class DatabaseConfig(BaseModel):
     )
 
     pool_size: int = Field(default=5, ge=1)
-    max_overflow: int = Field(default=10, ge=0)
+    max_overflow: int = Field(default=0, ge=0)
 
     pool_timeout: int = Field(default=30, gt=0)
     pool_recycle: int = Field(default=1800, gt=0)
     connect_timeout: int = Field(default=10, gt=0)
+
+    # An omitted override preserves the timeout policy of the login role.
+    statement_timeout_ms: int | None = Field(default=None, ge=1, le=2_147_483_647)
+    lock_timeout_ms: int | None = Field(default=None, ge=1, le=2_147_483_647)
+    idle_transaction_timeout_ms: int | None = Field(default=None, ge=1, le=2_147_483_647)
 
     @field_validator("host", "database", "username")
     @classmethod
@@ -131,7 +143,7 @@ class DatabaseConfig(BaseModel):
         except ValueError:
             raise DatabaseConfigurationError("Unsupported database role.") from None
 
-        prefix = "DB_APP" if role == DatabaseRole.APPLICATION else "DB_MIGRATOR"
+        prefix = "DB_APP" if role == DatabaseRole.APPLICATION else f"DB_{role.value.upper()}"
 
         try:
             return cls(
@@ -143,10 +155,13 @@ class DatabaseConfig(BaseModel):
                 password=settings.get(f"{prefix}_PASSWORD"),
                 schema_name=settings.get("DB_SCHEMA", "taqamind"),
                 pool_size=settings.get("DB_POOL_SIZE", "5"),
-                max_overflow=settings.get("DB_MAX_OVERFLOW", "10"),
+                max_overflow=settings.get("DB_MAX_OVERFLOW", "0"),
                 pool_timeout=settings.get("DB_POOL_TIMEOUT", "30"),
                 pool_recycle=settings.get("DB_POOL_RECYCLE", "1800"),
                 connect_timeout=settings.get("DB_CONNECT_TIMEOUT", "10"),
+                statement_timeout_ms=settings.get("DB_STATEMENT_TIMEOUT_MS"),
+                lock_timeout_ms=settings.get("DB_LOCK_TIMEOUT_MS"),
+                idle_transaction_timeout_ms=settings.get("DB_IDLE_TRANSACTION_TIMEOUT_MS"),
             )
 
         except ValidationError as exc:
