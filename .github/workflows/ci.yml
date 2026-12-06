@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: taqamind-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify-repository:
@@ -98,7 +98,7 @@ jobs:
           python -m pip install --no-build-isolation -c requirements-dev.lock -c requirements-optimization.lock -e ".[ml,optimization,persistence,dev]"
           python -m pip check
 
-      - name: Generate isolated ephemeral CI credentials and start PostgreSQL 17.12 on loopback
+      - name: Generate isolated ephemeral CI credentials
         run: |
           python - <<'PY'
           import os, pathlib, secrets
@@ -167,6 +167,10 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as gh_env:
               gh_env.write(f"TAQAMIND_CI_PG_ADMIN_PASSWORD={admin_pw}\n")
           PY
+
+      - name: Start isolated PostgreSQL 17.12 on loopback
+        run: |
+          test -n "${TAQAMIND_CI_PG_ADMIN_PASSWORD}"
           docker run -d --name taqamind-ci-pg17 --network host \
             -e POSTGRES_USER=taqamind_admin \
             -e POSTGRES_PASSWORD="${TAQAMIND_CI_PG_ADMIN_PASSWORD}" \
@@ -178,12 +182,19 @@ jobs:
             -c shared_preload_libraries=pg_stat_statements \
             -c log_statement=none \
             -c log_parameter_max_length=0
+          ready=0
           for i in $(seq 1 30); do
             if docker exec taqamind-ci-pg17 pg_isready -h 127.0.0.1 -p 55432 -U taqamind_admin -d postgres >/dev/null 2>&1; then
+              ready=1
               break
             fi
             sleep 1
           done
+          if [ "${ready}" -ne 1 ]; then
+            docker ps -a --filter name=taqamind-ci-pg17
+            docker logs taqamind-ci-pg17 || true
+            exit 1
+          fi
           python - <<'PY'
           import psycopg
           from dotenv import dotenv_values
@@ -194,8 +205,8 @@ jobs:
               password=cfg["POSTGRES_PASSWORD"], connect_timeout=5,
           ) as c:
               assert c.execute("SELECT inet_server_addr() = inet '127.0.0.1'").fetchone()[0] is True
-              assert c.info.server_version // 10000 == 17
-          print("PG17_LOOPBACK_READY")
+              assert c.info.server_version == 170012, c.info.server_version
+          print("PG17_12_LOOPBACK_READY")
           PY
 
       - name: Bootstrap PostgreSQL 17.12 roles, upgrade 0001..0011, and verify roundtrip & catalog
