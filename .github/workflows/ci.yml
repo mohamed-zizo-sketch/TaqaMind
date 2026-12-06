@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/core/cross-engine-integration
+      - feature/core/database-persistence
       - develop
       - main
   pull_request:
@@ -78,13 +79,170 @@ jobs:
         run: |
           python -m pip wheel --no-deps --no-build-isolation -w /tmp/dist .
 
-  # Deferred live PostgreSQL 17 gate: intentionally disabled until an isolated
-  # PostgreSQL 17 service (`taqamind_test`, .env.test, TAQAMIND_RUN_DB_TESTS=1)
-  # is provisioned and centrally authorized.
-  # postgres-17-integration-deferred:
-  #   runs-on: ubuntu-latest
-  #   services:
-  #     postgres:
-  #       image: postgres:17
-  #   steps:
-  #     - run: TAQAMIND_RUN_DB_TESTS=1 pytest -ra tests/core/persistence/test_database.py
+  postgres-17-persistence:
+    name: Live PostgreSQL 17.12 Migrations, Security & Persistence (Python 3.13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install project honoring accepted dependency lock constraints
+        run: |
+          python -m pip install --upgrade pip "setuptools>=75"
+          python -m pip install --no-build-isolation -c requirements-dev.lock -c requirements-optimization.lock -e ".[ml,optimization,persistence,dev]"
+          python -m pip check
+
+      - name: Generate isolated ephemeral CI credentials and start PostgreSQL 17.12 on loopback
+        run: |
+          python - <<'PY'
+          import os, pathlib, secrets
+
+          def pw() -> str:
+              p = secrets.token_urlsafe(24)
+              print(f"::add-mask::{p}", flush=True)
+              return p
+
+          admin_pw = pw()
+          app_pw = pw()
+          migrator_pw = pw()
+          test_app_pw = pw()
+          test_migrator_pw = pw()
+
+          main_lines = [
+              "POSTGRES_HOST=127.0.0.1",
+              "POSTGRES_PORT=55432",
+              "POSTGRES_DB=taqamind",
+              "POSTGRES_USER=taqamind_admin",
+              f"POSTGRES_PASSWORD={admin_pw}",
+              "DB_APP_USER=taqamind_api",
+              f"DB_APP_PASSWORD={app_pw}",
+              "DB_MIGRATOR_USER=taqamind_migrator",
+              f"DB_MIGRATOR_PASSWORD={migrator_pw}",
+              "DB_SCHEMA=pg_catalog",
+              "DB_POOL_SIZE=5",
+              "DB_MAX_OVERFLOW=0",
+              "DB_POOL_TIMEOUT=30",
+              "DB_POOL_RECYCLE=1800",
+              "DB_CONNECT_TIMEOUT=10",
+              "DB_AUTH_USER=taqamind_auth",
+              f"DB_AUTH_PASSWORD={pw()}",
+              "DB_WORKER_USER=taqamind_worker",
+              f"DB_WORKER_PASSWORD={pw()}",
+              "DB_SCANNER_USER=taqamind_scanner",
+              f"DB_SCANNER_PASSWORD={pw()}",
+              "DB_AUDIT_WRITER_USER=taqamind_audit_writer",
+              f"DB_AUDIT_WRITER_PASSWORD={pw()}",
+              "DB_AUDIT_EXPORTER_USER=taqamind_audit_exporter",
+              f"DB_AUDIT_EXPORTER_PASSWORD={pw()}",
+              "DB_MONITOR_USER=taqamind_monitor",
+              f"DB_MONITOR_PASSWORD={pw()}",
+              "DB_MAINTENANCE_USER=taqamind_maintenance",
+              f"DB_MAINTENANCE_PASSWORD={pw()}",
+          ]
+          test_lines = [
+              "POSTGRES_HOST=127.0.0.1",
+              "POSTGRES_PORT=55432",
+              "POSTGRES_DB=taqamind_test",
+              "POSTGRES_USER=taqamind_admin",
+              f"POSTGRES_PASSWORD={admin_pw}",
+              "DB_APP_USER=taqamind_test_app",
+              f"DB_APP_PASSWORD={test_app_pw}",
+              "DB_MIGRATOR_USER=taqamind_test_migrator",
+              f"DB_MIGRATOR_PASSWORD={test_migrator_pw}",
+              "DB_SCHEMA=taqamind",
+              "DB_POOL_SIZE=5",
+              "DB_MAX_OVERFLOW=0",
+              "DB_POOL_TIMEOUT=30",
+              "DB_POOL_RECYCLE=1800",
+              "DB_CONNECT_TIMEOUT=10",
+          ]
+          pathlib.Path(".env").write_text("\n".join(main_lines) + "\n", encoding="utf-8")
+          pathlib.Path(".env.test").write_text("\n".join(test_lines) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as gh_env:
+              gh_env.write(f"TAQAMIND_CI_PG_ADMIN_PASSWORD={admin_pw}\n")
+          PY
+          docker run -d --name taqamind-ci-pg17 --network host \
+            -e POSTGRES_USER=taqamind_admin \
+            -e POSTGRES_PASSWORD="${TAQAMIND_CI_PG_ADMIN_PASSWORD}" \
+            -e POSTGRES_DB=postgres \
+            postgres:17.12 \
+            -c listen_addresses=127.0.0.1 \
+            -c port=55432 \
+            -c max_connections=100 \
+            -c shared_preload_libraries=pg_stat_statements \
+            -c log_statement=none \
+            -c log_parameter_max_length=0
+          for i in $(seq 1 30); do
+            if docker exec taqamind-ci-pg17 pg_isready -h 127.0.0.1 -p 55432 -U taqamind_admin -d postgres >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          python - <<'PY'
+          import psycopg
+          from dotenv import dotenv_values
+          cfg = dotenv_values(".env", interpolate=False)
+          with psycopg.connect(
+              host=cfg["POSTGRES_HOST"], port=cfg["POSTGRES_PORT"],
+              dbname="postgres", user=cfg["POSTGRES_USER"],
+              password=cfg["POSTGRES_PASSWORD"], connect_timeout=5,
+          ) as c:
+              assert c.execute("SELECT inet_server_addr() = inet '127.0.0.1'").fetchone()[0] is True
+              assert c.info.server_version // 10000 == 17
+          print("PG17_LOOPBACK_READY")
+          PY
+
+      - name: Bootstrap PostgreSQL 17.12 roles, upgrade 0001..0011, and verify roundtrip & catalog
+        env:
+          TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
+        run: |
+          python scripts/bootstrap_database.py
+          python - <<'PY'
+          import psycopg
+          from dotenv import dotenv_values
+          cfg = dotenv_values(".env", interpolate=False)
+          with psycopg.connect(
+              host=cfg["POSTGRES_HOST"], port=cfg["POSTGRES_PORT"],
+              dbname=cfg["POSTGRES_DB"], user=cfg["POSTGRES_USER"],
+              password=cfg["POSTGRES_PASSWORD"], autocommit=True,
+          ) as c:
+              c.execute("COMMENT ON DATABASE taqamind IS 'TaqaMind disposable DB-WP01 verification'")
+          PY
+          python -m alembic upgrade head
+          python -m alembic check
+          python scripts/check_database_foundation.py
+          python -m alembic downgrade 0010_observed_ledger_gate
+          python -m alembic upgrade head
+          python -m alembic check
+          python scripts/check_database_foundation.py
+
+      - name: Execute full live PostgreSQL 17.12 persistence, security, and concurrency suite (107 expected)
+        env:
+          TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
+          TAQAMIND_RUN_DB_TESTS: "1"
+          TAQAMIND_RUN_FOUNDATION_TESTS: "1"
+        run: |
+          python -m pytest -ra -vv -p no:cacheprovider --junitxml=/tmp/persistence-junit.xml tests/core/persistence
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("/tmp/persistence-junit.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+          total = sum(int(s.attrib.get("tests", 0)) for s in suites)
+          failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
+          errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
+          skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
+          print(f"PERSISTENCE_JUNIT tests={total} failures={failures} errors={errors} skipped={skipped}")
+          assert total == 107 and failures == 0 and errors == 0 and skipped == 0
+          PY
+
+      - name: Tear down ephemeral PostgreSQL 17.12 container and CI secrets
+        if: always()
+        run: |
+          docker rm -f taqamind-ci-pg17 || true
+          rm -f .env .env.test /tmp/persistence-junit.xml
