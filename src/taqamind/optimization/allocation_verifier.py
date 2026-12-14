@@ -49,6 +49,7 @@ from .verification_contracts import (
     IndependentVerificationReport,
     ObjectiveRecomputation,
     VerificationDisposition,
+    failed_verification_report,
 )
 
 SUPPORTED_ALLOCATION_CONSTRAINTS = frozenset(
@@ -113,36 +114,6 @@ def _zero(*, exact: bool) -> Decimal | float:
     return Decimal(0) if exact else 0.0
 
 
-def _fail_report(
-    instance: OptimizationInstance,
-    candidate: CandidateSolution,
-    disposition: VerificationDisposition,
-    errors: list[str],
-    *,
-    variable_domain_ok: bool = False,
-    ledger: list[str] | None = None,
-    outcomes: list[ConstraintCheckOutcome] | None = None,
-    objs: list[ObjectiveRecomputation] | None = None,
-    req_obj_id: str | None = None,
-    req_caps: Any = None,
-) -> IndependentVerificationReport:
-    return IndependentVerificationReport(
-        disposition=disposition,
-        instance_digest=instance.instance_digest,
-        candidate_digest=candidate.candidate_digest,
-        formulation_id=instance.formulation_id,
-        formulation_version=instance.formulation_version,
-        numerical_policy_id=instance.numerical_policy_id,
-        variable_domain_ok=variable_domain_ok,
-        constraint_coverage_ledger=tuple(sorted(ledger or ())),
-        constraint_outcomes=tuple(outcomes or ()),
-        objective_recomputations=tuple(objs or ()),
-        requested_objective_id=req_obj_id,
-        requested_objective_caps=req_caps,
-        errors=tuple(errors),
-    )
-
-
 def verify_allocation_candidate(
     registry: OptimizationRegistry,
     instance: OptimizationInstance,
@@ -157,7 +128,7 @@ def verify_allocation_candidate(
     """Independently verify an allocation candidate against its mathematical instance."""
     req_obj_id = objective_spec.objective_id if objective_spec is not None else None
     if objective_caps is not None and not isinstance(objective_caps, Mapping):
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -165,7 +136,7 @@ def verify_allocation_candidate(
             req_obj_id=req_obj_id,
         )
     if objective_floors is not None and not isinstance(objective_floors, Mapping):
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -180,7 +151,7 @@ def verify_allocation_candidate(
     if candidate.claimed_objectives is not None and not isinstance(
         candidate.claimed_objectives, Mapping
     ):
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -214,7 +185,7 @@ def verify_allocation_candidate(
             elif isinstance(v, bool):
                 invalid_cap_claim_errs.append(f"INVALID_OBJECTIVE_CLAIM_BOOL:{k}")
     if invalid_cap_claim_errs:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -231,7 +202,7 @@ def verify_allocation_candidate(
         parent_instance=parent_instance,
     )
     if adm.status == RequestAdmissionStatus.UNSUPPORTED_CAPABILITY:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -240,7 +211,7 @@ def verify_allocation_candidate(
             req_caps=req_caps,
         )
     if adm.status != RequestAdmissionStatus.ADMITTED:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -253,7 +224,7 @@ def verify_allocation_candidate(
     policy = registry.get_policy(instance.numerical_policy_id)
     problem = registry.get_problem(form.problem_id) if form is not None else None
     if form is None or policy is None or problem is None or form.family != MathFamily.ALLOCATION:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -274,7 +245,7 @@ def verify_allocation_candidate(
     ):
         bind_errors.append("CANDIDATE_FORMULATION_MISMATCH")
     if bind_errors:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -289,7 +260,7 @@ def verify_allocation_candidate(
     allowed = mandatory | set(form.optional_supported_constraints)
     missing_mandatory = sorted(mandatory - enabled)
     if missing_mandatory:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -299,7 +270,7 @@ def verify_allocation_candidate(
         )
     unsupported = sorted(enabled - allowed)
     if unsupported:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -394,7 +365,7 @@ def verify_allocation_candidate(
                 "MISSING_REQUIRED_CONSTRAINT_PARAMETER:length_mass_non_pooling:unit_classes"
             )
     if missing_payload_errors:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.INCOMPLETE_VERIFICATION,
@@ -439,7 +410,7 @@ def verify_allocation_candidate(
                 f"{objective_spec.unit}!={expected_unit}"
             )
     if obj_req_errors:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -460,7 +431,7 @@ def verify_allocation_candidate(
 
     vvals = candidate.variable_values
     if not isinstance(vvals, Mapping) or "allocations" not in vvals:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -470,7 +441,7 @@ def verify_allocation_candidate(
         )
     raw_allocs = vvals["allocations"]
     if not isinstance(raw_allocs, Mapping):
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -601,7 +572,7 @@ def verify_allocation_candidate(
                     beams[req_arc] = ext.extracted_int
 
     if num_errors:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.NUMERICAL_REJECTION,
@@ -610,7 +581,7 @@ def verify_allocation_candidate(
             req_caps=req_caps,
         )
     if domain_errors:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -1123,7 +1094,7 @@ def verify_allocation_candidate(
                 )
             )
     except NumericalValidationError as exc:
-        return _fail_report(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.NUMERICAL_REJECTION,

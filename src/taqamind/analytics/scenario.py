@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from decimal import Decimal
 from typing import Self
@@ -10,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from taqamind.core.interfaces.artifacts import SHA256Digest, calculate_bytes_sha256
+from taqamind.core.interfaces.artifacts import SHA256Digest
 
 from .contracts import (
     FinancialAuthorityStatus,
@@ -19,6 +18,7 @@ from .contracts import (
     SectorId,
     ValueOrigin,
     ensure_valid_model,
+    escaped_payload_digest,
 )
 from .financial import CurrencyAmount
 from .numeric import (
@@ -200,13 +200,6 @@ class ScenarioComparisonResult(BaseModel):
     content_sha256: SHA256Digest | None = None
 
 
-def _scenario_digest(payload: dict[str, object]) -> str:
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(
-        "utf-8"
-    )
-    return calculate_bytes_sha256(raw)
-
-
 def evaluate_counterfactual_scenario(
     *,
     baseline: CostScenarioBaseline,
@@ -304,7 +297,7 @@ def evaluate_counterfactual_scenario(
             merged_limits.append(cleaned)
     final_limits = tuple(merged_limits)
 
-    digest = _scenario_digest(
+    digest = escaped_payload_digest(
         {
             "baseline_id": b.baseline_id,
             "scenario_id": s.scenario_id,

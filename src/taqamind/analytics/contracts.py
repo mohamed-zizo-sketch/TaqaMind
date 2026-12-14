@@ -521,3 +521,11 @@ def revalidate_result_envelope(
         raw["authoritative_receipt"] = False
         raw["receipt_issuer"] = None
     return AnalyticsResultEnvelope.model_validate(raw)
+
+
+def escaped_payload_digest(payload: dict[str, object]) -> str:
+    """Hash tariff and scenario payloads with their original ASCII escape policy."""
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
+    return calculate_bytes_sha256(raw)

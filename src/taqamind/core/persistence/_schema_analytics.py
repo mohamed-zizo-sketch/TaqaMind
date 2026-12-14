@@ -210,6 +210,7 @@ indicative_financial_outcomes = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ifo_source_binding",
+        use_alter=True,
     ),
     ForeignKeyConstraint(
         ["organization_id", "factory_id", "source_job_id", "published_fencing_token"],
@@ -221,6 +222,7 @@ indicative_financial_outcomes = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ifo_source_finalization",
+        use_alter=True,
     ),
     UniqueConstraint("organization_id", "factory_id", "source_job_id", name="uq_ifo_source_job"),
     schema="analytics",
@@ -309,6 +311,7 @@ observed_financial_outcomes = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ofo_source_binding",
+        use_alter=True,
     ),
     ForeignKeyConstraint(
         ["organization_id", "factory_id", "source_job_id", "published_fencing_token"],
@@ -320,6 +323,7 @@ observed_financial_outcomes = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ofo_source_finalization",
+        use_alter=True,
     ),
     UniqueConstraint("organization_id", "factory_id", "source_job_id", name="uq_ofo_source_job"),
     schema="analytics",

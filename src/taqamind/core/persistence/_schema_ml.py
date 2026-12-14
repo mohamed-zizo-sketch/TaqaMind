@@ -317,6 +317,7 @@ model_versions = Table(
         ],
         ondelete="RESTRICT",
         name="fk_mv_source_binding",
+        use_alter=True,
     ),
     ForeignKeyConstraint(
         ["organization_id", "factory_id", "source_job_id", "published_fencing_token"],
@@ -328,6 +329,7 @@ model_versions = Table(
         ],
         ondelete="RESTRICT",
         name="fk_mv_source_finalization",
+        use_alter=True,
     ),
     UniqueConstraint("organization_id", "factory_id", "source_job_id", name="uq_mv_source_job"),
     schema="ml",
@@ -534,6 +536,7 @@ prediction_executions = Table(
         ],
         ondelete="RESTRICT",
         name="fk_pe_source_binding",
+        use_alter=True,
     ),
     ForeignKeyConstraint(
         ["organization_id", "factory_id", "source_job_id", "published_fencing_token"],
@@ -545,6 +548,7 @@ prediction_executions = Table(
         ],
         ondelete="RESTRICT",
         name="fk_pe_source_finalization",
+        use_alter=True,
     ),
     UniqueConstraint("organization_id", "factory_id", "source_job_id", name="uq_pe_source_job"),
     schema="ml",

@@ -24,7 +24,7 @@ from typing import Any, Self
 from pydantic import BaseModel, ConfigDict, field_serializer, field_validator, model_validator
 
 from .canonical import canonical_sha256, canonicalize, freeze_value
-from .contracts import NonEmptyStr, NumericalPolicyId
+from .contracts import NonEmptyStr, NumericalPolicyId, OptimizationInstance
 
 
 class VerificationDisposition(StrEnum):
@@ -283,3 +283,34 @@ class IndependentVerificationReport(_FrozenVerificationModel):
         }
         base.update(update)
         return IndependentVerificationReport.model_validate(base)
+
+
+def failed_verification_report(
+    instance: OptimizationInstance,
+    candidate: CandidateSolution,
+    disposition: VerificationDisposition,
+    errors: list[str],
+    *,
+    variable_domain_ok: bool = False,
+    ledger: list[str] | None = None,
+    outcomes: list[ConstraintCheckOutcome] | None = None,
+    objs: list[ObjectiveRecomputation] | None = None,
+    req_obj_id: str | None = None,
+    req_caps: Any = None,
+) -> IndependentVerificationReport:
+    """Preserve the same failure evidence for allocation and scheduling."""
+    return IndependentVerificationReport(
+        disposition=disposition,
+        instance_digest=instance.instance_digest,
+        candidate_digest=candidate.candidate_digest,
+        formulation_id=instance.formulation_id,
+        formulation_version=instance.formulation_version,
+        numerical_policy_id=instance.numerical_policy_id,
+        variable_domain_ok=variable_domain_ok,
+        constraint_coverage_ledger=tuple(sorted(ledger or ())),
+        constraint_outcomes=tuple(outcomes or ()),
+        objective_recomputations=tuple(objs or ()),
+        requested_objective_id=req_obj_id,
+        requested_objective_caps=req_caps,
+        errors=tuple(errors),
+    )

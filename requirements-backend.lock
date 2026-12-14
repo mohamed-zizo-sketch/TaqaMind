@@ -2,3 +2,5 @@
 fastapi==0.165.1
 uvicorn==0.55.0
 httpx==0.29.0
+# Starlette TestClient uses HTTPX2. The live HTTP transport test uses HTTPX 0.x.
+httpx2==2.18.1

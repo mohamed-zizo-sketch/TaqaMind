@@ -224,6 +224,7 @@ optimization_results_and_attestations = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ora_source_binding",
+        use_alter=True,
     ),
     ForeignKeyConstraint(
         ["organization_id", "factory_id", "source_job_id", "published_fencing_token"],
@@ -235,6 +236,7 @@ optimization_results_and_attestations = Table(
         ],
         ondelete="RESTRICT",
         name="fk_ora_source_finalization",
+        use_alter=True,
     ),
     UniqueConstraint("organization_id", "factory_id", "source_job_id", name="uq_ora_source_job"),
     schema="optimization",

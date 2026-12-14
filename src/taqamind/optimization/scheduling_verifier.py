@@ -39,6 +39,7 @@ from .verification_contracts import (
     IndependentVerificationReport,
     ObjectiveRecomputation,
     VerificationDisposition,
+    failed_verification_report,
 )
 
 SUPPORTED_SCHEDULING_CONSTRAINTS = frozenset(
@@ -68,36 +69,6 @@ SCHEDULING_OBJECTIVE_UNITS: dict[str, str] = {
 }
 
 
-def _fail_sched(
-    instance: OptimizationInstance,
-    candidate: CandidateSolution,
-    disposition: VerificationDisposition,
-    errors: list[str],
-    *,
-    variable_domain_ok: bool = False,
-    ledger: list[str] | None = None,
-    outcomes: list[ConstraintCheckOutcome] | None = None,
-    objs: list[ObjectiveRecomputation] | None = None,
-    req_obj_id: str | None = None,
-    req_caps: Any = None,
-) -> IndependentVerificationReport:
-    return IndependentVerificationReport(
-        disposition=disposition,
-        instance_digest=instance.instance_digest,
-        candidate_digest=candidate.candidate_digest,
-        formulation_id=instance.formulation_id,
-        formulation_version=instance.formulation_version,
-        numerical_policy_id=instance.numerical_policy_id,
-        variable_domain_ok=variable_domain_ok,
-        constraint_coverage_ledger=tuple(sorted(ledger or ())),
-        constraint_outcomes=tuple(outcomes or ()),
-        objective_recomputations=tuple(objs or ()),
-        requested_objective_id=req_obj_id,
-        requested_objective_caps=req_caps,
-        errors=tuple(errors),
-    )
-
-
 def verify_scheduling_candidate(
     registry: OptimizationRegistry,
     instance: OptimizationInstance,
@@ -112,7 +83,7 @@ def verify_scheduling_candidate(
     """Independently verify a nonpreemptive integer-tick scheduling candidate."""
     req_obj_id = objective_spec.objective_id if objective_spec is not None else None
     if objective_caps is not None and not isinstance(objective_caps, Mapping):
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -120,7 +91,7 @@ def verify_scheduling_candidate(
             req_obj_id=req_obj_id,
         )
     if objective_floors is not None and not isinstance(objective_floors, Mapping):
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -134,7 +105,7 @@ def verify_scheduling_candidate(
     if candidate.claimed_objectives is not None and not isinstance(
         candidate.claimed_objectives, Mapping
     ):
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -168,7 +139,7 @@ def verify_scheduling_candidate(
             elif isinstance(v, bool):
                 invalid_cc.append(f"INVALID_OBJECTIVE_CLAIM_BOOL:{k}")
     if invalid_cc:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -185,7 +156,7 @@ def verify_scheduling_candidate(
         parent_instance=parent_instance,
     )
     if adm.status == RequestAdmissionStatus.UNSUPPORTED_CAPABILITY:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -194,7 +165,7 @@ def verify_scheduling_candidate(
             req_caps=req_caps,
         )
     if adm.status != RequestAdmissionStatus.ADMITTED:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -211,7 +182,7 @@ def verify_scheduling_candidate(
         or form.family != MathFamily.SCHEDULING
         or instance.numerical_policy_id != NumericalPolicyId.INT_TICKS_V1
     ):
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -231,7 +202,7 @@ def verify_scheduling_candidate(
     ):
         bind_errors.append("CANDIDATE_FORMULATION_MISMATCH")
     if bind_errors:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -246,7 +217,7 @@ def verify_scheduling_candidate(
     allowed = mandatory | set(form.optional_supported_constraints)
     missing_mandatory = sorted(mandatory - enabled)
     if missing_mandatory:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -256,7 +227,7 @@ def verify_scheduling_candidate(
         )
     unsupported = sorted(enabled - allowed)
     if unsupported:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -299,7 +270,7 @@ def verify_scheduling_candidate(
             "MISSING_REQUIRED_CONSTRAINT_PARAMETER:frozen_commitments:frozen_commitments"
         )
     if missing_payload:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.INCOMPLETE_VERIFICATION,
@@ -330,7 +301,7 @@ def verify_scheduling_candidate(
                 f"{objective_spec.unit}!={exp_unit}"
             )
     if obj_req_errors:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.UNSUPPORTED_FORMULATION_CAPABILITY,
@@ -351,7 +322,7 @@ def verify_scheduling_candidate(
 
     vvals = candidate.variable_values
     if not isinstance(vvals, Mapping):
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -361,7 +332,7 @@ def verify_scheduling_candidate(
         )
     for req_field in ("assignments", "start_ticks", "end_ticks"):
         if req_field not in vvals or not isinstance(vvals[req_field], Mapping):
-            return _fail_sched(
+            return failed_verification_report(
                 instance,
                 candidate,
                 VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -445,7 +416,7 @@ def verify_scheduling_candidate(
                 num_errors.append(str(exc))
 
     if num_errors:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.NUMERICAL_REJECTION,
@@ -454,7 +425,7 @@ def verify_scheduling_candidate(
             req_caps=req_caps,
         )
     if domain_errors:
-        return _fail_sched(
+        return failed_verification_report(
             instance,
             candidate,
             VerificationDisposition.STRUCTURALLY_INVALID_CANDIDATE,
@@ -768,7 +739,7 @@ def verify_scheduling_candidate(
         cap_ok: bool | None = None
         if cap_v is not None:
             if isinstance(cap_v, bool) or not isinstance(cap_v, int):
-                return _fail_sched(
+                return failed_verification_report(
                     instance,
                     candidate,
                     VerificationDisposition.NUMERICAL_REJECTION,
@@ -785,7 +756,7 @@ def verify_scheduling_candidate(
         floor_v = objective_floors.get(oid) if objective_floors else None
         if floor_v is not None:
             if isinstance(floor_v, bool) or not isinstance(floor_v, int):
-                return _fail_sched(
+                return failed_verification_report(
                     instance,
                     candidate,
                     VerificationDisposition.NUMERICAL_REJECTION,
