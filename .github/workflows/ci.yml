@@ -279,6 +279,16 @@ jobs:
           TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
           TAQAMIND_RUN_BE_WP02_DB_TESTS: "1"
         run: |
+          # The shared scientific fixture upgrades to head. Lab-only 0015 requires
+          # port 55442, while the disposable Backend fixture requires 55439.
+          compat="$RUNNER_TEMP/backend-0014"
+          mkdir "$compat"
+          git archive HEAD -- . ':!migrations/versions/0015_bakery_shadow.py' | tar -x -C "$compat"
+          ln -s "$PWD/.env" "$compat/.env"
+          ln -s "$PWD/.env.test" "$compat/.env.test"
+          cd "$compat"
+          export PYTHONPATH="$PWD/src"
+          python -m alembic heads | grep -Fx '0014_bakery_report_history (head)'
           python -m alembic upgrade 0014_bakery_report_history
           python -m scripts.ci_partition /tmp/backend.xml 174 tests/backend
 
