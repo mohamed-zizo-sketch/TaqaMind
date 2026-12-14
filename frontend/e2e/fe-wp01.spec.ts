@@ -507,3 +507,42 @@ test.describe('TaqaMind Complete Product — Routes, Real Media, A11y, Themes, R
     }
   });
 });
+
+// Verify the built route chunks with a controlled unauthenticated API response.
+test.describe('Workspace mode isolation', () => {
+  for (const mode of ['live', 'demo'] as const) {
+    test(`${mode} loads only the selected workspace`, async ({ page }) => {
+      test.setTimeout(60_000);
+      const errors: string[] = [];
+      const demoChunks: string[] = [];
+      let requests = 0;
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('request', request => {
+        if (/\/Demo\w+Workspace-[\w-]+\.js$/.test(request.url())) demoChunks.push(request.url());
+      });
+      await page.addInitScript(value => localStorage.setItem('taqamind.runtimeMode', value), mode);
+      await page.route('**/api/**', async route => {
+        requests++;
+        await route.fulfill({
+          status: 401,
+          json: { code: 'UNAUTHENTICATED', message: 'No session', request_id: 'workspace-test' },
+        });
+      });
+      for (const name of ['Datasets', 'MlStudio', 'Analytics', 'Optimization', 'Decisions', 'Jobs', 'Reports']) {
+        const path = name === 'MlStudio' ? 'ml' : name.toLowerCase();
+        demoChunks.length = 0;
+        requests = 0;
+        await page.goto('/workspace/' + path, { waitUntil: 'networkidle' });
+        await expect(page.locator('main').first()).toBeVisible();
+        if (mode === 'live') {
+          expect(requests).toBeGreaterThan(0);
+          expect(demoChunks).toEqual([]);
+        } else {
+          expect(demoChunks).toHaveLength(1);
+          expect(demoChunks[0]).toContain('/Demo' + name + 'Workspace-');
+        }
+        expect(errors).toEqual([]);
+      }
+    });
+  }
+});

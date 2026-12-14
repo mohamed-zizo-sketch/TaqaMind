@@ -363,12 +363,7 @@ class PostgresAuthority:
             except WouldBlock:
                 raise BackendError(429) from None
             try:
-                prepare = (
-                    self._prepare_training
-                    if call.job.kind == "training"
-                    else self._prepare_prediction
-                )
-                return await run_in_threadpool(prepare, call)
+                return await run_in_threadpool(self._prepare_ml, call)
             finally:
                 self._preparation_slots.release()
         return await run_in_threadpool(self._execute, call)
@@ -456,9 +451,15 @@ class PostgresAuthority:
             raise BackendError(503) from None
 
     @translate_errors
-    def _prepare_prediction(self, call: Call):
+    def _prepare_ml(self, call: Call):
+        """Release the connection during compute and scans, then revalidate on each write."""
         if self.training is None or call.idempotency_key is None:
             raise BackendError(503)
+        if call.job is None or call.job.kind not in {"training", "prediction"}:
+            raise BackendError(422)
+        predicting = call.job.kind == "prediction"
+        resolver = postgres_prediction.resolve_prediction if predicting else postgres_training.resolve
+        replay = postgres_prediction.replay if predicting else postgres_training.replay
         credential = self._token(call)
         stopped = call.request_closed or Event()
         deadline = monotonic() + 40
@@ -466,94 +467,52 @@ class PostgresAuthority:
         def checkpoint() -> None:
             postgres_training.bounded_checkpoint(stopped, deadline)
 
-        def resolve(scope):
+        def resolve(scope: VerifiedAccess):
             factory = scope.require_factory(call, "ml:execute")
-            return postgres_prediction.resolve_prediction(
+            return resolver(
                 scope.conn, scope.claims.active_organization_id, factory, scope.claims.user_id, call
             )
+
+        @contextmanager
+        def revalidated(original) -> Iterator[VerifiedAccess]:
+            with self._scoped(call, credential) as scope:
+                if resolve(scope) != original:
+                    raise BackendError(409)
+                yield scope
 
         try:
             with self._scoped(call, credential) as scope:
                 original = resolve(scope)
-                reply = postgres_prediction.replay(
-                    scope.conn, original, call.idempotency_key, self.job_references
-                )
+                reply = replay(scope.conn, original, call.idempotency_key, self.job_references)
                 if reply is not None:
                     return reply
             checkpoint()
-            output, content, request = postgres_prediction.compute(
-                self.training, original, checkpoint
-            )
-            with self._scoped(call, credential) as scope:
-                if resolve(scope) != original:
-                    raise BackendError(409)
-                handle = postgres_prediction.begin(scope.conn, original, output, content)
-            if not self.training.custody.ensure_scanned(handle, content, checkpoint):
-                raise BackendError(422)
-            checkpoint()
-            with self._scoped(call, credential) as scope:
-                if resolve(scope) != original:
-                    raise BackendError(409)
-                return postgres_prediction.register_and_admit(
-                    scope.conn,
-                    original,
-                    output,
-                    request,
-                    handle,
-                    call.idempotency_key,
-                    self.job_references,
+            if predicting:
+                output, content, request = postgres_prediction.compute(
+                    self.training, original, checkpoint
                 )
-        except (OSError, LeaseLost):
-            raise BackendError(503) from None
-        except (ScientificExecutionFailed, ValueError):
-            raise BackendError(422) from None
+                with revalidated(original) as scope:
+                    handle = postgres_prediction.begin(scope.conn, original, output, content)
+                if not self.training.custody.ensure_scanned(handle, content, checkpoint):
+                    raise BackendError(422)
+                checkpoint()
+                with revalidated(original) as scope:
+                    return postgres_prediction.register_and_admit(
+                        scope.conn, original, output, request, handle,
+                        call.idempotency_key, self.job_references,
+                    )
 
-    @translate_errors
-    def _prepare_training(self, call: Call):
-        if self.training is None or call.idempotency_key is None:
-            raise BackendError(503)
-        credential = self._token(call)
-        stopped = call.request_closed or Event()
-        deadline = monotonic() + 40
-
-        def checkpoint() -> None:
-            postgres_training.bounded_checkpoint(stopped, deadline)
-
-        def resolve(scope):
-            factory = scope.require_factory(call, "ml:execute")
-            return postgres_training.resolve(
-                scope.conn, scope.claims.active_organization_id, factory, scope.claims.user_id, call
-            )
-
-        try:
-            with self._scoped(call, credential) as scope:
-                original = resolve(scope)
-                reply = postgres_training.replay(
-                    scope.conn, original, call.idempotency_key, self.job_references
-                )
-                if reply is not None:
-                    return reply
-            checkpoint()
             prepared = self.training.compute(original, checkpoint)
-            with self._scoped(call, credential) as scope:
-                if resolve(scope) != original:
-                    raise BackendError(409)
+            with revalidated(original) as scope:
                 handles = postgres_training.begin_artifacts(scope.conn, original, prepared)
             for handle, content in zip(handles, (prepared.engineered, prepared.split), strict=True):
                 checkpoint()
                 if not self.training.custody.ensure_scanned(handle, content, checkpoint):
                     raise BackendError(422)
             checkpoint()
-            with self._scoped(call, credential) as scope:
-                if resolve(scope) != original:
-                    raise BackendError(409)
+            with revalidated(original) as scope:
                 return postgres_training.register_and_admit(
-                    scope.conn,
-                    original,
-                    prepared,
-                    handles,
-                    call.idempotency_key,
-                    self.job_references,
+                    scope.conn, original, prepared, handles, call.idempotency_key, self.job_references,
                 )
         except (OSError, LeaseLost):
             raise BackendError(503) from None

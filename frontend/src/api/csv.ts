@@ -26,3 +26,37 @@ export function acceptsUnit(target: string | null | undefined, value?: string) {
   return !target || !!units[target]?.some(([code]) => code === value);
 }
 
+
+export const bakeryUnits: Readonly<Record<string, string>> = {
+  planned_batch_quantity_kg: 'kg',
+  planned_raw_material_kg: 'kg',
+  planned_processing_temp_c: 'degC',
+  planned_processing_duration_min: 'min',
+  waste_quantity_kg: 'kg',
+};
+
+/** Advisory form validation only. Server-side approval is always required. */
+export function inspectMapping(
+  columns: readonly string[],
+  targets: Readonly<Record<string, string>>,
+  options: Readonly<Record<string, string | null>>,
+  chosen: Readonly<Record<string, string>>,
+  required: string[],
+  mode: 'training' | 'prediction' | 'manual',
+) {
+  const mapped = columns.map(c => Object.hasOwn(targets, c) ? targets[c]! : c);
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const field of mapped) {
+    if (seen.has(field)) duplicates.add(field);
+    seen.add(field);
+  }
+  const hasRequired = mode === 'manual' || (required.length > 0 && !missingFields(required, mapped).length);
+  const valid = hasRequired && !duplicates.size && mapped.every((field, i) => {
+    if (!Object.hasOwn(options, field)) return false;
+    if (mode === 'prediction' && (field === 'waste_quantity_kg' || field === 'actual_yield_pct')) return false;
+    const value = chosen[columns[i]!];
+    return mode === 'manual' ? !options[field] || !!value?.trim() : acceptsUnit(options[field], value);
+  });
+  return { mapped, duplicates, valid };
+}

@@ -59,7 +59,7 @@ from taqamind.core.interfaces.training_registry import (
 )
 from taqamind.core.pipeline import CorePlatformServices
 from taqamind.core.registry import LocalModelArtifactStorage, LocalModelRegistry
-from taqamind.core.registry._json_store import dump_json_model
+from taqamind.core.registry._json_store import dump_json_model, fsync_directory
 from tests.core._lifecycle_test_doubles import _sha
 from tests.core.test_automl_and_evaluation import _build_contract
 from tests.core.test_model_registry_and_prediction import (
@@ -778,10 +778,13 @@ def test_lc07_pending_transition_post_replace_flush_and_subprocess_crash(tmp_pat
     fsync_calls = {"n": 0}
 
     def _fail_second_versions_fsync(directory: Path) -> None:
-        if directory == target_path.parent:
+        # Windows may use the extended-length prefix only on the write path.
+        # Match the actual directory while preserving the second-flush failure.
+        if directory.samefile(target_path.parent):
             fsync_calls["n"] += 1
             if fsync_calls["n"] == 2:
                 raise OSError("Simulated dir fsync failure")
+        fsync_directory(directory)
 
     with (
         patch(
@@ -791,6 +794,7 @@ def test_lc07_pending_transition_post_replace_flush_and_subprocess_crash(tmp_pat
         pytest.raises(OSError, match="Simulated dir fsync failure"),
     ):
         services.model_registry.transition(request=promo_req)
+    assert fsync_calls["n"] == 2
 
     with pytest.raises(RegistryConsistencyError):
         services.model_registry.get_active(scope=scope)

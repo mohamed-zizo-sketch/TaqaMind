@@ -1,4 +1,5 @@
-import { Suspense, useEffect, type ReactNode } from 'react';
+import { useLiveApi } from '@/app/providers/LiveApiProvider';
+import { Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '@/app/RouteErrorBoundary';
 import { StatePanel } from '@/components/ui/StatePanel';
@@ -56,4 +57,18 @@ export function RouteWrapper({ children }: { readonly children: ReactNode }) {
       <Suspense fallback={<StatePanel kind="loading" />}>{children}</Suspense>
     </RouteErrorBoundary>
   );
+}
+
+/** Only explicit demo mode can mount fixtures. A live error stays in live mode. */
+export function WorkspaceMode({
+  live: Live, demo: Demo, scoped = false,
+}: {
+  live: ComponentType;
+  demo: ComponentType;
+  scoped?: boolean;
+}) {
+  const { runtimeMode, session, activeOrgId, activeFactoryId } = useLiveApi();
+  if (runtimeMode === 'demo') return <Demo />;
+  const key = scoped ? [session?.user_id, activeOrgId, activeFactoryId].join('/') : undefined;
+  return <Live key={key} />;
 }
