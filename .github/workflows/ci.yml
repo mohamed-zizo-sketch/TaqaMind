@@ -5,6 +5,7 @@ on:
     branches:
       - feature/core/cross-engine-integration
       - feature/core/database-persistence
+      - product/taqamind-20261214
       - develop
       - main
   pull_request:
@@ -22,11 +23,18 @@ concurrency:
 
 jobs:
   verify-repository:
+    timeout-minutes: 180
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
     name: Static, Collection, Non-DB Regression & Native Solvers (Python 3.13)
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
@@ -37,6 +45,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip "setuptools>=75"
           python -m pip install --no-build-isolation -c requirements-dev.lock -c requirements-optimization.lock -e ".[ml,optimization,persistence,dev]"
+          python -m pip install -c requirements-dev.lock -c requirements-optimization.lock -r requirements-backend.lock
           python -m pip check
 
       - name: Run BOM hygiene, AST import-boundary, and targeted Ruff checks
@@ -61,19 +70,30 @@ jobs:
 
       - name: Verify native SciPy HiGHS and OR-Tools CP-SAT availability
         run: |
-          python -c "from taqamind.optimization import is_cpsat_available; import scipy.optimize; assert is_cpsat_available(); print('NATIVE_SOLVERS_OK')"
+          python - <<'PY'
+          from ortools.sat.python import cp_model
+          from scipy.optimize import linprog
+          solution = linprog([-1.0], bounds=[(0, 7)], method="highs")
+          assert solution.success and solution.fun == -7
+          model = cp_model.CpModel()
+          x = model.new_int_var(0, 7, "x")
+          model.maximize(x)
+          solver = cp_model.CpSolver()
+          assert solver.solve(model) == cp_model.OPTIMAL and solver.value(x) == 7
+          print("HiGHS and CP-SAT executed successfully")
+          PY
 
-      - name: Complete pytest collection (including deferred DB tests)
+      - name: Collect all Python tests including the live suites
         run: |
           python -m pytest --collect-only -q -p no:cacheprovider tests
 
-      - name: Execute complete feasible non-live-DB regression suite (includes 390 integrated + persistence config unit tests)
+      - name: Scientific regression (Backend and persistence run with PostgreSQL)
         run: |
-          python -m pytest -ra -q -p no:cacheprovider tests --ignore=tests/core/persistence/test_database.py
+          python -m scripts.ci_partition /tmp/science.xml 2316 tests --ignore=tests/core/persistence --ignore=tests/backend
 
       - name: Execute authority-sensitive optimized Python (-O) regression checks
         run: |
-          python -O -m pytest -ra -q -p no:cacheprovider tests/integration/cross_engine/test_cei_wp05_planning.py tests/optimization/test_operation_attestation_r02.py tests/optimization/test_final_assurance_wp08.py
+          python -O -m scripts.ci_partition /tmp/optimized.xml 44 tests/integration/cross_engine/test_cei_wp05_planning.py tests/optimization/test_operation_attestation_r02.py tests/optimization/test_final_assurance_wp08.py
 
       - name: Clean wheel build sanity check
         run: |
@@ -82,10 +102,12 @@ jobs:
   postgres-17-persistence:
     name: Live PostgreSQL 17.12 Migrations, Security & Persistence (Python 3.13)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
@@ -96,6 +118,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip "setuptools>=75"
           python -m pip install --no-build-isolation -c requirements-dev.lock -c requirements-optimization.lock -e ".[ml,optimization,persistence,dev]"
+          python -m pip install -c requirements-dev.lock -c requirements-optimization.lock -r requirements-backend.lock
           python -m pip check
 
       - name: Generate isolated ephemeral CI credentials
@@ -116,7 +139,7 @@ jobs:
 
           main_lines = [
               "POSTGRES_HOST=127.0.0.1",
-              "POSTGRES_PORT=55432",
+              "POSTGRES_PORT=55439",
               "POSTGRES_DB=taqamind",
               "POSTGRES_USER=taqamind_admin",
               f"POSTGRES_PASSWORD={admin_pw}",
@@ -147,7 +170,7 @@ jobs:
           ]
           test_lines = [
               "POSTGRES_HOST=127.0.0.1",
-              "POSTGRES_PORT=55432",
+              "POSTGRES_PORT=55439",
               "POSTGRES_DB=taqamind_test",
               "POSTGRES_USER=taqamind_admin",
               f"POSTGRES_PASSWORD={admin_pw}",
@@ -174,17 +197,16 @@ jobs:
           docker run -d --name taqamind-ci-pg17 --network host \
             -e POSTGRES_USER=taqamind_admin \
             -e POSTGRES_PASSWORD="${TAQAMIND_CI_PG_ADMIN_PASSWORD}" \
-            -e POSTGRES_DB=postgres \
+            -e POSTGRES_DB=postgres -e PGPORT=55439 \
             postgres:17.12 \
             -c listen_addresses=127.0.0.1 \
-            -c port=55432 \
             -c max_connections=100 \
             -c shared_preload_libraries=pg_stat_statements \
             -c log_statement=none \
             -c log_parameter_max_length=0
           ready=0
           for i in $(seq 1 30); do
-            if docker exec taqamind-ci-pg17 pg_isready -h 127.0.0.1 -p 55432 -U taqamind_admin -d postgres >/dev/null 2>&1; then
+            if docker exec taqamind-ci-pg17 pg_isready -h 127.0.0.1 -p 55439 -U taqamind_admin -d postgres >/dev/null 2>&1; then
               ready=1
               break
             fi
@@ -209,7 +231,7 @@ jobs:
           print("PG17_12_LOOPBACK_READY")
           PY
 
-      - name: Bootstrap PostgreSQL 17.12 roles, upgrade 0001..0011, and verify roundtrip & catalog
+      - name: Bootstrap PostgreSQL 17.12 roles, upgrade 0001..0012, and verify roundtrip & catalog
         env:
           TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
         run: |
@@ -225,6 +247,16 @@ jobs:
           ) as c:
               c.execute("COMMENT ON DATABASE taqamind IS 'TaqaMind disposable DB-WP01 verification'")
           PY
+          # Compatibility tests have 0012 as their head. Use a separate migration tree.
+          compat="$RUNNER_TEMP/persistence-0012"
+          mkdir "$compat"
+          git archive HEAD -- alembic.ini migrations tests scripts pyproject.toml \
+            ':!migrations/versions/001[345]_*.py' | tar -x -C "$compat"
+          ln -s "$PWD/.env" "$compat/.env"
+          ln -s "$PWD/.env.test" "$compat/.env.test"
+          ln -s "$PWD/src" "$compat/src"
+          cd "$compat"
+          python -m alembic heads | grep -Fx '0012_worker_execution_authority (head)'
           python -m alembic upgrade head
           python -m alembic check
           python scripts/check_database_foundation.py
@@ -233,27 +265,67 @@ jobs:
           python -m alembic check
           python scripts/check_database_foundation.py
 
-      - name: Execute full live PostgreSQL 17.12 persistence, security, and concurrency suite (107 expected)
+      - name: Live persistence suite through 0012
         env:
           TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
           TAQAMIND_RUN_DB_TESTS: "1"
           TAQAMIND_RUN_FOUNDATION_TESTS: "1"
         run: |
-          python -m pytest -ra -vv -p no:cacheprovider --junitxml=/tmp/persistence-junit.xml tests/core/persistence
-          python - <<'PY'
-          import xml.etree.ElementTree as ET
-          root = ET.parse("/tmp/persistence-junit.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          total = sum(int(s.attrib.get("tests", 0)) for s in suites)
-          failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
-          errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
-          skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
-          print(f"PERSISTENCE_JUNIT tests={total} failures={failures} errors={errors} skipped={skipped}")
-          assert total == 107 and failures == 0 and errors == 0 and skipped == 0
-          PY
+          cd "$RUNNER_TEMP/persistence-0012"
+          python -m scripts.ci_partition /tmp/persistence.xml 119 tests/core/persistence
 
-      - name: Tear down ephemeral PostgreSQL 17.12 container and CI secrets
+      - name: Full Backend suite including HTTP and scientific workers on 0014
+        env:
+          TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
+          TAQAMIND_RUN_BE_WP02_DB_TESTS: "1"
+        run: |
+          python -m alembic upgrade 0014_bakery_report_history
+          python -m scripts.ci_partition /tmp/backend.xml 174 tests/backend
+
+      - name: Verify lab migration 0015 on its required loopback port
+        env:
+          TAQAMIND_MIGRATION_ENV_FILE: ${{ github.workspace }}/.env
+        run: |
+          docker exec taqamind-ci-pg17 psql -U taqamind_admin -p 55439 -d postgres -v ON_ERROR_STOP=1 -c 'ALTER SYSTEM SET port = 55442'
+          docker restart taqamind-ci-pg17
+          for i in $(seq 1 30); do
+            if docker exec taqamind-ci-pg17 pg_isready -h 127.0.0.1 -p 55442 -U taqamind_admin -d postgres; then
+              break
+            fi
+            sleep 1
+          done
+          sed -i 's/^POSTGRES_PORT=55439$/POSTGRES_PORT=55442/' .env
+          python -m alembic upgrade head
+          python -m alembic current | grep -Fx '0015_bakery_shadow (head)'
+          python -m alembic downgrade 0014_bakery_report_history
+          python -m alembic upgrade head
+          python -m alembic current | grep -Fx '0015_bakery_shadow (head)'
+
+      - name: Tear down ephemeral PostgreSQL and generated credentials
         if: always()
         run: |
           docker rm -f taqamind-ci-pg17 || true
-          rm -f .env .env.test /tmp/persistence-junit.xml
+          rm -f .env .env.test /tmp/persistence.xml /tmp/backend.xml
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_UPLOAD_PROFILE: bakery_science
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install -g pnpm@12.4.1
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test --grep 'Workspace mode isolation'
