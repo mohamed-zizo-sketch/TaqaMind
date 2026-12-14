@@ -1,8 +1,7 @@
 import { lazy } from 'react';
 import { WorkspaceMode } from '@/app/RouteWrapper';
 import { FactoryMonitor } from './FactoryMonitor';
-import type { BakeryReport } from '@/api/bakery';
-import { useBakerySession } from './useBakerySession';
+import { useBakeryReport } from './useBakeryReport';
 import { DecisionPanel } from './DecisionPanel';
 import { Performance } from './Performance';
 import { Evaluation, Results } from './BakeryEvidence';
@@ -499,32 +498,17 @@ function LiveMlStudioWorkspace() {
     }
   };
 
-  const draft=useBakerySession();
-  const [query,setQuery]=useState({model:draft?.selection.model??'',run:draft?.selection.run??'',seq:0});
-  const [report,setReport]=useState<BakeryReport|null>(null);
-  const [loading,setLoading]=useState(true);
-  const [reportError,setReportError]=useState(false);
+  const { query, report, loading, reportError, refreshReport } = useBakeryReport(setModelIdInput);
   const [reviewed,setReviewed]=useState(false);
   const [notice,setNotice]=useState('');
   const [predictionStep,setPredictionStep]=useState(false);
   const tLab=(ar:string,en:string)=>isAr?ar:en;
   const updateReport=(model='',run='')=>{
-    setLoading(true);setLiveError(null);setReviewed(false);setActivationReason('');
-    setQuery(prev=>({model,run,seq:prev.seq+1}));
+    setLiveError(null);
+    setReviewed(false);
+    setActivationReason('');
+    refreshReport(model, run);
   };
-  useEffect(()=>{
-    if(!science || !activeOrgId || !activeFactoryId || !session) return;
-    let ignore=false;
-    taqamindApi.bakeryReport(activeOrgId,activeFactoryId,query.model,query.run,handleUnauthorized).then(next=>{
-      if(ignore)return;
-      setReport(next);setReportError(false);setModelIdInput(next.selected??'');
-    }).catch(()=>{if(!ignore){setReport(null);setReportError(true)}}).finally(()=>{if(!ignore)setLoading(false)});
-    return ()=>{ignore=true};
-  },[query,activeOrgId,activeFactoryId,session,handleUnauthorized]);
-
-  useEffect(()=>{
-    if(science&&report&&!loading&&!reportError&&draft)draft.choose(report.selected??'',report.prediction??'');
-  },[draft,loading,report,reportError]);
   if(science){
     const d=report;
     const selected=d?.versions.find(v=>v.id===d.selected);

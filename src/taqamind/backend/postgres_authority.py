@@ -30,7 +30,7 @@ from taqamind.backend import (
     postgres_upload,
 )
 from taqamind.backend.cei_execution import SyntheticPlanningAuthority
-from taqamind.backend.contracts import Factory, Login, Organization, Page, Session
+from taqamind.backend.contracts import Login, Session
 from taqamind.backend.financial_execution import SyntheticEconomicAuthority
 from taqamind.backend.postgres_decisions import approve_mapping, review_integrated_result
 from taqamind.backend.services import AuthenticatedSession, BackendError, Call, Operation
@@ -44,7 +44,7 @@ from taqamind.core.persistence.exceptions import (
 )
 from taqamind.core.persistence.industrial_repository import ArtifactLifecycleRepository
 from taqamind.core.persistence.models import SessionContextClaims
-from taqamind.core.persistence.tenancy_repository import SessionContextBinder, TenancyRepository
+from taqamind.core.persistence.tenancy_repository import SessionContextBinder
 
 WRITE_OPERATIONS = frozenset(
     {
@@ -543,62 +543,9 @@ class PostgresAuthority:
         organization = scope.claims.active_organization_id
         match call.operation:
             case Operation.LIST_ORGANIZATIONS:
-                if call.cursor is not None:
-                    raise BackendError(422)
-                row = (
-                    conn.execute(
-                        text("""SELECT organization_id, display_name FROM identity.organizations
-                            WHERE organization_id = :id"""),
-                        {"id": organization},
-                    )
-                    .mappings()
-                    .one_or_none()
-                )
-                items = (
-                    ()
-                    if row is None
-                    else (
-                        Organization(
-                            organization_id=organization,
-                            name=row["display_name"],
-                            mode="production",
-                        ),
-                    )
-                )
-                return Page[Organization](items=items, next_cursor=None)
+                return postgres_reads.list_organizations(conn, organization, call)
             case Operation.LIST_FACTORIES:
-                rows = TenancyRepository.list_factories(
-                    conn,
-                    organization_id=organization,
-                    after_factory_id=postgres_reads.uuid_cursor(call.cursor),
-                    limit=call.limit,
-                )
-                preparers = set()
-                if bp.lab() and rows:
-                    preparers = set(
-                        conn.execute(
-                            text("""
-                        SELECT f.factory_id FROM identity.factories f
-                        WHERE f.organization_id=:o AND f.factory_id=ANY(:ids)
-                        AND identity.has_factory_capability(:o,f.factory_id,'dataset:create')
-                        AND identity.has_factory_capability(:o,f.factory_id,'dataset:update')
-                    """),
-                            dict(o=organization, ids=[r.factory_id for r in rows]),
-                        ).scalars()
-                    )
-                items = tuple(
-                    Factory(
-                        can_prepare=row.factory_id in preparers,
-                        factory_id=row.factory_id,
-                        organization_id=organization,
-                        name=row.display_name,
-                        sector=row.sector_code,
-                        mode="production",
-                    )
-                    for row in rows
-                )
-                next_cursor = str(items[-1].factory_id) if len(items) == call.limit else None
-                return Page[Factory](items=items, next_cursor=next_cursor)
+                return postgres_reads.list_factories(conn, organization, call)
             case (
                 Operation.LIST_DATASETS
                 | Operation.DATASET

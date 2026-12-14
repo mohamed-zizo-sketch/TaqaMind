@@ -1,5 +1,5 @@
 # Direct dependencies for the BE-WP01 API and its tests.
-fastapi==0.165.1
+fastapi==0.168.0
 uvicorn==0.55.0
 httpx==0.29.0
 # Starlette TestClient uses HTTPX2. The live HTTP transport test uses HTTPX 0.x.

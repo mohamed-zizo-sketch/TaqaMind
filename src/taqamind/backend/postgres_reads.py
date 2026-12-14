@@ -8,9 +8,18 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-from taqamind.backend.contracts import Dataset, DatasetRevision, Page, ReadinessResult
+from taqamind.backend import bakery_profile as bp
+from taqamind.backend.contracts import (
+    Dataset,
+    DatasetRevision,
+    Factory,
+    Organization,
+    Page,
+    ReadinessResult,
+)
 from taqamind.backend.services import BackendError, Call, Operation
 from taqamind.core.persistence.industrial_repository import IndustrialDataRepository
+from taqamind.core.persistence.tenancy_repository import TenancyRepository
 
 
 def uuid_cursor(cursor: str | None) -> UUID | None:
@@ -184,3 +193,64 @@ def _read_revisions(
         if len(rows) > call.limit
         else None,
     )
+
+
+def list_organizations(conn: Connection, organization: UUID, call: Call) -> Page[Organization]:
+    if call.cursor is not None:
+        raise BackendError(422)
+    row = (
+        conn.execute(
+            text("""SELECT organization_id, display_name FROM identity.organizations
+                WHERE organization_id = :id"""),
+            {"id": organization},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    items = (
+        ()
+        if row is None
+        else (
+            Organization(
+                organization_id=organization,
+                name=row["display_name"],
+                mode="production",
+            ),
+        )
+    )
+    return Page[Organization](items=items, next_cursor=None)
+
+
+def list_factories(conn: Connection, organization: UUID, call: Call) -> Page[Factory]:
+    rows = TenancyRepository.list_factories(
+        conn,
+        organization_id=organization,
+        after_factory_id=uuid_cursor(call.cursor),
+        limit=call.limit,
+    )
+    preparers = set()
+    if bp.lab() and rows:
+        preparers = set(
+            conn.execute(
+                text("""
+            SELECT f.factory_id FROM identity.factories f
+            WHERE f.organization_id=:o AND f.factory_id=ANY(:ids)
+            AND identity.has_factory_capability(:o,f.factory_id,'dataset:create')
+            AND identity.has_factory_capability(:o,f.factory_id,'dataset:update')
+        """),
+                dict(o=organization, ids=[r.factory_id for r in rows]),
+            ).scalars()
+        )
+    items = tuple(
+        Factory(
+            can_prepare=row.factory_id in preparers,
+            factory_id=row.factory_id,
+            organization_id=organization,
+            name=row.display_name,
+            sector=row.sector_code,
+            mode="production",
+        )
+        for row in rows
+    )
+    next_cursor = str(items[-1].factory_id) if len(items) == call.limit else None
+    return Page[Factory](items=items, next_cursor=next_cursor)

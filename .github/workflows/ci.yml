@@ -121,6 +121,21 @@ jobs:
           python -m pip install -c requirements-dev.lock -c requirements-optimization.lock -r requirements-backend.lock
           python -m pip check
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Prepare live UI and Chromium before credential generation
+        working-directory: frontend
+        env:
+          VITE_UPLOAD_PROFILE: bakery_science
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ci-chromium
+        run: |
+          npm install -g pnpm@12.4.1
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run build
+          pnpm exec playwright install --with-deps chromium
+          sudo apt-get install -y libnss3-tools
+
       - name: Generate isolated ephemeral CI credentials
         run: |
           python - <<'PY'
@@ -311,10 +326,17 @@ jobs:
           python -m alembic upgrade head
           python -m alembic current | grep -Fx '0015_bakery_shadow (head)'
 
+      - name: Live Chromium journey and authenticated read load
+        timeout-minutes: 18
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ci-chromium
+        run: bash scripts/ci_browser.sh
+
       - name: Tear down ephemeral PostgreSQL and generated credentials
         if: always()
         run: |
           docker rm -f taqamind-ci-pg17 || true
+          rm -rf -- "${RUNNER_TEMP:?}/bakery-ci"
           rm -f .env .env.test /tmp/persistence.xml /tmp/backend.xml
 
   frontend:
