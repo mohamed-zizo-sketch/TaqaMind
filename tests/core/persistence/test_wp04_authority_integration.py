@@ -242,7 +242,10 @@ def _monitor(actor, scope, authorize, resolvers, issue, task):
 def test_wp04_genuine_cei_v2_publication_and_separate_approval(
     sci_live_env, tmp_path, record_property
 ):
-    env = sci_live_env
+    _run_genuine_cei(sci_live_env, tmp_path, record_property)
+
+
+def _run_genuine_cei(env, tmp_path, record_property, *, scoped_worker=None):
     org, factory, actor, reviewer, token, reviewer_token = _create_tenant_actor(env)
     tenant = dict(organization_id=org, factory_id=factory)
 
@@ -430,8 +433,10 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
         synthetic_reference=True,
     )
     _, issue = issuance.resolve()
-    prediction_art, prediction_sha = admit(batch.model_dump_json(warnings="error").encode())
-    assert prediction_sha == issue.payload_sha256
+    prediction_bytes = batch.model_dump_json(warnings="error").encode()
+    if scoped_worker is None:
+        prediction_art, prediction_sha = admit(prediction_bytes)
+        assert prediction_sha == issue.payload_sha256
     input_art, input_sha = admit(
         _read_bytes(pipeline.dataset_storage, factory, batch.input_artifact.reference)
     )
@@ -609,7 +614,13 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
             factory_id=factory,
             job_type="integrated_cei",
             idempotency_key="wp04-cei",
-            payload={"workflow_id": str(workflow.workflow_id), "request_sha256": request_sha},
+            payload=(
+                {"workflow_id": str(workflow.workflow_id), "request_sha256": request_sha}
+                if scoped_worker is None
+                else scoped_worker.payload(
+                    {"workflow_id": str(workflow.workflow_id), "request_sha256": request_sha}
+                )
+            ),
             workflow_id=workflow.workflow_id,
             model_version_id=model_id,
             dataset_revision_id=raw_rev.revision_id,
@@ -618,6 +629,39 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
             scenario_id=scenario.scenario_id,
             price_id=price_id,
         )
+    if scoped_worker is not None:
+        scoped_worker.claim(env, cei_job)
+        inputs, verified = scoped_worker.inputs(env)
+        assert inputs.binding.workflow_id == workflow.workflow_id
+        assert inputs.binding.model_version_id == model_id
+        assert inputs.dataset.revision_id == raw_rev.revision_id
+        assert inputs.engineered.revision_id == pred_rev.revision_id
+        assert inputs.price["price_id"] == str(price_id)
+        assert Decimal(inputs.price["unit_price"]) == price.unit_price
+        assert inputs.scenario.scenario_id == scenario.scenario_id
+        assert inputs.solver_policy["solver_policy_id"] == str(solver.solver_policy_id)
+        assert verified["optimization_request"] == request.model_dump_json().encode()
+        assert (
+            verified["optimization_scenario"] == plan.operation.instance.model_dump_json().encode()
+        )
+        assert verified["raw_dataset"] == _read_bytes(
+            pipeline.dataset_storage, factory, source.reference
+        )
+        assert verified["engineered_dataset"] == _read_bytes(
+            pipeline.dataset_storage, factory, batch.input_artifact.reference
+        )
+        assert hashlib.sha256(verified["model"]).hexdigest() == model_sha
+        request = type(request).model_validate_json(verified["optimization_request"])
+        prediction_art, prediction_sha = scoped_worker.admit(
+            env, "prediction_execution", prediction_bytes
+        )
+        assert prediction_sha == issue.payload_sha256
+
+    def admit_result(kind, content):
+        if scoped_worker is None:
+            return admit(content)
+        return scoped_worker.admit(env, kind, content)
+
     planning, _ = build_workflow(
         plan,
         prices=lambda _: price_book(factory=factory),
@@ -649,8 +693,11 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
     )
     assert candidate.instance_digest == scenario.problem_digest_sha256
     assert candidate.native_termination_statuses == (NativeTerminationStatus.NATIVE_OPTIMAL,)
-    attest_art, attest_sha = admit(attestation.model_dump_json().encode())
-    finance_art, finance_sha = admit(
+    attest_art, attest_sha = admit_result(
+        "optimization_result", attestation.model_dump_json().encode()
+    )
+    finance_art, finance_sha = admit_result(
+        "indicative_financial_outcome",
         canonical_json_bytes(
             {
                 "synthetic_reference": True,
@@ -661,9 +708,10 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
                 "amount": value.amount,
                 "currency": value.currency,
             }
-        )
+        ),
     )
-    decision_art, decision_sha = admit(
+    decision_art, decision_sha = admit_result(
+        "integrated_decision_evidence",
         canonical_json_bytes(
             {
                 "synthetic_reference": True,
@@ -685,7 +733,7 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
                 "database_request_revision_id": str(raw_rev.revision_id),
                 "native_attestation_sha256": attestation.attestation_digest,
             }
-        )
+        ),
     )
     pred = dict(
         model_version_id=model_id,
@@ -753,11 +801,7 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
         canonical_evidence_artifact_id=decision_art.artifact_id,
     )
     with env["worker"].transaction() as conn:
-        claim, attempt = _claim(conn, cei_job)
-        publication = begin_with_entries(
-            conn,
-            claim,
-            WORKER,
+        entries = [
             *prediction_entries(pred, rows),
             scientific_manifest_entry(
                 "indicative_financial_outcome", finance | {"is_realized_savings": False}
@@ -773,7 +817,13 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
                     opt_result_id=result_ids["optimization_result"],
                 ),
             ),
-        )
+        ]
+        if scoped_worker is None:
+            claim, attempt = _claim(conn, cei_job)
+            publication = begin_with_entries(conn, claim, WORKER, *entries)
+        else:
+            attempt = scoped_worker.attempt
+            publication = scoped_worker.begin(conn, entries)
         assert (
             MLRepository.publish_prediction_execution(
                 conn,
@@ -810,16 +860,21 @@ def test_wp04_genuine_cei_v2_publication_and_separate_approval(
         receipt = OperationsRepository.commit_job_finalization(conn, **attempt)
         assert receipt.job_status == "succeeded"
     with env["worker"].read_transaction() as conn:
-        reconciled = OperationsRepository.reconcile_scientific_publication_v2(
-            conn,
-            **tenant,
-            **attempt,
-            canonical_request_sha256=cei_job.canonical_request_sha256,
-            manifest_sha256=publication.manifest_sha256,
-        )
+        if scoped_worker is None:
+            reconciled = OperationsRepository.reconcile_scientific_publication_v2(
+                conn,
+                **tenant,
+                **attempt,
+                canonical_request_sha256=cei_job.canonical_request_sha256,
+                manifest_sha256=publication.manifest_sha256,
+            )
+        else:
+            reconciled = scoped_worker.reconcile(conn, publication.manifest_sha256)
         assert reconciled.finalization_state == "replay_committed"
         assert reconciled.published_set_sha256 == receipt.published_set_sha256
     with _authenticated(env, token) as conn:
+        if scoped_worker is not None:
+            assert scoped_worker.committed(conn, **tenant) == result_ids
         (stored,) = MLRepository.list_prediction_executions(conn, **tenant)
         assert stored.prediction_id == result_ids["prediction_execution"]
         assert stored.receipt_sha256 == issue.receipt_sha256 and stored.is_synthetic_reference

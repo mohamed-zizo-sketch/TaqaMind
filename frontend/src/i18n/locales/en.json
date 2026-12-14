@@ -1,0 +1,214 @@
+{
+  "brand": {
+    "name": "TaqaMind",
+    "subtitle": "INDUSTRIAL INTELLIGENCE",
+    "vectorCandidateNote": "Vector logo candidate (pending final branding review)"
+  },
+  "common": {
+    "skipToContent": "Skip to main content",
+    "demoData": "Demo Data",
+    "demoDataNotice": "Synthetic demonstration data — not industrially qualified, not live plant telemetry.",
+    "demoUser": "Demo Preview",
+    "demoAuthNotice": "Preview session only — not production authentication or RBAC authorization.",
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "viewAll": "View all results",
+    "searchPlaceholder": "Search workspace...",
+    "currentContext": "Current Context",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "openMenu": "Open navigation menu",
+    "theme": {
+      "label": "Theme",
+      "dark": "Dark",
+      "light": "Light",
+      "system": "System",
+      "toggle": "Switch theme"
+    },
+    "language": {
+      "label": "Language",
+      "en": "EN",
+      "ar": "العربية",
+      "switchToAr": "Switch language to Arabic",
+      "switchToEn": "Switch language to English"
+    },
+    "motion": {
+      "label": "Motion",
+      "full": "Full",
+      "reduced": "Reduced",
+      "toggle": "Toggle reduced motion"
+    },
+    "capability": {
+      "preview_only": "Preview Only",
+      "contract_supported_provisional": "Provisional Contract",
+      "unavailable": "Unavailable"
+    }
+  },
+  "sectors": {
+    "textile": "Textile Manufacturing",
+    "iron": "Iron & Steel",
+    "food_beverage": "Food & Beverage"
+  },
+  "nav": {
+    "workspaceLabel": "Workspace",
+    "publicLabel": "Public & Entry",
+    "landing": "Landing",
+    "login": "Sign In",
+    "gateway": "Industry Gateway",
+    "domainIntro": "Domain Intro",
+    "overview": "Overview",
+    "factories": "Factories",
+    "datasets": "Datasets",
+    "ml": "ML Engine",
+    "analytics": "Analytics",
+    "optimization": "Optimization",
+    "decisions": "Decisions",
+    "jobs": "Jobs",
+    "reports": "Reports",
+    "admin": "Administration",
+    "settings": "Settings",
+    "platform": "Platform",
+    "industries": "Industries",
+    "about": "About",
+    "contact": "Contact",
+    "requestDemo": "Request demo",
+    "explorePlatform": "Explore platform",
+    "backToIndustries": "Back to industries",
+    "enterWorkspace": "Enter workspace",
+    "skipIntro": "Skip intro",
+    "sidebarTagline": "Industrial AI for a Cleaner, More Efficient Industry"
+  },
+  "status": {
+    "completed": "Completed",
+    "recommended": "Recommended",
+    "abstained": "Abstained",
+    "pending_linkage": "Pending Linkage",
+    "active": "Active",
+    "pending_readiness": "Pending Readiness",
+    "issued": "Issued",
+    "flagged_drift": "Flagged Drift",
+    "feasible": "Feasible (Illustrative)",
+    "pendingReview": "Awaiting Human Review",
+    "unavailable": "Unavailable"
+  },
+  "overview": {
+    "breadcrumb": "Workspace",
+    "title": "Executive Overview",
+    "subtitle": "Industrial intelligence for evidence-based operations and decisions.",
+    "inspectStates": "Inspect Semantic States",
+    "newAnalysisUnavailable": "New Analysis (Unavailable)",
+    "kpi": {
+      "predictedWaste": {
+        "title": "Predicted Waste",
+        "subtitle": "ML production outcome (knitting waste)",
+        "vsBaseline": "vs. baseline"
+      },
+      "indicativeValue": {
+        "title": "Indicative Cost Impact",
+        "subtitle": "Indicative valuation only — not observed savings",
+        "avoidedPrefix": "Indicative avoided"
+      },
+      "makespan": {
+        "title": "Hypothetical Makespan",
+        "subtitle": "OR feasible schedule — illustrative only",
+        "vsBaseline": "vs. current plan"
+      },
+      "pendingDecisions": {
+        "title": "Pending Human Review",
+        "subtitle": "Awaiting human review — no automatic actuation",
+        "unit": "decisions"
+      }
+    },
+    "chart": {
+      "title": "Predictive Analytics — Knitting Waste",
+      "subtitle": "Synthetic model prediction vs. baseline plan (chronological W1–W8).",
+      "metricLabel": "Chart metric",
+      "metricWaste": "Knitting Waste (kg)",
+      "metricCost": "Indicative Cost (EGP)",
+      "baseline": "Baseline (Current Plan)",
+      "predicted": "Predicted (Integrated Plan)",
+      "deltaLabel": "Illustrative delta at W8",
+      "tableCaption": "Weekly baseline versus predicted series data"
+    },
+    "factories": {
+      "title": "Factories at a Glance",
+      "subtitle": "Scoped synthetic plants and dataset readiness.",
+      "colFactory": "Factory",
+      "colOutput": "Output",
+      "colWaste": "Pred. Waste",
+      "colUtilization": "Utilization",
+      "colStatus": "Status"
+    },
+    "recent": {
+      "title": "Recent Scientific Results",
+      "subtitle": "Latest synthetic executions across ML, BA, OR, and CEI. Opaque job IDs are distinct from nullable result IDs.",
+      "colTime": "Time",
+      "colTask": "Task / Result",
+      "colEngine": "Engine",
+      "colOutput": "Key Output (Demo)",
+      "colJob": "Opaque Job ID",
+      "colStatus": "Status",
+      "resultIdNullNote": "result_id: null (authoritative linkage pending API freeze)"
+    },
+    "highlights": {
+      "title": "Executive Highlights",
+      "subtitle": "Consistent synthetic summary — no industrial qualification claimed.",
+      "items": [
+        "Predicted knitting waste reduced by 25.2% (372.0 kg vs. 497.0 kg baseline).",
+        "Indicative waste cost decreased by 25.2% (EGP 18,600.00 vs. EGP 24,850.00 at approved EGP 50.00/kg rate; not observed savings).",
+        "Hypothetical OR schedule reduced makespan by 4.2% (46.0 h vs. 48.0 h; feasible illustrative plan).",
+        "One out-of-envelope observation abstained (predicted_value: null, never invented as zero).",
+        "Human review remains separate and mandatory; no automatic industrial actuation."
+      ]
+    }
+  },
+  "states": {
+    "dialogTitle": "Semantic Scientific & System States",
+    "dialogSubtitle": "Interactive FE-WP01 reference for every required scientific and operational state.",
+    "tabAbstention": "Abstention",
+    "tabUnavailable": "Unavailable",
+    "tabDenied": "Permission Denied",
+    "tabEmpty": "Empty",
+    "tabError": "Error",
+    "tabLoading": "Loading",
+    "abstentionTitle": "Scientific Prediction Abstained (Value: null)",
+    "abstentionBody": "Observation obs_demo_batch_003 was rejected by the ML envelope guard. The persisted predicted_value is SQL NULL (not zero) and is excluded from numeric financial aggregation.",
+    "unavailableTitle": "Operation Unavailable in Current Integration Scope",
+    "unavailableBody": "Provisional contract marks submitJob UNAVAILABLE (worker_artifact_authority_pending) and default uploadDataset UNAVAILABLE (approved_artifact_custody_pending). Real execution activates only after API freeze.",
+    "deniedTitle": "Authorization Scope Required",
+    "deniedBody": "Server-side tenant and factory RLS grants are authoritative. Unscoped or revoked sessions fail closed without disclosing cross-tenant metadata.",
+    "emptyTitle": "No Qualified Records in Active Scope",
+    "emptyBody": "No verified datasets or completed scientific runs match the current factory filter. Data upload alone does not establish readiness.",
+    "errorTitle": "Request Could Not Be Completed",
+    "errorBody": "Transient transport or validation failure. Ambiguous writes must be reconciled via read-only lookup rather than blind duplicate submission.",
+    "loadingTitle": "Loading Scoped Scientific Context",
+    "loadingBody": "Skeleton placeholder reserving layout geometry to prevent cumulative layout shift (CLS)."
+  },
+  "placeholders": {
+    "badge": "FE-WP01 Route Placeholder",
+    "plannedFor": "Scheduled implementation package",
+    "backToOverview": "Open Demo Executive Overview",
+    "mappedOperations": "Mapped Provisional Backend Operations",
+    "operationId": "Operation ID",
+    "defaultScope": "Default Scope",
+    "isolatedIntake": "Isolated Intake",
+    "reason": "Gating Reason",
+    "noDirectOperations": "Public / preference surface — no direct backend mutation invoked in FE-WP01.",
+    "errorBoundaryTest": "Trigger Route Error Boundary Test",
+    "publicPreviewNotice": "Poster-first media interface staged for FE-WP02/WP03. No master video autoplay or fake production authentication is active in FE-WP01."
+  },
+  "settings": {
+    "preferencesTitle": "Interface Preferences (Local Preview)",
+    "preferencesSubtitle": "Changes apply immediately while preserving your active route and safe view state.",
+    "errorTestTitle": "Resilience Verification",
+    "errorTestSubtitle": "Verify route-level React Error Boundary isolation and recovery."
+  },
+  "errors": {
+    "boundaryTitle": "Workspace View Interrupted",
+    "boundaryBody": "An unexpected rendering error occurred inside this route boundary. Other application shells and preferences remain intact.",
+    "resetView": "Return to Executive Overview",
+    "notFoundTitle": "Route Not Found",
+    "notFoundBody": "The requested path is not part of the 14-group TaqaMind route inventory."
+  }
+}

@@ -171,3 +171,11 @@ Desktop.ini
 !research/textile/scientific_foundation/templates/TPL_04_Weaving_Energy_V2_Measurement.csv
 !research/textile/scientific_foundation/templates/TPL_05_Knitting_Energy_V2_Measurement.csv
 !research/textile/scientific_foundation/templates/TPL_06_Data_Correction_and_Provenance_Log.csv
+
+# Local lab files are private by default
+/session/*
+!/session/*.py
+!/session/engine-hashes.json
+/frontend/dist-*/
+*.gguf
+

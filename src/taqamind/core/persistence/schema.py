@@ -611,7 +611,9 @@ Index(
     artifact_blobs.c.content_sha256,
     artifact_blobs.c.media_type,
     unique=True,
-    postgresql_where=text("lifecycle_state <> 'deleted'"),
+    postgresql_where=text(
+        "lifecycle_state <> 'deleted' AND storage_bucket <> 'taqamind-worker-private'"
+    ),
 )
 Index(
     "idx_artifact_blobs_org_active_lookup",
@@ -3605,4 +3607,70 @@ scientific_members_v2 = Table(
         name="fk_scientific_members_v2_publication",
     ),
     schema="operations",
+)
+
+
+scientific_worker_attempts = Table(
+    "scientific_worker_attempts",
+    metadata,
+    Column("organization_id", UUID(as_uuid=True), nullable=False),
+    Column("factory_id", UUID(as_uuid=True), nullable=False),
+    Column("job_id", BigInteger, primary_key=True),
+    Column("fencing_token", BigInteger, primary_key=True),
+    Column("worker_principal", Text, nullable=False),
+    Column("worker_id", Text, nullable=False),
+    Column("credential_sha256", LargeBinary, nullable=False),
+    Column("execution_xid", XID8(), nullable=True),
+    Column("publication_xid", XID8(), nullable=True),
+    UniqueConstraint(
+        "organization_id", "factory_id", "job_id", "fencing_token", name="uq_worker_attempt_scope"
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "job_id", "factory_id"],
+        [
+            "operations.durable_jobs.organization_id",
+            "operations.durable_jobs.job_id",
+            "operations.durable_jobs.factory_id",
+        ],
+        name="fk_worker_attempt_job",
+    ),
+    schema="operations",
+)
+
+scientific_worker_artifacts = Table(
+    "scientific_worker_artifacts",
+    metadata,
+    Column("organization_id", UUID(as_uuid=True), nullable=False),
+    Column("factory_id", UUID(as_uuid=True), nullable=False),
+    Column("job_id", BigInteger, primary_key=True),
+    Column("fencing_token", BigInteger, primary_key=True),
+    Column("output_kind", Text, primary_key=True),
+    Column("artifact_id", UUID(as_uuid=True), nullable=False),
+    UniqueConstraint("artifact_id", name="uq_worker_artifact_blob"),
+    ForeignKeyConstraint(
+        ["organization_id", "factory_id", "job_id", "fencing_token"],
+        [
+            "operations.scientific_worker_attempts.organization_id",
+            "operations.scientific_worker_attempts.factory_id",
+            "operations.scientific_worker_attempts.job_id",
+            "operations.scientific_worker_attempts.fencing_token",
+        ],
+        name="fk_worker_artifact_attempt",
+    ),
+    ForeignKeyConstraint(
+        ["organization_id", "artifact_id"],
+        ["industrial.artifact_blobs.organization_id", "industrial.artifact_blobs.artifact_id"],
+        name="fk_worker_artifact_blob",
+    ),
+    schema="industrial",
+)
+
+
+durable_jobs.append_constraint(
+    CheckConstraint(
+        "payload_jsonb->>'worker_authority' IS DISTINCT FROM 'lease_scoped_v1' "
+        "OR job_type IN ('ml_train','ml_predict','batch_predict','financial_valuation',"
+        "'or_solve','integrated_cei','dataset_validation')",
+        name="worker_authority_job_kind",
+    )
 )

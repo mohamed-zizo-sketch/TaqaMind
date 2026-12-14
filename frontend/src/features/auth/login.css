@@ -1,0 +1,137 @@
+/*
+ * Strictly page-scoped Liquid Glass styles for Login Page ONLY (.tm-auth-*).
+ * Zero global token or dashboard overrides.
+ */
+
+.tm-auth-stage {
+  background:
+    radial-gradient(ellipse 46% 52% at 62% 28%, rgba(225, 29, 59, 0.24) 0%, transparent 66%),
+    radial-gradient(ellipse 42% 32% at 28% 92%, rgba(225, 29, 59, 0.16) 0%, transparent 70%),
+    linear-gradient(135deg, #0b0d12 0%, #090b10 55%, #0d0f15 100%);
+}
+
+:root[data-theme='light'] .tm-auth-stage {
+  background:
+    radial-gradient(ellipse 44% 48% at 64% 28%, rgba(209, 29, 58, 0.10) 0%, transparent 65%),
+    linear-gradient(135deg, #f3f5f9 0%, #eaedf4 100%);
+}
+
+.tm-auth-nav {
+  background: linear-gradient(180deg, rgba(26, 29, 37, 0.62) 0%, rgba(12, 14, 20, 0.72) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(225, 29, 59, 0.22);
+}
+
+:root[data-theme='light'] .tm-auth-nav {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(245, 247, 251, 0.78) 100%);
+  border-color: rgba(15, 23, 42, 0.13);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.tm-auth-showcase {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #090b0f;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.72),
+    0 0 42px rgba(225, 29, 59, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.tm-auth-showcase::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 18%;
+  height: 1.5px;
+  z-index: 30;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(225, 29, 59, 0.65) 26%,
+    rgba(255, 226, 234, 0.95) 50%,
+    rgba(225, 29, 59, 0.65) 74%,
+    transparent 100%
+  );
+}
+
+.tm-auth-showcase::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 8%;
+  height: 1.5px;
+  z-index: 30;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 77, 109, 0.85) 26%,
+    rgba(225, 29, 59, 0.55) 68%,
+    transparent 96%
+  );
+}
+
+.tm-auth-input {
+  background: linear-gradient(180deg, rgba(28, 32, 42, 0.68) 0%, rgba(15, 18, 25, 0.82) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+  color: #f4f6f9;
+}
+
+.tm-auth-input:focus {
+  border-color: rgba(251, 113, 133, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 0 0 2px rgba(225, 29, 59, 0.22);
+}
+
+:root[data-theme='light'] .tm-auth-input {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #14171d;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.tm-auth-sso {
+  background: linear-gradient(180deg, rgba(28, 32, 41, 0.62) 0%, rgba(14, 17, 23, 0.78) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme='light'] .tm-auth-sso {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.tm-auth-submit {
+  background: linear-gradient(90deg, #f02348 0%, #c61939 54%, #821228 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 148, 168, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 28px rgba(225, 29, 59, 0.46),
+    0 10px 26px rgba(150, 18, 42, 0.42);
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.tm-auth-submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}

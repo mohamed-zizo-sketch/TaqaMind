@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[3]
 WP01_HEAD = "0001_pg17_foundation"
 WP02_HEAD = "0003_industrial_artifacts_audit"
 WP03_HEAD = "0005_scientific_engines_and_atomic_jobs"
-HEAD = "0011_active_bulk_quota_decoupling"
+HEAD = "0012_worker_execution_authority"
 
 
 @pytest.fixture()

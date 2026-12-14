@@ -1,0 +1,166 @@
+/*
+ * Strictly page-scoped Liquid Glass styles for Landing Page ONLY (.tm-lp-*).
+ * Zero global token or dashboard overrides.
+ */
+
+.tm-lp-nav {
+  background: linear-gradient(
+    180deg,
+    rgba(24, 26, 33, 0.56) 0%,
+    rgba(12, 14, 19, 0.68) 100%
+  );
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(225, 29, 59, 0.24);
+}
+
+.tm-lp-nav::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 36%,
+    rgba(255, 168, 184, 0.72) 50%,
+    rgba(255, 255, 255, 0.45) 64%,
+    transparent 100%
+  );
+}
+
+.tm-lp-nav::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 18%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(225, 29, 59, 0.55) 48%,
+    transparent 100%
+  );
+}
+
+:root[data-theme='light'] .tm-lp-nav {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(244, 246, 250, 0.72) 100%
+  );
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.tm-lp-cta-crimson {
+  background: linear-gradient(180deg, #f4284e 0%, #ce1b3d 54%, #9c122d 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 155, 174, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 0 28px rgba(225, 29, 59, 0.52),
+    0 8px 22px rgba(168, 18, 46, 0.45);
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+}
+
+.tm-lp-cta-crimson:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 0 34px rgba(244, 40, 78, 0.64),
+    0 10px 26px rgba(168, 18, 46, 0.52);
+}
+
+.tm-lp-cta-glass {
+  background: linear-gradient(180deg, rgba(28, 32, 42, 0.54) 0%, rgba(12, 15, 21, 0.70) 100%);
+  color: #f4f6f9;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 22px rgba(0, 0, 0, 0.36);
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.tm-lp-cta-glass:hover {
+  background: linear-gradient(180deg, rgba(44, 50, 62, 0.70) 0%, rgba(20, 24, 33, 0.82) 100%);
+  border-color: rgba(251, 113, 133, 0.65);
+  transform: translateY(-1px);
+}
+
+.tm-lp-cta-video {
+  background: linear-gradient(180deg, rgba(42, 16, 26, 0.62) 0%, rgba(18, 10, 15, 0.78) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(251, 113, 133, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 24px rgba(225, 29, 59, 0.32),
+    0 8px 22px rgba(0, 0, 0, 0.42);
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.tm-lp-cta-video:hover {
+  border-color: rgba(255, 148, 168, 0.85);
+  transform: translateY(-1px);
+}
+
+.tm-lp-showcase {
+  position: relative;
+  background: linear-gradient(180deg, rgba(20, 22, 29, 0.76) 0%, rgba(11, 13, 18, 0.92) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  backdrop-filter: blur(26px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.68),
+    0 0 48px rgba(225, 29, 59, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+}
+
+.tm-lp-showcase::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 18%;
+  height: 1.5px;
+  z-index: 25;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(225, 29, 59, 0.65) 26%,
+    rgba(255, 226, 232, 0.95) 50%,
+    rgba(225, 29, 59, 0.65) 74%,
+    transparent 100%
+  );
+}
+
+.tm-lp-showcase::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 8%;
+  height: 1.5px;
+  z-index: 25;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 65, 98, 0.82) 24%,
+    rgba(225, 29, 59, 0.32) 55%,
+    transparent 92%
+  );
+}

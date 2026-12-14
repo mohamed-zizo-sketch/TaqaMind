@@ -1,0 +1,50 @@
+.tm-plan{--brass:#dec092;scroll-margin-top:100px;container-type:inline-size;position:relative;isolation:isolate}
+:root[data-theme=light] .tm-plan{--brass:#785322}
+.bk-lab .bk-panel.tm-plan{border-top:3px solid #c5a06f;gap:17px}
+.tm-plan .dp-cap{display:flex;align-items:center;gap:9px;letter-spacing:.03em;font-size:14px;color:var(--brass);font-weight:650}
+.bk-lab .tm-plan h2{font-size:clamp(20px,4.4cqw,28px);line-height:1.3}
+.tm-plan .dp-context{font-size:14px;color:var(--text-secondary)}
+.tm-plan th,.tm-plan td{font-size:14px}
+.tm-plan fieldset,.dp-answer{display:grid;gap:16px}
+.tm-plan .dp-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.tm-plan .dp-inputs label{display:flex;flex-direction:column;justify-content:flex-end}
+.tm-plan label>span{display:flex;align-items:center;gap:6px;padding-inline:12px;margin-top:6px;border-radius:10px;border:1px solid var(--border);background:var(--surface-subtle)}
+.tm-plan label>span:focus-within{border-color:var(--brass)}
+.tm-plan label bdi{white-space:nowrap;font-size:13px}
+.tm-plan input[inputmode]{width:100%;height:46px;color:var(--text-primary);font-weight:600;font-size:17px;font-variant-numeric:tabular-nums}
+.tm-plan input[aria-invalid=true]{outline:1px solid var(--brand-text)}
+.tm-plan .dp-check{display:flex;align-items:flex-start;gap:10px;color:var(--text-primary)}
+.tm-plan input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin-top:4px;accent-color:#a8824f}
+.tm-plan button{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;background:#dec092;color:#191510;font-weight:650;border-radius:10px;cursor:pointer}
+.tm-plan button:disabled{opacity:.6;cursor:not-allowed}
+.tm-plan .dp-tip,.tm-plan .dp-answer{background:var(--surface-subtle);border-radius:14px;padding:clamp(14px,4cqw,26px);border:1px solid var(--border)}
+.tm-plan .dp-answer>strong{font-size:clamp(24px,7cqw,40px);line-height:1.15;color:var(--brass);margin-block-start:-10px}
+.tm-plan .dp-stat{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.tm-plan .dp-stat bdi{font-weight:650}
+.tm-plan .dp-answer button{background:transparent;color:var(--brass);border:1px solid currentColor}
+@container(max-width:440px){.tm-plan .dp-inputs{grid-template-columns:1fr}.tm-plan th,.tm-plan td{font-size:13px}}
+[data-simple=true] main .tm-plan label,[data-simple=true] main .tm-plan p{font-size:15px;line-height:1.7}
+[data-simple=true] main .bk-lab header.bk-panel{background:linear-gradient(105deg, color-mix(in srgb,#c5a06f 9%,var(--surface)),var(--surface) 72%)}
+[data-simple=true] main .bk-lab .bk-panel{box-shadow:0 8px 24px #0000000a}
+[data-simple=true] .tm-nav-active{background:color-mix(in srgb,#c5a06f 15%,var(--surface));color:var(--text-primary);box-shadow:inset 3px 0 #c5a06f}
+[dir=rtl] [data-simple=true] .tm-nav-active{box-shadow:inset -3px 0 #c5a06f}
+
+.tm-plan .dp-col{display:flex;flex-direction:column;gap:16px}
+.tm-plan .dp-guide{display:grid;gap:6px;max-height:320px;overflow:auto;padding:6px}
+.tm-plan .dp-guide button{display:grid;grid-template-columns:1fr auto;justify-items:start;background:transparent;color:var(--text-primary);font-size:14px;gap:8px;padding:10px;border:1px solid transparent}
+.dp-guide button span{height:5px;background:var(--text-secondary);border-radius:6px;grid-column:1/-1}
+.dp-guide button[aria-pressed=true]{border-color:var(--brass);background:var(--surface-subtle)}
+.dp-guide button[aria-pressed=true] span{background:#b48952}
+.dp-cost-bars{display:grid;gap:14px}
+.dp-cost-bars>div{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+.dp-cost-bars [aria-hidden]{grid-column:1/-1;grid-row:2;height:10px;border-radius:6px;background:var(--border);overflow:hidden}
+.dp-cost-bars i{display:block;height:100%;border-radius:6px;background:#7390a5}
+.dp-cost-bars>div+div i{background:#bb925f}
+.dp-answer{scroll-margin-top:96px;grid-column:1/-1}
+@media(min-width:1150px){
+.bk-lab .bk-panel.tm-plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);gap:32px}
+.dp-col+.dp-col{padding-inline-start:28px;border-inline-start:1px solid var(--border)}
+.dp-cost-bars>div{grid-template-columns:10rem 1fr 10rem}
+.dp-cost-bars [aria-hidden]{grid-column:auto;grid-row:auto}
+.dp-cost-bars bdi{text-align:end}
+}
