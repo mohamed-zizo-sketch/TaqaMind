@@ -2,6 +2,7 @@
 
 import secrets
 
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
@@ -156,22 +157,29 @@ def same_origin(app, dist):
     async def serve(scope, receive, send):
         if scope["type"] != "http" or scope["path"].startswith("/api/"):
             return await app(scope, receive, send)
+        async def send_static(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Cross-Origin-Resource-Policy"] = "same-origin"
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                headers["X-Frame-Options"] = "DENY"
+            await send(message)
+
         if "." in scope["path"].split("/")[-1]:
             try:
-                return await ui(scope, receive, send)
+                return await ui(scope, receive, send_static)
             except HTTPException as error:
                 if error.status_code != 404:
                     raise
-                return await Response(status_code=404)(scope, receive, send)
+                return await Response(status_code=404)(scope, receive, send_static)
         return await FileResponse(
             dist / "index.html",
             headers={
                 "Cache-Control": "no-store",
-                "X-Frame-Options": "DENY",
-                "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
             },
-        )(scope, receive, send)
+        )(scope, receive, send_static)
 
     return serve

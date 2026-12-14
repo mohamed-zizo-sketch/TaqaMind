@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import DBAPIError
 
 from taqamind.backend import bakery_profile as bp
 from taqamind.backend.contracts import (
@@ -19,6 +20,8 @@ from taqamind.backend.contracts import (
 )
 from taqamind.backend.services import BackendError, Call, Operation
 from taqamind.core.persistence.industrial_repository import IndustrialDataRepository
+from taqamind.core.persistence.models import validate_page_limit
+from taqamind.core.persistence.security import raise_mapped_db_error
 from taqamind.core.persistence.tenancy_repository import TenancyRepository
 
 
@@ -221,29 +224,43 @@ def list_organizations(conn: Connection, organization: UUID, call: Call) -> Page
     return Page[Organization](items=items, next_cursor=None)
 
 
-def list_factories(conn: Connection, organization: UUID, call: Call) -> Page[Factory]:
-    rows = TenancyRepository.list_factories(
-        conn,
-        organization_id=organization,
-        after_factory_id=uuid_cursor(call.cursor),
-        limit=call.limit,
+# Select the bounded RLS-visible page before evaluating preparation privileges.
+# Both decisions now use the same statement snapshot, even during revocation.
+_LAB_FACTORIES = text("""
+    WITH visible AS MATERIALIZED (
+        SELECT factory_id, organization_id, display_name, sector_code
+        FROM identity.factories
+        WHERE organization_id = :organization AND status = 'active'
+          AND (CAST(:after AS uuid) IS NULL OR factory_id > CAST(:after AS uuid))
+        ORDER BY factory_id
+        LIMIT :limit
     )
-    preparers = set()
-    if bp.lab() and rows:
-        preparers = set(
-            conn.execute(
-                text("""
-            SELECT f.factory_id FROM identity.factories f
-            WHERE f.organization_id=:o AND f.factory_id=ANY(:ids)
-            AND identity.has_factory_capability(:o,f.factory_id,'dataset:create')
-            AND identity.has_factory_capability(:o,f.factory_id,'dataset:update')
-        """),
-                dict(o=organization, ids=[r.factory_id for r in rows]),
-            ).scalars()
+    SELECT factory_id, organization_id, display_name, sector_code,
+           identity.has_factory_capability(organization_id, factory_id, 'dataset:create')
+           AND identity.has_factory_capability(organization_id, factory_id, 'dataset:update')
+           AS can_prepare
+    FROM visible ORDER BY factory_id
+""")
+
+
+def list_factories(conn: Connection, organization: UUID, call: Call) -> Page[Factory]:
+    after = uuid_cursor(call.cursor)
+    lab = bp.lab()
+    if lab:
+        try:
+            rows = conn.execute(
+                _LAB_FACTORIES,
+                {"organization": organization, "after": after, "limit": validate_page_limit(call.limit)},
+            ).all()
+        except DBAPIError as exc:
+            raise_mapped_db_error(exc, "list_factories")
+    else:
+        rows = TenancyRepository.list_factories(
+            conn, organization_id=organization, after_factory_id=after, limit=call.limit
         )
     items = tuple(
         Factory(
-            can_prepare=row.factory_id in preparers,
+            can_prepare=lab and row.can_prepare is True,
             factory_id=row.factory_id,
             organization_id=organization,
             name=row.display_name,

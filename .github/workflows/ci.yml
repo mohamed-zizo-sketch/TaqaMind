@@ -305,7 +305,7 @@ jobs:
           export PYTHONPATH="$PWD/src"
           python -m alembic heads | grep -Fx '0014_bakery_report_history (head)'
           python -m alembic upgrade 0014_bakery_report_history
-          python -m scripts.ci_partition /tmp/backend.xml 174 tests/backend
+          python -m scripts.ci_partition /tmp/backend.xml 183 tests/backend
 
       - name: Verify lab migration 0015 on its required loopback port
         env:

@@ -52,7 +52,9 @@ async function login(role, route) {
         !(r.url().endsWith('/auth/session') && r.status()===401)) errors.push(r.status());
   });
   const id = name => page.getByTestId(name);
-  await page.goto(origin+'/login');
+  const loginPage = await page.goto(origin+'/login');
+  expect(loginPage.headers()['permissions-policy']).toContain('camera=()');
+  expect(loginPage.headers()['x-frame-options']).toBe('DENY');
   await id('login-mode-live').click();
   await id('login-email').fill(actors[role][0]);
   await id('login-password').fill(actors[role][1]);
@@ -61,6 +63,13 @@ async function login(role, route) {
   await page.reload();
   await id('landing-account').waitFor();
   await id('landing-explore-platform').click();
+  const factories = await page.evaluate(async org => {
+    const response = await fetch('/api/v1/organizations/'+org+'/factories');
+    return {policy: response.headers.get('permissions-policy'), page: await response.json()};
+  }, actors.org);
+  expect(factories.policy).toContain('camera=()');
+  expect(factories.page.items.map(row=>row.factory_id)).toEqual([actors.factory]);
+  expect(factories.page.items[0].can_prepare).toBe(role==='analyst');
   await id('select-live-factory-'+actors.factory).click();
   await page.waitForURL('**/workspace/datasets');
   if (route!=='datasets') await page.goto(origin+'/workspace/'+route, {waitUntil:'networkidle'});

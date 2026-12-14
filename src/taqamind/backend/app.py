@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from taqamind.backend.api import COOKIE_NAME
 from taqamind.backend.api import router as application_router
 from taqamind.backend.observability import (
     RequestMetricsMiddleware,
@@ -67,6 +68,41 @@ def error_response(
     return JSONResponse(body.model_dump(mode="json"), status_code=status_code, headers=headers)
 
 
+# These fields have one meaning per request. Never let middleware and route
+# handlers independently choose different values from a repeated field.
+_SINGLETONS = frozenset(
+    {
+        b"host",
+        b"content-type",
+        b"content-length",
+        b"transfer-encoding",
+        b"x-csrf-token",
+        b"idempotency-key",
+        b"x-filename",
+        b"sec-fetch-site",
+    }
+)
+_SESSION_NAME = COOKIE_NAME.encode("ascii")
+
+
+def _ambiguous_headers(headers: list[tuple[bytes, bytes]]) -> bool:
+    seen = set()
+    session_seen = False
+    for name, value in headers:
+        name = name.lower()
+        if name in _SINGLETONS:
+            if name in seen:
+                return True
+            seen.add(name)
+        elif name == b"cookie":
+            for item in value.split(b";"):
+                if item.partition(b"=")[0].strip() == _SESSION_NAME:
+                    if session_seen:
+                        return True
+                    session_seen = True
+    return b"content-length" in seen and b"transfer-encoding" in seen
+
+
 class RequestContextMiddleware:
     """Assign request IDs and keep unexpected exception contents out of responses and logs."""
 
@@ -93,11 +129,17 @@ class RequestContextMiddleware:
                 headers["Cache-Control"] = "no-store"
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
                 headers["Referrer-Policy"] = "no-referrer"
                 headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
                 if scope.get("scheme") == "https":
                     headers["Strict-Transport-Security"] = "max-age=31536000"
             await send(message)
+
+        if _ambiguous_headers(scope["headers"]):
+            response = error_response(request_id, 400, "BAD_REQUEST", "Ambiguous request headers.")
+            await response(scope, receive, send_with_headers)
+            return
 
         headers = Headers(scope=scope)
         if self.academic_demo:
