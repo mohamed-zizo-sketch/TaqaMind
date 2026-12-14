@@ -1,6 +1,6 @@
+import { formatBakeryNumber as fmt } from './useBakerySession';
 import { useEffect, useState } from 'react';
 import { taqamindApi } from '@/api/client';
-import './performance.css';
 
 export type Measurement={position:number;observation:string;kg:string;confirmed:boolean;source:'exercise'|'measured'};
 type Row={position:number;observation:string;label:string;planned_at:string;official:number|null;shadow:number|null;actual:string|null;source:Measurement['source']|null;recorded:string|null;eligible:boolean};
@@ -12,7 +12,6 @@ function score(rows:Row[],key:'official'|'shadow'){
  const bias=errors.reduce((s,v)=>s+v,0)/errors.length;
  return {mae,bias};
 }
-function fmt(n:number|null){return n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:3})}
 export function Performance({org,factory,model,prediction,csrf,unauthorized,ar}:Props){
  const t=(a:string,b:string)=>ar?a:b;
  const [data,set]=useState<PerformanceData|null>(null);

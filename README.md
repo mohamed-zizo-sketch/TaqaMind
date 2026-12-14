@@ -2,6 +2,19 @@
 
 A modular, provenance-tracked industrial intelligence platform unifying **Machine Learning (ML)**, **Shared Business Analytics (BA)**, **Mathematical Operations Research (OR)**, and **Cross-Engine Integration (CEI)** across **3 industrial sectors** and **8 manufacturing processes**.
 
+## Integrated Bakery workspace
+
+This branch assembles the local Bakery profile on the public database lineage.
+The integrated snapshot is `08e86e8553b3d414e7a41021e721310216981543`.
+It is a development workspace. It does not provision a production service.
+
+- For the UI use Node 22+ and pnpm. Run `pnpm --dir frontend install --frozen-lockfile`, set `VITE_UPLOAD_PROFILE=bakery_science` before building, then run `pnpm --dir frontend run build`. The shared launcher serves `frontend/dist`.
+- Supply the separately licensed or approved web media under `frontend/public/media/videos` **before building**. Check the eight runtime digests in [media provenance](frontend/public/media/videos/MEDIA-PROVENANCE.md).
+- Use the project Python environment with `src` on PYTHONPATH. The optional local launcher is tied to a pre-provisioned Windows verification lab with PostgreSQL 17.12 on loopback port 55442, current migrations, per-service configuration, local credentials, private artifact custody and a pinned TLS certificate. A fresh clone does not contain that state. Never use production data or secrets for this profile.
+- In that lab run `python session/launch.py scanner` and `python session/launch.py worker` separately. Use `python session/launch.py serve` for the analyst profile or `python session/launch.py owner-serve FactoryOwner` for the explicitly scoped owner lab on port 4198. The owner modes replace the separate owner launcher. Use only the matching pre-provisioned account label and scope file. Owner grants are restricted to the local lab. Provisioning commands create new identities and are not startup commands.
+- Local Copilot inference requires the external model and verified native engine files. Set `TQ_LOCAL_PILOT_DIR` to the trusted asset directory if outside the original lab. Run `python session/test_dialogue.py` to check the dialogue rules without model inference.
+- For frontend checks run `pnpm --dir frontend run typecheck` and `pnpm --dir frontend run test`. Browser API tests in Vitest use controlled responses. Live PostgreSQL integration tests require a separately configured disposable database. The inherited CI workflow does not automatically qualify this product branch.
+
 ---
 
 ## 1. Industrial Sectors & Eight Manufacturing Processes

@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useLocale } from '@/app/providers/I18nProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { AbstentionBadge, StatusBadge } from '@/components/ui/StatusBadge';
 import {
+  BidiValue,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Table,
   TableBody,
   TableCell,
@@ -12,7 +15,8 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '@/components/ui/Table';
+} from '@/components/ui/DataDisplay';
+import { AbstentionBadge, StatusBadge } from '@/components/ui/StatusBadge';
 import type { RecentExecutionViewModel } from '@/contracts/viewModels';
 
 export interface RecentScientificResultsCardProps {

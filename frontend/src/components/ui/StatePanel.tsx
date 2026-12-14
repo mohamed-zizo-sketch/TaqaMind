@@ -7,9 +7,8 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { BidiValue, Skeleton } from '@/components/ui/DataDisplay';
+import { Button } from '@/components/ui/FormControls';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 
 export type SemanticStateKind =

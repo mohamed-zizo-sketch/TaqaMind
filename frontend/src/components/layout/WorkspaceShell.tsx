@@ -32,7 +32,7 @@ import { useLocale } from '@/app/providers/I18nProvider';
 import { useLiveApi } from '@/app/providers/LiveApiProvider';
 import { useMotion } from '@/app/providers/MotionProvider';
 import { useTheme } from '@/app/providers/ThemeProvider';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/ui/FormControls';
 import { Dialog } from '@/components/ui/Dialog';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';

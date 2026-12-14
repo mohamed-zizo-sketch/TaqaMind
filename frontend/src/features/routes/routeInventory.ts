@@ -1,5 +1,5 @@
 import type { CapabilityClassification, SectorId } from '@/contracts/viewModels';
-import type { PosterKind } from '@/components/ui/MediaPosterSlot';
+import type { PosterKind } from '@/components/ui/Media';
 
 export type ShellKind = 'public' | 'workspace';
 

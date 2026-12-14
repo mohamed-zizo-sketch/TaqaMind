@@ -22,13 +22,13 @@ import {
 import { useDemoContext } from '@/app/providers/DemoContextProvider';
 import { useLocale } from '@/app/providers/I18nProvider';
 import { useLiveApi, type CeiCommittedLinks } from '@/app/providers/LiveApiProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { ContractCapabilityBadge } from '@/components/ui/ContractCapabilityBadge';
-import { MediaPosterSlot } from '@/components/ui/MediaPosterSlot';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
+  BidiValue,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Table,
   TableBody,
   TableCell,
@@ -36,7 +36,11 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '@/components/ui/Table';
+} from '@/components/ui/DataDisplay';
+import { Button } from '@/components/ui/FormControls';
+import { ContractCapabilityBadge } from '@/components/ui/ContractCapabilityBadge';
+import { MediaPosterSlot } from '@/components/ui/Media';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 
 function LiveDecisionsWorkspace() {
   const { t } = useTranslation();

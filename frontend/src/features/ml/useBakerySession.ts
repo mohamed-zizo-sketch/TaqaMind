@@ -61,3 +61,8 @@ export function useDraft(){
 }
 export const Context=createContext<ReturnType<typeof useDraft>|null>(null);
 export function useBakerySession(){return useContext(Context)}
+
+/** Keep absent measurements distinct from zero across workspace panels. */
+export function formatBakeryNumber(x:number|null|undefined,places=3) {
+  return x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:places});
+}

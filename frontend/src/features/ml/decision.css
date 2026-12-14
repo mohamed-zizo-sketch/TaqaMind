@@ -1,3 +1,4 @@
+/* decision */
 .tm-plan{--brass:#dec092;scroll-margin-top:100px;container-type:inline-size;position:relative;isolation:isolate}
 :root[data-theme=light] .tm-plan{--brass:#785322}
 .bk-lab .bk-panel.tm-plan{border-top:3px solid #c5a06f;gap:17px}
@@ -47,4 +48,78 @@
 .dp-cost-bars>div{grid-template-columns:10rem 1fr 10rem}
 .dp-cost-bars [aria-hidden]{grid-column:auto;grid-row:auto}
 .dp-cost-bars bdi{text-align:end}
+}
+
+/* bakery */
+.bk-origin{font-size:.85rem;color:var(--text-secondary);font-weight:500}
+.bk-lab{display:grid;gap:18px;min-width:0;color:var(--text-primary);font-size:14px;line-height:1.6;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bk-lab *{min-width:0}
+.bk-lab .bk-panel{display:flex;flex-direction:column;gap:14px;padding:clamp(14px,2vw,26px);background:var(--surface);border:1px solid var(--border);border-radius:18px}
+.bk-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.bk-lab h1{font-weight:700;font-size:clamp(21px,3vw,32px);line-height:1.22}
+.bk-lab h2{font-size:19px;font-weight:650}
+.bk-lab p,.bk-line>span,.bk-lab label{color:var(--text-secondary);font-size:13px}
+.bk-lab :is(select,textarea,input[type=file]){display:block;width:100%;margin-top:5px;background:var(--surface-subtle);color:var(--text-primary);border:1px solid var(--border);padding:10px;border-radius:9px}
+.bk-lab option{background:var(--surface)}
+.bk-lab :is(select,textarea,button,a,summary,input):focus-visible{outline:3px solid var(--brand-text);outline-offset:3px}
+.bk-lab input::file-selector-button{cursor:pointer;text-decoration:underline;margin-inline-end:1em}
+.bk-lab table{width:100%;font-size:13px}
+.bk-lab :is(td,th){padding:8px 3px;border-bottom:1px solid var(--border);text-align:end}
+.bk-lab th:first-child{text-align:start}
+.bk-lab :is(summary,a){cursor:pointer;text-decoration:underline}
+.bk-highlight{border-inline-start:3px solid #a8824f;background:var(--surface-subtle);padding:15px;border-radius:8px}
+.bk-highlight strong{display:block;font-size:28px;text-align:match-parent}
+.bk-grid{display:grid;gap:16px;align-items:start}
+@media(min-width:1150px){.bk-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.13fr)}}
+.bk-chart{display:grid;gap:12px;max-height:490px;overflow:auto}
+.bk-row{display:grid;gap:8px;grid-template-columns:minmax(78px,30%) 1fr;align-items:center;font-size:12px}
+.bk-series{display:grid;align-items:center;gap:8px;grid-template-columns:1fr minmax(65px,auto);text-align:end}
+.bk-series>div>div,.bk-dot{height:8px;border-radius:3px;background:#b48952}
+.bk-dot{display:inline-block;width:12px}
+.bk-lab .history{background:#6689a2}
+.bk-lab .bk-error{padding:12px;border:1px solid var(--status-danger,#bf5454);border-radius:10px}
+.bk-lab button{white-space:normal;height:auto;min-height:38px;max-width:100%;padding-block:8px}
+
+.bk-highlight bdi{display:inline-block;max-width:100%}
+.bk-grid>div{align-content:start}
+@media(max-width:520px){
+  .bk-row{grid-template-columns:minmax(0,1fr);gap:3px;border-block-end:1px solid var(--border);padding-bottom:8px}
+  .bk-row>bdi{font-weight:650}
+  .bk-lab .bk-line>label{width:100%}
+  .bk-chart{max-height:none}
+}
+
+/* pages */
+.bk-lab .flow-link{display:inline-flex;align-items:center;gap:10px;padding:12px 16px;color:#211b16;background:#dec092;border-radius:10px;text-decoration:none;font-weight:650;justify-content:center}
+.factory-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px}
+.factory-kpis>div{background:var(--surface-subtle);border:1px solid var(--border);padding:14px;border-radius:12px}
+.factory-kpis strong{display:block;margin-top:6px;font-size:17px}
+.tm-pages .dp-answer{display:grid;gap:16px}
+.tm-pages .dp-col{align-self:start}
+.tm-pages .tm-plan .dp-answer{grid-column:auto}
+.bk-lab .bk-panel.tm-plan.checks-only{grid-template-columns:1fr}
+.checks-only .dp-col+.dp-col{border:0;padding:0;display:flex;flex-flow:row wrap}
+.tm-pages .tm-sheet{--text-primary:#141820;--text-secondary:#454d58;--border:#dfdfdc;--surface-subtle:#f7f5f1;--brand-text:#b11d3a;background:white;color:#141820;width:min(100%,920px);margin:auto;padding:clamp(16px,4vw,56px);box-shadow:0 14px 50px #0002;border-radius:6px;border-top:5px solid #ad8656;font-size:15px;line-height:1.7}
+.tm-sheet>header{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;padding-block-end:20px;border-bottom:1px solid #c3a374}
+.tm-sheet h1{margin-block:22px 8px}
+.tm-sheet h2{margin-block:22px 8px;break-after:avoid}
+.tm-sheet .factory-kpis{margin-block:18px}
+.tm-sheet .paper-total{font-weight:bold;padding:12px;background:#f7f5f1;border-inline-start:4px solid #ad8656;margin-block:12px;color:#141820}
+.tm-sheet footer{margin-top:25px;border-top:1px solid #ddd;padding-top:15px;font-size:13px}
+.tm-sheet table{table-layout:fixed}
+.tm-sheet :is(tr,footer,p,.factory-kpis){break-inside:avoid}
+.tm-sheet td:first-child{text-align:start}
+.tm-sheet thead{display:table-header-group}
+@media(max-width:600px){.tm-sheet table{font-size:11px}.tm-sheet th:first-child{width:34%}.tm-pages header label{width:100%}}
+@media print{
+ html:has(.tm-sheet),html:has(.tm-sheet) body{background:#fff!important;background-image:none!important;color-scheme:light!important;--bg:#fff;--bg-ambient:none}
+ html:has(.tm-sheet) :is(body,#root)::before,html:has(.tm-sheet) :is(body,#root)::after{display:none!important}
+
+ body:has(.tm-sheet) :not(:has(.tm-sheet),.tm-sheet,.tm-sheet *){display:none!important}
+ body:has(.tm-sheet),body :has(.tm-sheet){display:block!important;padding:0!important;margin:0!important;overflow:visible!important;max-width:none!important;width:100%!important;height:auto!important;min-height:0!important;background:white!important}
+ .tm-pages .tm-sheet{box-shadow:none;padding:0 2mm;width:100%;max-width:none;print-color-adjust:exact}
+ .tm-pages .tm-sheet :is(p,td,th,footer){font-size:10pt!important;line-height:1.45!important}
+ .tm-sheet h2{font-size:13pt!important;margin-block:11px 4px}
+ .tm-sheet h1{font-size:18pt!important;margin-block:12px 5px}
+ .tm-sheet td,.tm-sheet th{padding:4px}
 }

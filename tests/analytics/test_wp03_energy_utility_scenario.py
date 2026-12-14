@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -46,13 +46,7 @@ from taqamind.analytics import (
     evaluate_electricity_bill,
     run_single_parameter_sensitivity,
 )
-
-
-def _window() -> tuple[datetime, datetime, datetime]:
-    start = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
-    end = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
-    as_of = datetime(2026, 11, 2, 2, 0, tzinfo=UTC)
-    return start, end, as_of
+from tests._fixtures import scenario_window as _window
 
 
 def test_section19_flat_tariff_and_15_pct_reduction_scenario_benchmark() -> None:

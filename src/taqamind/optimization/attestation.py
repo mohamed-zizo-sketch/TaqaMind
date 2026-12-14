@@ -332,6 +332,16 @@ def build_effective_solver_policy(
     )
 
 
+def _operation_digest(schema_version: str, kind: str, payload: Any) -> str:
+    return canonical_sha256(
+        {
+            "schema_version": schema_version,
+            "operation_kind": kind,
+            "canonical_operation_payload": payload,
+        }
+    )
+
+
 class OptimizationOperationSpec(_FrozenAttestationModel):
     """Canonical definition & operation identity of an admitted Optimization operation."""
 
@@ -372,13 +382,7 @@ class OptimizationOperationSpec(_FrozenAttestationModel):
         return self.__class__.model_validate(data)
 
     def compute_expected_operation_digest(self) -> str:
-        return canonical_sha256(
-            {
-                "schema_version": self.schema_version,
-                "operation_kind": self.operation_kind,
-                "canonical_operation_payload": self.canonical_operation_payload,
-            }
-        )
+        return _operation_digest(self.schema_version, self.operation_kind, self.canonical_operation_payload)
 
     @model_validator(mode="after")
     def _seal(self) -> Self:
@@ -433,13 +437,7 @@ class OptimizationOperationAttestation(_FrozenAttestationModel):
         return self.__class__.model_validate(data)
 
     def compute_expected_operation_digest(self) -> str:
-        return canonical_sha256(
-            {
-                "schema_version": self.schema_version,
-                "operation_kind": self.operation_kind,
-                "canonical_operation_payload": self.canonical_operation_payload,
-            }
-        )
+        return _operation_digest(self.schema_version, self.operation_kind, self.canonical_operation_payload)
 
     def compute_expected_attestation_digest(self) -> str:
         return canonical_sha256(
@@ -690,7 +688,8 @@ def build_robust_allocation_operation_spec(
     scenario_definitions: Mapping[str, ScenarioDefinition] | None = None,
 ) -> OptimizationOperationSpec:
     """Build canonical operation identity for a finite-scenario robust allocation operation."""
-    from .campaign_contracts import CampaignResourceBudget, RobustMode as _RobustMode
+    from .campaign_contracts import CampaignResourceBudget
+    from .campaign_contracts import RobustMode as _RobustMode
 
     fid = str(factory_id).strip()
     active_budget = budget or CampaignResourceBudget()

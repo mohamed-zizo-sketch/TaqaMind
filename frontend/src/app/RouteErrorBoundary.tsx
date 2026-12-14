@@ -2,7 +2,7 @@ import { AlertOctagon, RotateCcw } from 'lucide-react';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/ui/FormControls';
 
 interface BoundaryProps {
   readonly children: ReactNode;

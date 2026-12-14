@@ -92,6 +92,7 @@ from taqamind.core.registry import (
 )
 from taqamind.core.splitting.split_registry import LocalRecordUsageRegistry, LocalSplitRegistry
 from tests.core._lifecycle_test_doubles import (
+    _sha,
     create_test_model_registry,
     promotion_comparison,
     register_and_validate_with_double,
@@ -107,10 +108,6 @@ def _scope(factory_id=None) -> RecordScope:
         identity_namespace="production_record",
         identity_version="2.0.0",
     )
-
-
-def _sha(label: str) -> str:
-    return calculate_bytes_sha256(label.encode("utf-8"))
 
 
 class TestLineageBatchAtomicityAndObservations:

@@ -6,8 +6,6 @@ import type {BakeryReport} from '@/api/bakery';
 import {useBakerySession} from './useBakerySession';
 import {DecisionPanel} from './DecisionPanel';
 import {FactoryReport} from './FactoryReport';
-import './bakery.css';
-import './pages.css';
 
 export function BakeryPages({ar,page,title}:{ar:boolean;page:string;title:string}){
  const {session,activeOrgId,activeFactoryId,handleUnauthorized,activeFactory}=useLiveApi();

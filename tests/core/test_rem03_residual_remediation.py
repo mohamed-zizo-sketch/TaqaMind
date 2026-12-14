@@ -11,7 +11,6 @@ import json
 import multiprocessing
 import os
 from datetime import UTC, datetime, timedelta
-from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -66,12 +65,9 @@ from taqamind.core.splitting import (
     LocalRecordUsageRegistry,
     LocalSplitRegistry,
 )
+from tests._fixtures import sha256_text as _sha
 from tests.core.test_automl_and_evaluation import _build_contract
 from tests.core.test_model_registry_and_prediction import _ingest_through_engineered
-
-
-def _sha(text: str) -> str:
-    return sha256(text.encode("utf-8")).hexdigest()
 
 
 def _training_deps(root_dir: Path) -> dict:

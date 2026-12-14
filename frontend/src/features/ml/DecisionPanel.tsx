@@ -1,3 +1,4 @@
+import { formatBakeryNumber as num } from './useBakerySession';
 import {useState,useRef,useEffect} from 'react';
 import {ArrowRight,ChartNoAxesCombined,Scale,ClipboardCheck,Info,ChevronDown} from 'lucide-react';
 import {taqamindApi,TaqaMindApiError} from '@/api/client';
@@ -10,7 +11,6 @@ import './decision.css';
 function normalize(v:string){
  return v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace('٫','.');
 }
-const num=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:3});
 export function DecisionPanel({data,ar,page}:{data:BakeryReport;ar:boolean;page:string}){
  const t=(a:string,e:string)=>ar?a:e;
  const {session,activeOrgId,activeFactoryId,handleUnauthorized}=useLiveApi();

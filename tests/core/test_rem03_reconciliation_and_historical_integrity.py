@@ -8,7 +8,6 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -55,16 +54,13 @@ from taqamind.core.interfaces import (
 from taqamind.core.lineage import LocalRecordLineageRegistry, RecordMembershipBuilder
 from taqamind.core.registry import LocalDatasetArtifactStorage, LocalDatasetRegistry
 from taqamind.core.registry._json_store import atomic_write_text
+from tests._fixtures import sha256_text as _sha
 
 HIST_COLS = (
     DatasetColumnSchema(name="batch_id", physical_dtype="object"),
     DatasetColumnSchema(name="qty", physical_dtype="float64"),
     DatasetColumnSchema(name="waste", physical_dtype="float64"),
 )
-
-
-def _sha(label: str) -> str:
-    return sha256(label.encode("utf-8")).hexdigest()
 
 
 def _scope(

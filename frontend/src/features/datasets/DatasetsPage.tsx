@@ -33,15 +33,13 @@ import {
 import { useDemoContext } from '@/app/providers/DemoContextProvider';
 import { useLocale } from '@/app/providers/I18nProvider';
 import { useLiveApi } from '@/app/providers/LiveApiProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { ContractCapabilityBadge } from '@/components/ui/ContractCapabilityBadge';
-import { MediaPosterSlot } from '@/components/ui/MediaPosterSlot';
-import { Select } from '@/components/ui/Select';
-import { StatePanel, type SemanticStateKind } from '@/components/ui/StatePanel';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
+  BidiValue,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Table,
   TableBody,
   TableCell,
@@ -49,7 +47,13 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '@/components/ui/Table';
+} from '@/components/ui/DataDisplay';
+import { Button } from '@/components/ui/FormControls';
+import { ContractCapabilityBadge } from '@/components/ui/ContractCapabilityBadge';
+import { MediaPosterSlot } from '@/components/ui/Media';
+import { Select } from '@/components/ui/Select';
+import { StatePanel, type SemanticStateKind } from '@/components/ui/StatePanel';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 
 const DEFAULT_BAKERY_UNITS: Record<string, string> = {

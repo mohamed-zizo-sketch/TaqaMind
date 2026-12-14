@@ -17,7 +17,7 @@ import { useDemoContext } from '@/app/providers/DemoContextProvider';
 import { useLocale } from '@/app/providers/I18nProvider';
 import { useMotion } from '@/app/providers/MotionProvider';
 import { useTheme } from '@/app/providers/ThemeProvider';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/ui/FormControls';
 import { CinematicVideoPlayer } from '@/components/ui/CinematicVideoPlayer';
 import { TaqaMindLogo } from '@/components/ui/TaqaMindLogo';
 import type { SectorId } from '@/contracts/viewModels';

@@ -10,6 +10,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
+def validate_page_limit(limit: int) -> int:
+    if limit <= 0 or limit > 100:
+        raise ValueError("Pagination limit must be between 1 and 100.")
+    return limit
+
+
 class _FrozenRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 

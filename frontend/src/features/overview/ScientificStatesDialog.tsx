@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocale } from '@/app/providers/I18nProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Dialog } from '@/components/ui/Dialog';
-import { StatePanel } from '@/components/ui/StatePanel';
-import { AbstentionBadge, StatusBadge } from '@/components/ui/StatusBadge';
 import {
+  BidiValue,
   Table,
   TableBody,
   TableCell,
@@ -13,7 +10,10 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '@/components/ui/Table';
+} from '@/components/ui/DataDisplay';
+import { Dialog } from '@/components/ui/Dialog';
+import { StatePanel } from '@/components/ui/StatePanel';
+import { AbstentionBadge, StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import type { PredictionSampleViewModel } from '@/contracts/viewModels';
 

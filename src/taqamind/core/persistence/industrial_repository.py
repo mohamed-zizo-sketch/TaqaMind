@@ -28,14 +28,9 @@ from taqamind.core.persistence.models import (
     SubmittedObservationBatchRecord,
     UploadRecord,
     ValidationReadinessRecord,
+    validate_page_limit,
 )
 from taqamind.core.persistence.security import raise_mapped_db_error
-
-
-def _clamp_limit(limit: int) -> int:
-    if limit <= 0 or limit > 100:
-        raise ValueError("Pagination limit must be between 1 and 100.")
-    return limit
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,7 +257,7 @@ class IndustrialDataRepository:
         after_dataset_id: UUID | None = None,
         limit: int = 50,
     ) -> list[DatasetRecord]:
-        page_limit = _clamp_limit(limit)
+        page_limit = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(
@@ -375,7 +370,7 @@ class IndustrialDataRepository:
         before_revision_number: int | None = None,
         limit: int = 50,
     ) -> list[DatasetRevisionRecord]:
-        page_limit = _clamp_limit(limit)
+        page_limit = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(
@@ -597,7 +592,7 @@ class IndustrialDataRepository:
         factory_id: UUID,
         limit: int = 100,
     ) -> list[SubmittedObservationBatchRecord]:
-        lim = _clamp_limit(limit)
+        lim = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(
@@ -797,7 +792,7 @@ class IndustrialDataRepository:
         revision_id: UUID,
         limit: int = 100,
     ) -> list[RecordLineageEventRecord]:
-        lim = _clamp_limit(limit)
+        lim = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(
@@ -833,7 +828,7 @@ class IndustrialDataRepository:
         metric_code: str | None = None,
         limit: int = 100,
     ) -> list[ObservedMeasurementRecord]:
-        lim = _clamp_limit(limit)
+        lim = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(
@@ -986,7 +981,7 @@ class ArtifactLifecycleRepository:
         after_artifact_id: UUID | None = None,
         limit: int = 50,
     ) -> list[ArtifactBlobRecord]:
-        page_limit = _clamp_limit(limit)
+        page_limit = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(

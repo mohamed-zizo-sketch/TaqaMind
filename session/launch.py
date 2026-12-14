@@ -1,5 +1,5 @@
 from pathlib import Path
-import os,sys,hashlib,ssl,secrets,json
+import os,sys,hashlib,ssl,secrets
 os.environ['TAQAMIND_UPLOAD_PROFILE']='bakery_science'
 import uvicorn
 from starlette.staticfiles import StaticFiles
@@ -10,6 +10,16 @@ from taqamind.core.persistence import AuthPersistenceRepository,SessionContextBi
 home=Path(__file__).resolve().parent
 os.chdir(home.parent)
 dbfile=str(home/"api.env")
+if not __debug__:
+    raise RuntimeError('Local lab guards require normal Python mode')
+command = sys.argv[1]
+if command not in ('init','setup','worker','scanner','serve','guide','owner-setup','owner-serve'):
+    raise SystemExit('Unknown local lab command')
+owner_mode = command in ('owner-setup','owner-serve')
+pins = home/'owner.scopes'
+os.environ.pop('TQ_LOCAL_OWNER_SCOPES', None)
+if owner_mode and pins.exists():
+    os.environ['TQ_LOCAL_OWNER_SCOPES'] = ','.join(pins.read_text().splitlines())
 port=4199 if sys.argv[1]=="guide" else 4198
 origin=f"https://127.0.0.1:{port}"
 cert=Path("C:/Temp/tq-product-preassembly/private/academic.crt")
@@ -42,8 +52,13 @@ if sys.argv[1]=="init":
         ScientificCatalogReconciler.sync_to_database(c)
     sys.exit()
 app=create_postgres_app()
-account=home/((sys.argv[2] if len(sys.argv)>2 else 'LOGIN')+'.txt')
-if sys.argv[1]=='setup':
+label = sys.argv[2] if len(sys.argv)>2 else ('FactoryOwner' if owner_mode else 'LOGIN')
+if not label.isascii() or not label.replace('-','').replace('_','').isalnum():
+    raise SystemExit('Invalid local lab account label')
+account=home/(label+'.txt')
+if command in ('setup','owner-setup'):
+    if owner_mode and label not in ('FactoryOwner','QA91','QA92'):
+        raise SystemExit('Unknown owner lab')
     from fastapi.testclient import TestClient
     assert not account.exists()
     auth=db(DatabaseRole.AUTH)
@@ -56,8 +71,9 @@ if sys.argv[1]=='setup':
         return user.user_id,email,pwd
     with auth.transaction() as c:
         owner,oid,opw=new_user(c,'bootstrap')
-        uid,email,pwd=new_user(c,'analyst')
-        rid,rem,rpw=new_user(c,'reviewer')
+        uid,email,pwd=new_user(c,'factory-owner' if owner_mode else 'analyst')
+        if not owner_mode:
+            rid,rem,rpw=new_user(c,'reviewer')
         org,_,_=repo.bootstrap_organization(c,slug='upload-'+tag,display_name="TaqaMind Science Lab",kms_key_alias='kms/local/upload-lab',initial_admin_user_id=owner)
     with TestClient(app,base_url=origin) as client:
         login=client.post('/api/v1/auth/login',headers={'Origin':origin},json={'identifier':oid,'password':opw,'organization_id':str(org)})
@@ -68,16 +84,24 @@ if sys.argv[1]=='setup':
             bind(c)
             fac=TenancyRepository.create_factory(c,organization_id=org,sector_code='food_beverage',factory_code='BAKERY1',display_name='Bakery Science Lab')
             TenancyRepository.enable_factory_process(c,organization_id=org,factory_id=fac.factory_id,sector_code='food_beverage',process_code='bakery')
-            role=TenancyRepository.create_custom_role(c,role_code='science_analyst',display_name='Science Analyst',permissions=['tenant:read','factory:read','artifact:read','artifact:create','dataset:read','dataset:create','dataset:update','ml:read','ml:execute','job:read','job:execute','job:update'])
+            if owner_mode:
+                role=TenancyRepository.create_custom_role(c,role_code='lab_factory_owner',display_name='Lab Factory Owner',permissions=['tenant:read','factory:read','artifact:read','artifact:create','dataset:read','dataset:create','dataset:update','ml:read','ml:execute','job:read','job:execute','job:update','ml:approve','analytics:create','optimization:execute','integration:execute'])
+            else:
+                role=TenancyRepository.create_custom_role(c,role_code='science_analyst',display_name='Science Analyst',permissions=['tenant:read','factory:read','artifact:read','artifact:create','dataset:read','dataset:create','dataset:update','ml:read','ml:execute','job:read','job:execute','job:update'])
             mid=TenancyRepository.assign_membership(c,user_id=uid,role_id=role)
-            TenancyRepository.grant_factory_access(c,membership_id=mid,factory_id=fac.factory_id,access_level='engineer')
-            role2=TenancyRepository.create_custom_role(c,role_code='model_reviewer',display_name='Model Reviewer',permissions=['tenant:read','factory:read','artifact:read','artifact:create','dataset:read','ml:read','ml:approve'])
-            mid2=TenancyRepository.assign_membership(c,user_id=rid,role_id=role2)
-            TenancyRepository.grant_factory_access(c,membership_id=mid2,factory_id=fac.factory_id,access_level='admin')
+            TenancyRepository.grant_factory_access(c,membership_id=mid,factory_id=fac.factory_id,access_level='admin' if owner_mode else 'engineer')
+            if not owner_mode:
+                role2=TenancyRepository.create_custom_role(c,role_code='model_reviewer',display_name='Model Reviewer',permissions=['tenant:read','factory:read','artifact:read','artifact:create','dataset:read','ml:read','ml:approve'])
+                mid2=TenancyRepository.assign_membership(c,user_id=rid,role_id=role2)
+                TenancyRepository.grant_factory_access(c,membership_id=mid2,factory_id=fac.factory_id,access_level='admin')
+        if owner_mode:
+            with pins.open('a') as pf:
+                print(f'{org}/{fac.factory_id}/{uid}', file=pf)
         with account.open('x') as f:
-            f.write(f"URL: {origin}/login\nMode: Live API\nOrganization ID: {org}\nEmail: {email}\nPassword: {pwd}\nFactory: Bakery Science Lab\nFactory ID: {fac.factory_id}\nRole: science_analyst\nTask: pre_production_waste_kg (bakery)\nLocal testing only. No sensitive files.\n")
-        with account.with_name(account.stem+'-reviewer.txt').open("x") as f:
-            f.write(f"URL: {origin}/login\nMode: Live API\nOrganization ID: {org}\nEmail: {rem}\nPassword: {rpw}\nFactory ID: {fac.factory_id}\nRole: model_reviewer\nIndependent review only.\n")
+            f.write(f"URL: {origin}/login\nMode: Live API\nOrganization ID: {org}\nEmail: {email}\nPassword: {pwd}\nFactory: Bakery Science Lab\nFactory ID: {fac.factory_id}\nRole: {'lab_factory_owner' if owner_mode else 'science_analyst'}\nTask: pre_production_waste_kg (bakery)\nLocal testing only. No sensitive files.\n")
+        if not owner_mode:
+            with account.with_name(account.stem+'-reviewer.txt').open("x") as f:
+                f.write(f"URL: {origin}/login\nMode: Live API\nOrganization ID: {org}\nEmail: {rem}\nPassword: {rpw}\nFactory ID: {fac.factory_id}\nRole: model_reviewer\nIndependent review only.\n")
         import csv
         dest=home/account.stem
         dest.mkdir()
@@ -91,10 +115,9 @@ if sys.argv[1]=='setup':
 api.dispose()
 assert account.exists()
 dist=Path('frontend/dist')
-if sys.argv[1]=='guide':
+if command in ('guide','owner-serve'):
     from local_copilot import install
     install(app,home/'guide.enabled')
-    dist=Path('frontend/dist-phase8')
 ui=StaticFiles(directory=str(dist))
 async def serve(scope,receive,send):
     if scope["type"]!="http" or scope["path"].startswith("/api/"):
@@ -103,8 +126,3 @@ async def serve(scope,receive,send):
         return await ui(scope,receive,send)
     return await FileResponse(dist/"index.html",headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"})(scope,receive,send)
 uvicorn.run(serve,host='127.0.0.1',port=port,ssl_certfile=str(cert),ssl_keyfile=str(cert.with_suffix('.key')),access_log=False,log_level='warning',proxy_headers=False)
-
-
-
-
-

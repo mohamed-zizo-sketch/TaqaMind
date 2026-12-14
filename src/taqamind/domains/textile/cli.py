@@ -14,10 +14,6 @@ from taqamind.domains.textile.pipeline import TextilePipelineService, resolve_pr
 from taqamind.domains.textile.templates import export_textile_templates
 
 
-def _parse_uuid(value: str) -> UUID:
-    return UUID(value)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="taqamind.domains.textile.cli",
@@ -41,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     # validate
     p_val = sub.add_parser("validate", help="Ingest, map, clean, and validate a CSV.")
     p_val.add_argument("--process", choices=["weaving", "knitting"], required=True)
-    p_val.add_argument("--factory-id", type=_parse_uuid, required=True)
+    p_val.add_argument("--factory-id", type=UUID, required=True)
     p_val.add_argument("--csv", type=Path, required=True)
     p_val.add_argument(
         "--purpose",
@@ -54,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     # train
     p_train = sub.add_parser("train", help="Run full training, protected eval, and activation.")
     p_train.add_argument("--process", choices=["weaving", "knitting"], required=True)
-    p_train.add_argument("--factory-id", type=_parse_uuid, required=True)
+    p_train.add_argument("--factory-id", type=UUID, required=True)
     p_train.add_argument("--csv", type=Path, required=True)
     p_train.add_argument("--storage-dir", type=Path, default=Path("artifacts/textile/store"))
     p_train.add_argument(
@@ -66,9 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     # retrain
     p_retrain = sub.add_parser("retrain", help="Explicitly retrain from a prior model version.")
     p_retrain.add_argument("--process", choices=["weaving", "knitting"], required=True)
-    p_retrain.add_argument("--factory-id", type=_parse_uuid, required=True)
+    p_retrain.add_argument("--factory-id", type=UUID, required=True)
     p_retrain.add_argument("--csv", type=Path, required=True)
-    p_retrain.add_argument("--previous-model-id", type=_parse_uuid, required=True)
+    p_retrain.add_argument("--previous-model-id", type=UUID, required=True)
     p_retrain.add_argument("--reason", required=True)
     p_retrain.add_argument("--storage-dir", type=Path, default=Path("artifacts/textile/store"))
     p_retrain.add_argument("--synthetic-confirm", action="store_true")
@@ -76,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     # predict
     p_pred = sub.add_parser("predict", help="Predict waste using the active factory model.")
     p_pred.add_argument("--process", choices=["weaving", "knitting"], required=True)
-    p_pred.add_argument("--factory-id", type=_parse_uuid, required=True)
+    p_pred.add_argument("--factory-id", type=UUID, required=True)
     p_pred.add_argument("--csv", type=Path, required=True)
     p_pred.add_argument("--storage-dir", type=Path, default=Path("artifacts/textile/store"))
     p_pred.add_argument("--output-json", type=Path, default=None)
@@ -85,7 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     # model-info
     p_info = sub.add_parser("model-info", help="Show active and registered model versions.")
     p_info.add_argument("--process", choices=["weaving", "knitting"], required=True)
-    p_info.add_argument("--factory-id", type=_parse_uuid, required=True)
+    p_info.add_argument("--factory-id", type=UUID, required=True)
     p_info.add_argument("--storage-dir", type=Path, default=Path("artifacts/textile/store"))
 
     return parser

@@ -142,8 +142,7 @@ def install(app,settings):
         if any(re.search(r'-----BEGIN |\bBearer\s+|\b(?:token|password|api[_-]?key)\s*[:=]',text,re.I) for text in (data.question,data.previous)):
             raise HTTPException(422)
         ar=arabic(data.question,(data.memory[-1].language if data.memory else data.language)=='ar')
-        from monitor_answers import matches, explain
-        from investigation_answers import requested,answer
+        from monitor_answers import answer, explain, matches, requested
         if requested(data.question) or matches(data):
             report=await svc.execute(Call(Operation.MONITOR,access,organization_id,factory_id))
             question=data.question

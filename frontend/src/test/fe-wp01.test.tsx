@@ -1,23 +1,13 @@
+import { TestRoutes } from './TestRoutes';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useRoutes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { demoAdapter } from '@/adapters/demo/demoAdapter';
 import { DEMO_BA_BREAKDOWN, SECTOR_CATALOG } from '@/adapters/demo/workspaceFixtures';
-import { DemoContextProvider } from '@/app/providers/DemoContextProvider';
 import { I18nProvider } from '@/app/providers/I18nProvider';
-import { LiveApiProvider } from '@/app/providers/LiveApiProvider';
-import { MotionProvider } from '@/app/providers/MotionProvider';
-import { PreferencesProvider } from '@/app/providers/PreferencesProvider';
-import { ThemeProvider } from '@/app/providers/ThemeProvider';
-import { createAppRoutes } from '@/app/router';
 import { StatePanel } from '@/components/ui/StatePanel';
 import { OPERATION_AVAILABILITY, getOperationAvailability } from '@/contracts/operationAvailability';
 import { ROUTE_INVENTORY } from '@/features/routes/routeInventory';
-
-function AppRoutesView() {
-  return useRoutes(createAppRoutes());
-}
 
 function renderAppAt(initialPath: string) {
   window.localStorage.clear();
@@ -26,23 +16,7 @@ function renderAppAt(initialPath: string) {
   document.documentElement.removeAttribute('lang');
   document.documentElement.removeAttribute('data-motion');
 
-  return render(
-    <ThemeProvider>
-      <MotionProvider>
-        <PreferencesProvider>
-          <I18nProvider>
-            <LiveApiProvider>
-              <DemoContextProvider>
-                <MemoryRouter initialEntries={[initialPath]}>
-                  <AppRoutesView />
-                </MemoryRouter>
-              </DemoContextProvider>
-            </LiveApiProvider>
-          </I18nProvider>
-        </PreferencesProvider>
-      </MotionProvider>
-    </ThemeProvider>,
-  );
+  return render(<TestRoutes initialPath={initialPath} />);
 }
 
 describe('TaqaMind Contracts & Synthetic Demo Fixture Invariants', () => {

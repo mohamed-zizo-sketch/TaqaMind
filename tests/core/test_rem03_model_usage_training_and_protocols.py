@@ -8,7 +8,6 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -108,10 +107,7 @@ from taqamind.core.registry import (
 )
 from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
 from taqamind.core.splitting.split_registry import LocalRecordUsageRegistry, LocalSplitRegistry
-
-
-def _sha(label: str) -> str:
-    return sha256(label.encode("utf-8")).hexdigest()
+from tests._fixtures import sha256_text as _sha
 
 
 def _make_model_version(

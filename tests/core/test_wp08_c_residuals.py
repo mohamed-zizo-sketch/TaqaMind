@@ -35,6 +35,7 @@ from taqamind.core.pipeline import CorePlatformServices
 from taqamind.core.registry import LocalModelArtifactStorage
 from taqamind.core.registry._json_store import atomic_write_text, dump_json_model
 from tests.core._lifecycle_test_doubles import (
+    _sha,
     create_test_model_registry,
     promotion_comparison,
     register_and_validate_with_double,
@@ -43,10 +44,6 @@ from tests.core.test_automl_and_evaluation import _build_contract
 from tests.core.test_wp08_model_lifecycle import (
     _prepare_training_bundle,
 )
-
-
-def _sha(label: str) -> str:
-    return calculate_bytes_sha256(label.encode("utf-8"))
 
 
 def _make_dummy_version(

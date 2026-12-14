@@ -13,7 +13,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(os.environ.get('TQ_LOCAL_PILOT_DIR', 'C:/Temp/TaqaMind-LocalPilot'))
 MODEL = ROOT / 'Qwen3-4B-Q4_K_M.gguf'
 ENGINE = ROOT / 'engine' / 'llama-server.exe'
 SHA = '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5'
@@ -71,7 +71,7 @@ class Pilot:
             raise RuntimeError('Missing local engine or model')
         if digest(model)!=sha:
             raise RuntimeError('Model integrity mismatch')
-        for name,expected in json.loads((ROOT/'engine-hashes.json').read_text(encoding='utf-8-sig')).items():
+        for name,expected in json.loads((Path(__file__).with_name('engine-hashes.json')).read_text(encoding='utf-8-sig')).items():
             if digest(ENGINE.parent/name)!=expected:
                 raise RuntimeError('Engine integrity mismatch')
         env={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','LOCALAPPDATA','USERPROFILE','PROGRAMDATA','APPDATA','SYSTEMDRIVE'}}

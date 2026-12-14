@@ -60,15 +60,12 @@ from taqamind.core.interfaces.training_registry import (
 from taqamind.core.pipeline import CorePlatformServices
 from taqamind.core.registry import LocalModelArtifactStorage, LocalModelRegistry
 from taqamind.core.registry._json_store import dump_json_model
+from tests.core._lifecycle_test_doubles import _sha
 from tests.core.test_automl_and_evaluation import _build_contract
 from tests.core.test_model_registry_and_prediction import (
     _ingest_through_engineered,
     _train_and_evaluate_model,
 )
-
-
-def _sha(label: str) -> str:
-    return calculate_bytes_sha256(label.encode("utf-8"))
 
 
 def _make_unregistered_version(

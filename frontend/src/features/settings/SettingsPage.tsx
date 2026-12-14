@@ -13,9 +13,9 @@ import { useLiveApi } from '@/app/providers/LiveApiProvider';
 import { useMotion, type MotionPreference } from '@/app/providers/MotionProvider';
 import { usePreferences, type VideoQualityPref } from '@/app/providers/PreferencesProvider';
 import { useTheme, type ThemePreference } from '@/app/providers/ThemeProvider';
-import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { MediaPosterSlot } from '@/components/ui/MediaPosterSlot';
+import { Button } from '@/components/ui/FormControls';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/DataDisplay';
+import { MediaPosterSlot } from '@/components/ui/Media';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 

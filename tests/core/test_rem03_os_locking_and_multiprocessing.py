@@ -22,7 +22,6 @@ import multiprocessing
 import queue
 import threading
 import time
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -56,11 +55,7 @@ from taqamind.core.registry._concurrency import (
     active_thread_lock_count,
     locked_path,
 )
-
-
-def _sha(text: str) -> str:
-    return sha256(text.encode("utf-8")).hexdigest()
-
+from tests._fixtures import sha256_text as _sha
 
 # ---------------------------------------------------------------------------
 # Spawn-compatible multiprocessing workers (top-level functions only)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -43,13 +43,7 @@ from taqamind.analytics import (
     evaluate_textile_diagnostic_proxy,
     evaluate_textile_process,
 )
-
-
-def _window() -> tuple[datetime, datetime, datetime]:
-    start = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
-    end = datetime(2026, 11, 2, 0, 0, tzinfo=UTC)
-    as_of = datetime(2026, 11, 2, 2, 0, tzinfo=UTC)
-    return start, end, as_of
+from tests._fixtures import scenario_window as _window
 
 
 @pytest.mark.parametrize(

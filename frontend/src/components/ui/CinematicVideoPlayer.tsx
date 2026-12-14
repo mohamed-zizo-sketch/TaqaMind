@@ -13,7 +13,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useLocale } from '@/app/providers/I18nProvider';
 import { useMotion } from '@/app/providers/MotionProvider';
 import { usePreferences } from '@/app/providers/PreferencesProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
+import { BidiValue } from '@/components/ui/DataDisplay';
 
 export interface CinematicVideoPlayerProps {
   /** Original master video with full audio — always used inside the expanded fullscreen viewer */

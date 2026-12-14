@@ -1,10 +1,7 @@
+import { formatBakeryNumber as fmt } from './useBakerySession';
 import type { BakeryReport } from '@/api/bakery';
-import './bakery.css';
 
 type Props = { data: BakeryReport; ar: boolean };
-function fmt(x:number|null|undefined,places=3) {
-  return x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:places});
-}
 export function Evaluation({data:d,ar}:Props) {
   const t=(a:string,b:string)=>ar?a:b;
   const mae=d.metrics.mae, ref=d.baseline.mae;

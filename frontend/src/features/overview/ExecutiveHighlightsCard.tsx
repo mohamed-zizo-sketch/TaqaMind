@@ -1,6 +1,6 @@
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/DataDisplay';
 import type { SectorId } from '@/contracts/viewModels';
 
 const SECTOR_THUMB: Record<SectorId, string> = {

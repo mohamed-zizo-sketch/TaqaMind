@@ -1,6 +1,6 @@
+import { TestRoutes } from './TestRoutes';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useRoutes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   TaqaMindApiError,
@@ -9,17 +9,6 @@ import {
   taqamindApi,
   type LiveJobStatus,
 } from '@/api/client';
-import { DemoContextProvider } from '@/app/providers/DemoContextProvider';
-import { I18nProvider } from '@/app/providers/I18nProvider';
-import { LiveApiProvider } from '@/app/providers/LiveApiProvider';
-import { MotionProvider } from '@/app/providers/MotionProvider';
-import { PreferencesProvider } from '@/app/providers/PreferencesProvider';
-import { ThemeProvider } from '@/app/providers/ThemeProvider';
-import { createAppRoutes } from '@/app/router';
-
-function AppRoutesView() {
-  return useRoutes(createAppRoutes());
-}
 
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -35,23 +24,7 @@ function renderLiveApp(initialPath: string) {
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.localStorage.setItem('taqamind.runtimeMode', 'live');
-  return render(
-    <ThemeProvider>
-      <MotionProvider>
-        <PreferencesProvider>
-          <I18nProvider>
-            <LiveApiProvider>
-              <DemoContextProvider>
-                <MemoryRouter initialEntries={[initialPath]}>
-                  <AppRoutesView />
-                </MemoryRouter>
-              </DemoContextProvider>
-            </LiveApiProvider>
-          </I18nProvider>
-        </PreferencesProvider>
-      </MotionProvider>
-    </ThemeProvider>,
-  );
+  return render(<TestRoutes initialPath={initialPath} />);
 }
 
 describe('BE-WP03-A Live API Client & Security Contract Guarantees', () => {
@@ -163,6 +136,7 @@ describe('BE-WP03-A Live API Client & Security Contract Guarantees', () => {
       }
       if (url.endsWith('/api/v1/auth/login') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as { identifier: string; password: string };
+        expect(body).not.toHaveProperty('organization_id');
         if (body.password === 'wrong-pass') {
           return jsonResponse({ code: 'INVALID_CREDENTIALS', message: 'Bad credentials', request_id: 'r1' }, 401);
         }
@@ -216,8 +190,8 @@ describe('BE-WP03-A Live API Client & Security Contract Guarantees', () => {
 
     renderLiveApp('/login');
 
-    const orgInput = await screen.findByTestId('login-org-id', {}, { timeout: 5000 });
-    await user.type(orgInput, 'org-bakery');
+    await screen.findByTestId('login-email');
+    expect(screen.queryByTestId('login-org-id')).not.toBeInTheDocument();
     await user.type(screen.getByTestId('login-email'), 'analyst@example.test');
     await user.type(screen.getByTestId('login-password'), 'wrong-pass');
     await user.click(screen.getByTestId('login-submit-button'));
@@ -230,6 +204,10 @@ describe('BE-WP03-A Live API Client & Security Contract Guarantees', () => {
     await user.type(screen.getByTestId('login-password'), 'valid-pass');
     await user.click(screen.getByTestId('login-submit-button'));
 
+    const account = await screen.findByTestId('landing-account');
+    expect(account).toHaveAttribute('title', 'Synthetic Bakery Analyst');
+    expect(screen.queryByTestId('landing-signin-link')).not.toBeInTheDocument();
+    await user.click(account);
     await waitFor(
       () => {
         expect(screen.getByTestId('live-factory-card-fac-bakery')).toBeInTheDocument();

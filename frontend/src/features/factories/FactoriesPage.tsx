@@ -19,11 +19,17 @@ import { getSectorById } from '@/adapters/demo/workspaceFixtures';
 import { useDemoContext } from '@/app/providers/DemoContextProvider';
 import { useLocale } from '@/app/providers/I18nProvider';
 import { useLiveApi } from '@/app/providers/LiveApiProvider';
-import { BidiValue } from '@/components/ui/BidiValue';
-import { Button } from '@/components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import {
+  BidiValue,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/DataDisplay';
+import { Button } from '@/components/ui/FormControls';
 import { Dialog } from '@/components/ui/Dialog';
-import { MediaPosterSlot } from '@/components/ui/MediaPosterSlot';
+import { MediaPosterSlot } from '@/components/ui/Media';
 import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { FactorySummaryViewModel } from '@/contracts/viewModels';

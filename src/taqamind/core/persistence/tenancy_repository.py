@@ -16,17 +16,12 @@ from taqamind.core.persistence.models import (
     FactoryRecord,
     OrganizationRosterMember,
     SessionContextClaims,
+    validate_page_limit,
 )
 from taqamind.core.persistence.security import SessionTokenService, raise_mapped_db_error
 from taqamind.domains.food_beverage.domain import build_food_beverage_domain
 from taqamind.domains.iron_manufacturing.domain import build_iron_manufacturing_domain
 from taqamind.domains.textile.domain import build_textile_domain_contract
-
-
-def _clamp_limit(limit: int) -> int:
-    if limit <= 0 or limit > 100:
-        raise ValueError("Pagination limit must be between 1 and 100.")
-    return limit
 
 
 def _canonical_sha256(payload: dict) -> str:
@@ -145,7 +140,7 @@ class TenancyRepository:
         after_factory_id: UUID | None = None,
         limit: int = 50,
     ) -> list[FactoryRecord]:
-        page_limit = _clamp_limit(limit)
+        page_limit = validate_page_limit(limit)
         try:
             rows = (
                 conn.execute(

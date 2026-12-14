@@ -1,17 +1,13 @@
 """Local Bakery explainer. Inference sees questions and public guidance only."""
 import atexit
 from dialogue import describe, explain, resolve, compose, MOVES, norm
-import importlib.util
+import pilot as engine
 import json
 import re
 import threading
 import unicodedata
-from pathlib import Path
 
-LAB = Path('C:/Temp/TaqaMind-LocalPilot')
-spec = importlib.util.spec_from_file_location('pilot_engine', LAB/'pilot.py')
-engine = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(engine)
+LAB = engine.ROOT
 LARGE = LAB/'Qwen3-8B-Q4_K_M.gguf'
 PIN = 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785'
 # Guidance is separate from live values. No user-supplied files are indexed.

@@ -252,6 +252,10 @@ class InputProvenanceRecord(_StrictFrozenModel):
     reference_id: str | None = None
 
 
+def _contract_json(data: dict[str, Any]) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
 class ScenarioDefinition(_StrictFrozenModel):
     """Scenario delta bound to a base parent_instance_digest (non-circular)."""
 
@@ -314,9 +318,7 @@ class ScenarioDefinition(_StrictFrozenModel):
         }
 
     def to_canonical_json(self) -> str:
-        return json.dumps(
-            self.to_canonical_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
+        return _contract_json(self.to_canonical_dict())
 
     @classmethod
     def from_canonical_json(cls, raw: str) -> ScenarioDefinition:
@@ -465,9 +467,7 @@ class OptimizationInstance(_StrictFrozenModel):
         }
 
     def to_canonical_json(self) -> str:
-        return json.dumps(
-            self.to_canonical_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
+        return _contract_json(self.to_canonical_dict())
 
     @classmethod
     def from_canonical_json(cls, raw: str) -> OptimizationInstance:

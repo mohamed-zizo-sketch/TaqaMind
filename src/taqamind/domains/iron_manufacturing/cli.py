@@ -26,10 +26,6 @@ from taqamind.domains.iron_manufacturing.domain import (
 from taqamind.domains.iron_manufacturing.pipeline import IronManufacturingPipeline
 
 
-def _parse_uuid(value: str) -> UUID:
-    return UUID(value)
-
-
 def _resolve_confirmation(args: argparse.Namespace) -> TargetConfirmation | None:
     if getattr(args, "synthetic_confirmation", False):
         return make_synthetic_confirmation(
@@ -67,7 +63,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect", help="Inspect CSV file, profile, and mapping proposal.")
-    p_inspect.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_inspect.add_argument("--factory-id", required=True, type=UUID)
     p_inspect.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_inspect.add_argument("--csv", required=True, type=Path)
 
@@ -83,7 +79,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_val = sub.add_parser(
         "validate", help="Validate CSV against DatasetContract without training."
     )
-    p_val.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_val.add_argument("--factory-id", required=True, type=UUID)
     p_val.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_val.add_argument("--csv", required=True, type=Path)
     p_val.add_argument(
@@ -96,7 +92,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--confirmed-by", default=None)
 
     p_train = sub.add_parser("train", help="Run initial controlled training for a factory.")
-    p_train.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_train.add_argument("--factory-id", required=True, type=UUID)
     p_train.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_train.add_argument("--csv", required=True, type=Path)
     p_train.add_argument("--requested-by", default="cli_user")
@@ -108,7 +104,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_train.add_argument("--no-auto-activate", action="store_true")
 
     p_pred = sub.add_parser("predict", help="Predict using persisted ACTIVE model (zero fit).")
-    p_pred.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_pred.add_argument("--factory-id", required=True, type=UUID)
     p_pred.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_pred.add_argument("--csv", required=True, type=Path)
     p_pred.add_argument("--output-csv", default=None, type=Path)
@@ -117,7 +113,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_pred.add_argument("--confirmed-by", default=None)
 
     p_retrain = sub.add_parser("retrain", help="Explicitly retrain a new challenger version.")
-    p_retrain.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_retrain.add_argument("--factory-id", required=True, type=UUID)
     p_retrain.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
     p_retrain.add_argument("--csv", required=True, type=Path)
     p_retrain.add_argument("--requested-by", default="cli_user")
@@ -130,13 +126,13 @@ def _build_parser() -> argparse.ArgumentParser:
     p_retrain.add_argument("--min-improvement-pct", type=float, default=5.0)
 
     p_info = sub.add_parser("model-info", help="Show active model and registered version history.")
-    p_info.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_info.add_argument("--factory-id", required=True, type=UUID)
     p_info.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
 
     p_rb = sub.add_parser("rollback", help="Rollback active model to a verified archived version.")
-    p_rb.add_argument("--factory-id", required=True, type=_parse_uuid)
+    p_rb.add_argument("--factory-id", required=True, type=UUID)
     p_rb.add_argument("--process", required=True, choices=sorted(PROCESS_DEFAULT_TASKS))
-    p_rb.add_argument("--target-version-id", required=True, type=_parse_uuid)
+    p_rb.add_argument("--target-version-id", required=True, type=UUID)
     p_rb.add_argument("--requested-by", default="cli_admin")
     p_rb.add_argument("--reason", default="Explicit CLI rollback")
 
