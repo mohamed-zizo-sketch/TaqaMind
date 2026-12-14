@@ -688,18 +688,19 @@ def test_concurrent_isolated_upload_has_one_durable_receipt(live):
 
 
 def test_live_lab_factory_scope_and_query_budget(live, request_sql_probe, monkeypatch):
-    app, (first, second), databases = live
+    # The pagination test adds 100 factories to tenant zero in this module fixture.
+    app, (other, tenant), databases = live
     monitored, records = request_sql_probe(app, databases[DatabaseRole.APPLICATION].engine)
     with TestClient(monitored, base_url=ORIGIN) as client:
-        assert login(client, first).status_code == 200
+        assert login(client, tenant).status_code == 200
         monkeypatch.setenv("TAQAMIND_UPLOAD_PROFILE", "bakery_science")
         monkeypatch.setenv("TAQAMIND_BACKEND_ENVIRONMENT", "local_database_verification")
-        path = f"/api/v1/organizations/{first['organization_id']}/factories"
+        path = f"/api/v1/organizations/{tenant['organization_id']}/factories"
         response = client.get(path, params={"limit": 1})
         assert response.status_code == 200
         page = response.json()
-        assert [item["factory_id"] for item in page["items"]] == [first["factory_id"]]
-        assert page["next_cursor"] == first["factory_id"]
+        assert [item["factory_id"] for item in page["items"]] == [tenant["factory_id"]]
+        assert page["next_cursor"] == tenant["factory_id"]
         observed = next(
             row.observations for row in records if row.request_id == response.headers["X-Request-ID"]
         )
@@ -707,4 +708,4 @@ def test_live_lab_factory_scope_and_query_budget(live, request_sql_probe, monkey
         assert observed.session_binding_cursor_executions == 1
         following = client.get(path, params={"limit": 1, "cursor": page["next_cursor"]})
         assert following.json() == {"items": [], "next_cursor": None}
-        assert client.get(f"/api/v1/organizations/{second['organization_id']}/factories").status_code == 404
+        assert client.get(f"/api/v1/organizations/{other['organization_id']}/factories").status_code == 404
