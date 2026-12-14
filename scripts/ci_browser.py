@@ -108,7 +108,9 @@ def main():
     if service == "prepare":
         prepare(root)
         return
-    if service not in ("api", "worker", "scanner"):
+    if service in ("api", "scanner", "scan-check"):
+        os.environ["TAQAMIND_BACKEND_LOCAL_CLAMD_SOCKET"] = str(root / "av/clamd.sock")
+    if service not in ("api", "worker", "scanner", "scan-check"):
         raise SystemExit(2)
     os.environ.update(
         TAQAMIND_BACKEND_BROWSER_ORIGIN=ORIGIN,
@@ -121,7 +123,24 @@ def main():
         TAQAMIND_BACKEND_LOCAL_ARTIFACT_ROOT=str(root / "private-store"),
         TAQAMIND_BACKEND_LOCAL_WORKER_SCRATCH=str(root / "worker-scratch"),
     )
-    if service == "api":
+    if service == "scan-check":
+        from taqamind.backend.customer_intake import CustomerIntake
+        from taqamind.backend.services import BackendError
+
+        CustomerIntake.check_bytes(b"batch,kg\nA,42\n")
+        # Harmless industry standard antivirus test string, never an application input.
+        try:
+            CustomerIntake.check_bytes(
+                b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$EICAR-STANDARD-"
+                b"ANTIVIRUS-TEST-FILE!$H+H*"
+            )
+        except BackendError as error:
+            if error.status != 422:
+                raise
+        else:
+            raise RuntimeError("Antivirus self-test failed")
+        print("CLAMD_CLEAN_AND_REJECTION_VERIFIED")
+    elif service == "api":
         serve(root)
     else:
         from taqamind.backend.scientific_runtime import main as run_service

@@ -8,11 +8,33 @@ lab="$RUNNER_TEMP/bakery-ci"
 mkdir "$lab"
 pids=()
 finish() {
+  docker rm -fv taqamind-ci-clam >/dev/null 2>&1 || true
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   for pid in "${pids[@]}"; do wait "$pid" || true; done
 }
 trap finish EXIT
 python -m scripts.ci_browser prepare
+# Only the private socket directory is mounted. The database and lab files
+# are inaccessible to the isolated scanner. Use the bundled signature database.
+mkdir "$lab/av"
+docker run -d --name taqamind-ci-clam --network none --cap-drop ALL \
+  --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+  -v "$lab/av:/socket" --entrypoint /bin/sh clamav/clamav:stable -ec '
+    printf "%s\n" "Foreground yes" "DatabaseDirectory /var/lib/clamav" \
+      "LocalSocket /socket/clamd.sock" "LocalSocketMode 600" \
+      "StreamMaxLength 8M" "MaxFileSize 8M" "AlertExceedsMax yes" > /tmp/qa.conf
+    exec clamd --config-file=/tmp/qa.conf'
+docker inspect -f '{{.Image}}' taqamind-ci-clam
+for i in {1..90}; do
+  if test -S "$lab/av/clamd.sock"; then break; fi
+  if test "$(docker inspect -f '{{.State.Running}}' taqamind-ci-clam)" != true; then
+    docker logs taqamind-ci-clam | tail -15
+    exit 1
+  fi
+  sleep 1
+done
+test -S "$lab/av/clamd.sock"
+python -m scripts.ci_browser scan-check
 # Trust an ephemeral test CA only in this browser's scratch home.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=TaqaMind CI temporary CA' \
   -addext 'basicConstraints=critical,CA:TRUE' -keyout "$lab/ca.key" -out "$lab/ca.crt" 2>/dev/null
